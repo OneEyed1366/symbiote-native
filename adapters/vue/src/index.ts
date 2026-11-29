@@ -337,6 +337,7 @@ export {
   isDebug,
 } from '@symbiote-native/engine';
 export type {
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,

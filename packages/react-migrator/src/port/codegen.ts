@@ -2,13 +2,30 @@
 import { createRequire } from 'node:module';
 import type { GeneratorOptions } from '@babel/generator';
 import type { NodePath } from '@babel/traverse';
-import type { Expression, Node, Statement } from '@babel/types';
+import type { CallExpression, Expression, Node, ObjectProperty, Statement } from '@babel/types';
 import { babelTypes as t, traverse } from '../source-graph.ts';
 
 const generate: (node: Node, options?: GeneratorOptions) => { code: string } =
   createRequire(import.meta.url)('@babel/generator').default;
 
 export const printCode = (node: Node): string => generate(node, { comments: false }).code;
+
+// A framework API called by name, noted so the file imports it
+export function apiCall<TName extends string>(
+  apis: Set<TName>,
+  name: TName,
+  args: CallExpression['arguments'],
+): CallExpression {
+  apis.add(name);
+  return t.callExpression(t.identifier(name), args);
+}
+
+// `{ name }`, the form a destructured setup context takes
+export function shorthandProperty(name: string): ObjectProperty {
+  const property = t.objectProperty(t.identifier(name), t.identifier(name));
+  property.shorthand = true;
+  return property;
+}
 
 const TYPE_FIELDS = ['typeAnnotation', 'returnType', 'typeParameters', 'typeArguments'] as const;
 type ITypeField = (typeof TYPE_FIELDS)[number];
@@ -51,9 +68,4 @@ export function stripStatementTypes(statement: Statement): Statement {
   const holder = t.blockStatement([t.cloneNode(statement, true)]);
   stripInside(holder);
   return holder.body[0] ?? statement;
-}
-
-// Unwraps `as`, `satisfies` and `!` in place, other types stay: a `.ts` output keeps them
-export function stripCasts(node: Node): void {
-  traverse(node, { noScope: true, enter: unwrapTypeExpression });
 }

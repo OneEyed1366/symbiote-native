@@ -9,6 +9,11 @@
       "path": "packages/notifications/src/core/emitter.ts",
       "symbol": "getLastNotificationResponseAsync",
       "why": "deprecated public alias kept for parity with expo-notifications, approved by the user 2026-09-29"
+    },
+    {
+      "path": "packages/react-migrator/src/port/angular/runtime/create-state.ts",
+      "symbol": "isUpdater",
+      "why": "only a type predicate narrows a generic setter argument without a cast, approved by the user 2026-11-29"
     }
   ]
 }

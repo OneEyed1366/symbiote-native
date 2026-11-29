@@ -1,7 +1,7 @@
 // The imports a ported SFC needs, read off the bindings its setup and template use
 import { dirname, relative } from 'node:path';
 import type { Binding, NodePath } from '@babel/traverse';
-import type { ImportDeclaration, Program } from '@babel/types';
+import type { Program } from '@babel/types';
 import {
   DEFAULT_EXPORT as DEFAULT_NAME,
   NAMESPACE_IMPORT as NAMESPACE_NAME,
@@ -12,10 +12,9 @@ import {
 import type { IReadFile } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 import { isComponentName } from '../react-shapes.ts';
+import type { IPortTarget } from '../targets.ts';
 
 export const REACT_NATIVE_MODULE = 'react-native';
-export const VUE_MODULE = 'vue';
-export const SFC_EXTENSION = '.vue';
 export const TYPE_ONLY = 'type';
 export const IMPORT_BINDING = 'module';
 
@@ -23,12 +22,19 @@ export type IFileExports = { values: string[]; types: string[]; components: stri
 
 // What a port knows about the package while it walks it, dependencies first
 export type IPackageState = {
+  target: IPortTarget;
+  // What a component file of this target is named
+  sfcExtension: string;
   root: string;
   readFile: IReadFile;
   exportsOf: Map<string, IFileExports>;
   outPathOf: (sourceFile: string) => string;
   adapterModule: string;
   adapterExports: ReadonlySet<string>;
+  adapterTypes: ReadonlySet<string>;
+  // React Native types the adapter names other than `I<Name>`
+  typeTwins: Readonly<Record<string, string>>;
+  intrinsicTags: ReadonlySet<string>;
 };
 
 export type ISfcScope = {
@@ -52,9 +58,6 @@ function importedNameOfBinding(binding: Binding): string {
   return isSpecifier ? importedNameOf(node) : refuse(`${binding.identifier.name} is no import`);
 }
 
-export const isTypeOnlyImport = (declaration: ImportDeclaration): boolean =>
-  declaration.importKind === TYPE_ONLY;
-
 // `react-native` values the adapter ships come from the adapter, the rest stay on `react-native`
 export function retargetSource(source: string, imported: string, state: IPackageState): string {
   const isAdapterValue = source === REACT_NATIVE_MODULE && state.adapterExports.has(imported);
@@ -66,7 +69,7 @@ function componentFile(scope: ISfcScope, source: string, imported: string): stri
   const exported = target ? scope.state.exportsOf.get(target) : undefined;
   if (!target || !exported?.components.includes(imported)) return null;
   const sourceOut = scope.state.outPathOf(scope.file);
-  const componentOut = `${dirname(scope.state.outPathOf(target))}/${imported}${SFC_EXTENSION}`;
+  const componentOut = `${dirname(scope.state.outPathOf(target))}/${imported}${scope.state.sfcExtension}`;
   return relativeSpecifier(sourceOut, componentOut);
 }
 
@@ -100,7 +103,7 @@ export function sfcImportLines(
   const fromModule: string[] = [];
   for (const name of [...names].sort()) {
     if (scope.localComponents.has(name)) {
-      lines.push(`import ${name} from './${name}${SFC_EXTENSION}';`);
+      lines.push(`import ${name} from './${name}${scope.state.sfcExtension}';`);
       continue;
     }
     const binding = scope.program.scope.getBinding(name);

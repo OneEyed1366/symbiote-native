@@ -15,6 +15,10 @@
     {
       "path": "packages/react-migrator/fixtures/**",
       "why": "expected migrator output, one file per framework: the twins are the fixture; approved by the user 2026-11-28"
+    },
+    {
+      "path": "{vitest.reanimated.ts,packages/react-migrator/src/port/vue-sfc/port-file.ts}",
+      "why": "one VUE_RUNTIME aliases a test resolver, the other is the specifier the generator writes into a port; a package must not import a test config; approved by the user 2026-11-29"
     }
   ]
 }

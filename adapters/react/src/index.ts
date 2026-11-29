@@ -376,6 +376,7 @@ export type {
 } from '@symbiote-native/components';
 export type { ITouchableNativeFeedbackProps } from './components/touchable-native-feedback/touchable-native-feedback-props';
 export type {
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,

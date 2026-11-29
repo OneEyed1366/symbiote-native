@@ -2,33 +2,22 @@
 import { basename } from 'node:path';
 import { parse } from '@babel/parser';
 import type { NodePath } from '@babel/traverse';
-import type {
-  ExportNamedDeclaration,
-  ImportDeclaration,
-  JSXElement,
-  Program,
-  Statement,
-} from '@babel/types';
-import { babelTypes as t, parseFile, resolveModule } from '../../source-graph.ts';
-import { printCode, stripCasts } from '../codegen.ts';
+import type { ExportNamedDeclaration, Program } from '@babel/types';
+import { babelTypes as t, parseFile } from '../../source-graph.ts';
+import { printCode } from '../codegen.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
 import type { IPortEntry } from '../ledger.ts';
-import { nativeViewOf } from '../native-views.ts';
-import { REACT_MODULE } from '../react-shapes.ts';
+import { dirnameOf, frameworkImportLines, pruneUnusedImports, rewriteImports } from '../module-imports.ts';
+import { sfcDialect, targetRun } from '../printers.ts';
+import { tagResolver } from '../tags.ts';
+import { portTsxSites } from '../vue-tsx/sites.ts';
+import type { ITagOfFor } from '../vue-tsx/sites.ts';
 import { portComponent } from './component.ts';
-import { VUE_API } from './hooks.ts';
-import type { IVueApi } from './hooks.ts';
-import {
-  REACT_NATIVE_MODULE,
-  SFC_EXTENSION,
-  TYPE_ONLY,
-  relativeSpecifier,
-  retargetSource,
-  sfcImportLines,
-} from './sfc-imports.ts';
+import { VUE_TYPE_APIS } from './hooks.ts';
+import type { IPortRuntime, IVueApi } from './hooks.ts';
+import { TYPE_ONLY, relativeSpecifier, sfcImportLines } from './sfc-imports.ts';
 import type { IFileExports, IPackageState } from './sfc-imports.ts';
 import {
-  BRIDGE_FACTORY,
   declaredName,
   guarded,
   portStatement,
@@ -36,15 +25,19 @@ import {
   reactBindings,
 } from './statements.ts';
 import type { IComponentSite, IFileRun } from './statements.ts';
-import { TAG_KIND } from './template.ts';
-import type { ITag } from './template.ts';
 
-export const BRIDGE_FILE = 'context-bridge.ts';
+// The module each copied helper lands in at the port's root; its extension is the target's own
+export const RUNTIME_FILE: Readonly<Record<IPortRuntime, string>> = {
+  createContextBridge: 'context-bridge',
+  runEffect: 'effect',
+  NativeView: 'native-view',
+  mergeProps: 'merge-props',
+  createState: 'create-state',
+  PortedElement: 'ported-element',
+};
 const VUE_RUNTIME = '@vue/runtime-core';
-const SFC_VUE_MODULE = 'vue';
-const PROVIDER = 'Provider';
 const TS_EXTENSION = '.ts';
-const TYPE_APIS: ReadonlySet<IVueApi> = new Set([VUE_API.computedRef]);
+const TSX_EXTENSION = '.tsx';
 
 export type ISfcOutput = { name: string; outPath: string; code: string };
 export type IPortedFile = {
@@ -53,7 +46,7 @@ export type IPortedFile = {
   sfcs: ISfcOutput[];
   exports: IFileExports;
   entries: IPortEntry[];
-  usesBridge: boolean;
+  runtime: Set<IPortRuntime>;
 };
 
 type IFileScope = {
@@ -62,40 +55,24 @@ type IFileScope = {
   outPath: string;
   localComponents: ReadonlySet<string>;
   internals: Set<string>;
+  sfcRuntime: Set<IPortRuntime>;
 };
 
-function vueImportLines(apis: ReadonlySet<IVueApi>, source: string): string[] {
-  const values = [...apis].filter((api) => !TYPE_APIS.has(api)).sort();
-  const types = [...apis].filter((api) => TYPE_APIS.has(api)).sort();
-  return [
-    ...(values.length > 0 ? [`import { ${values.join(', ')} } from '${source}';`] : []),
-    ...(types.length > 0 ? [`import type { ${types.join(', ')} } from '${source}';`] : []),
-  ];
-}
-
-function tagResolver(scope: IFileScope, nativeLocals: Set<string>, tagNames: Set<string>) {
-  return (name: JSXElement['openingElement']['name']): ITag => {
-    if (t.isJSXMemberExpression(name)) {
-      const isProvider = t.isJSXIdentifier(name.object) && name.property.name === PROVIDER;
-      if (!isProvider || !t.isJSXIdentifier(name.object)) return refuse('JSX member tag');
-      return { kind: TAG_KIND.provider, context: name.object.name };
-    }
-    if (!t.isJSXIdentifier(name)) return refuse('namespaced JSX tag');
-    tagNames.add(name.name);
-    const view = nativeViewOf(scope.run.file, name.name, scope.state.readFile);
-    if (view === null) return { kind: TAG_KIND.component, name: name.name };
-    nativeLocals.add(name.name);
-    return { kind: TAG_KIND.native, viewName: view };
-  };
+function runtimeImportLines(runtime: ReadonlySet<IPortRuntime>, fromOut: string): string[] {
+  return [...runtime].sort().map((name) => {
+    return `import { ${name} } from '${relativeSpecifier(fromOut, RUNTIME_FILE[name])}';`;
+  });
 }
 
 function sfcFor(site: IComponentSite, scope: IFileScope): ISfcOutput {
   const { run, state } = scope;
   const nativeLocals = new Set<string>();
   const tagNames = new Set<string>();
-  const rules = { react: run.react, vueApis: new Set<IVueApi>() };
-  const tagOf = tagResolver(scope, nativeLocals, tagNames);
-  const port = portComponent({ fn: site.fn, program: run.program, rules, tagOf });
+  const vueApis = new Set<IVueApi>();
+  const dialect = sfcDialect(state.target);
+  const rules = { react: run.react, vueApis, runtime: new Set<IPortRuntime>(), reactivity: dialect.reactivity(vueApis) };
+  const tagOf = tagResolver({ file: run.file, program: run.program, state }, nativeLocals, tagNames);
+  const port = portComponent({ fn: site.fn, program: run.program, rules, tagOf }, dialect);
   const names = new Set([...port.programNames, ...tagNames]);
   names.delete(site.name);
   const reactLeft = [...names].find((name) => run.react.has(name));
@@ -105,16 +82,16 @@ function sfcFor(site: IComponentSite, scope: IFileScope): ISfcOutput {
   const sfcScope = { file: run.file, program: run.program, state, nativeLocals, moduleSpecifier };
   const imports = sfcImportLines(names, { ...sfcScope, localComponents: others });
   for (const name of imports.fromModule) scope.internals.add(name);
-  const lines = [...vueImportLines(rules.vueApis, SFC_VUE_MODULE), ...imports.lines];
-  const script = `<script setup lang="ts">\n${lines.join('\n')}\n\n${port.setup}</script>\n`;
-  const outPath = `${dirnameOf(scope.outPath)}${site.name}${SFC_EXTENSION}`;
+  const outPath = `${dirnameOf(scope.outPath)}${site.name}${dialect.extension}`;
+  for (const name of rules.runtime) scope.sfcRuntime.add(name);
+  const lines = [
+    ...dialect.importLines(rules.vueApis),
+    ...runtimeImportLines(rules.runtime, outPath),
+    ...imports.lines,
+  ];
+  const script = `${dialect.scriptTag}\n${lines.join('\n')}\n\n${port.setup}</script>\n`;
   run.entries.push({ file: run.file, name: site.name, status: PORT_STATUS.ported, notes: port.notes });
   return { name: site.name, outPath, code: `${script}\n${port.template}` };
-}
-
-function dirnameOf(outPath: string): string {
-  const slash = outPath.lastIndexOf('/');
-  return slash === -1 ? '' : outPath.slice(0, slash + 1);
 }
 
 function portSites(scope: IFileScope): ISfcOutput[] {
@@ -143,91 +120,19 @@ function exportInternals(program: NodePath<Program>, internals: Set<string>): vo
   }
 }
 
-function retargetReactNative(declaration: NodePath<ImportDeclaration>, state: IPackageState) {
-  if (declaration.node.importKind === TYPE_ONLY) return;
-  const moved = declaration.node.specifiers.filter((specifier) => {
-    const isValue = !t.isImportSpecifier(specifier) || specifier.importKind !== TYPE_ONLY;
-    const imported = t.isImportSpecifier(specifier) && t.isIdentifier(specifier.imported)
-      ? specifier.imported.name
-      : '';
-    return isValue && retargetSource(REACT_NATIVE_MODULE, imported, state) !== REACT_NATIVE_MODULE;
-  });
-  if (moved.length === 0) return;
-  declaration.node.specifiers = declaration.node.specifiers.filter((each) => !moved.includes(each));
-  declaration.insertAfter(t.importDeclaration(moved, t.stringLiteral(state.adapterModule)));
-  if (declaration.node.specifiers.length === 0) declaration.remove();
-}
-
-function exportListsFor(target: string, scope: IFileScope): Statement[] {
-  const exported = scope.state.exportsOf.get(target);
-  if (exported === undefined) return refuse(`re-export of ${target}, which was not ported`);
-  const source = relativeSpecifier(scope.outPath, scope.state.outPathOf(target)).replace(/\.ts$/, '');
-  const named = (names: string[], kind: 'type' | 'value'): Statement[] => {
-    if (names.length === 0) return [];
-    const specifiers = names.map((name) => t.exportSpecifier(t.identifier(name), t.identifier(name)));
-    const statement = t.exportNamedDeclaration(null, specifiers, t.stringLiteral(source));
-    statement.exportKind = kind;
-    return [statement];
-  };
-  const targetDir = dirnameOf(scope.state.outPathOf(target));
-  const components = exported.components.map((name) => {
-    const vueFile = relativeSpecifier(scope.outPath, `${targetDir}${name}${SFC_EXTENSION}`);
-    const specifier = t.exportSpecifier(t.identifier('default'), t.identifier(name));
-    return t.exportNamedDeclaration(null, [specifier], t.stringLiteral(vueFile));
-  });
-  return [...named(exported.values, 'value'), ...named(exported.types, TYPE_ONLY), ...components];
-}
-
-function rewriteImports(scope: IFileScope): void {
-  for (const statement of scope.run.program.get('body')) {
-    if (statement.isImportDeclaration()) {
-      const source = statement.node.source.value;
-      const isReactValue = source === REACT_MODULE && statement.node.importKind !== TYPE_ONLY;
-      if (isReactValue) statement.remove();
-      else if (source === REACT_NATIVE_MODULE) retargetReactNative(statement, scope.state);
-      continue;
-    }
-    if (!statement.isExportAllDeclaration()) continue;
-    const target = resolveModule(scope.run.file, statement.node.source.value);
-    if (target !== null) statement.replaceWithMultiple(exportListsFor(target, scope));
-  }
-}
-
-// Babel's scope misses a type used inside an `interface` body, so every name in the file counts
-function namesOutsideImports(program: NodePath<Program>): Set<string> {
-  const names = new Set<string>();
-  program.traverse({
-    ImportDeclaration: (path) => path.skip(),
-    Identifier: (path) => {
-      names.add(path.node.name);
-    },
-  });
-  return names;
-}
-
-function pruneUnusedImports(program: NodePath<Program>): void {
-  const names = namesOutsideImports(program);
-  for (const statement of program.get('body')) {
-    if (!statement.isImportDeclaration() || statement.node.specifiers.length === 0) continue;
-    const used = statement.node.specifiers.filter((specifier) => names.has(specifier.local.name));
-    if (used.length === 0) statement.remove();
-    else statement.node.specifiers = used;
-  }
-}
-
 function addModuleImports(scope: IFileScope): void {
   const { run, outPath } = scope;
-  const bridge = relativeSpecifier(outPath, BRIDGE_FILE).replace(/\.ts$/, '');
   const lines = [
-    ...(run.usesBridge ? [`import { ${BRIDGE_FACTORY} } from '${bridge}';`] : []),
-    ...vueImportLines(run.moduleApis, VUE_RUNTIME),
+    ...runtimeImportLines(run.runtime, outPath),
+    ...frameworkImportLines(run.moduleApis, VUE_TYPE_APIS, VUE_RUNTIME),
+    ...run.importLines(),
   ];
   if (lines.length === 0) return;
   const parsed = parse(lines.join('\n'), { sourceType: 'module', plugins: ['typescript'] });
   run.program.unshiftContainer('body', parsed.program.body);
 }
 
-function addExportedNames(statement: ExportNamedDeclaration, into: IFileExports): void {
+function addExportedNames(statement: ExportNamedDeclaration, into: IFileExports, sfcExtension: string): void {
   const { declaration, source } = statement;
   const isTypeStatement = statement.exportKind === TYPE_ONLY;
   if (declaration) {
@@ -236,7 +141,7 @@ function addExportedNames(statement: ExportNamedDeclaration, into: IFileExports)
     (isType || isTypeStatement ? into.types : into.values).push(...names);
     return;
   }
-  const isComponentFile = source?.value.endsWith(SFC_EXTENSION) === true;
+  const isComponentFile = source?.value.endsWith(sfcExtension) === true;
   for (const specifier of statement.specifiers) {
     if (!t.isExportSpecifier(specifier) || !t.isIdentifier(specifier.exported)) continue;
     const name = specifier.exported.name;
@@ -246,21 +151,17 @@ function addExportedNames(statement: ExportNamedDeclaration, into: IFileExports)
   }
 }
 
-function fileExports(scope: IFileScope, sfcs: ISfcOutput[]): IFileExports {
+function fileExports(scope: IFileScope): IFileExports {
   const exported: IFileExports = { values: [], types: [], components: [] };
   const { program } = scope.run;
   for (const statement of program.node.body) {
-    if (t.isExportNamedDeclaration(statement)) addExportedNames(statement, exported);
-  }
-  const ported = new Set(sfcs.map((sfc) => sfc.name));
-  for (const site of scope.run.components) {
-    if (site.isExported && ported.has(site.name)) exported.components.push(site.name);
+    if (t.isExportNamedDeclaration(statement)) addExportedNames(statement, exported, scope.state.sfcExtension);
   }
   exported.values = exported.values.filter((name) => !scope.internals.has(name));
   return exported;
 }
 
-function emptyRun(file: string, program: NodePath<Program>): IFileRun {
+function emptyRun(file: string, program: NodePath<Program>, target: IPackageState['target']): IFileRun {
   return {
     file,
     program,
@@ -268,9 +169,34 @@ function emptyRun(file: string, program: NodePath<Program>): IFileRun {
     contexts: new Set(),
     components: [],
     entries: [],
-    moduleApis: new Set(),
-    usesBridge: false,
+    runtime: new Set(),
+    ...targetRun(target),
   };
+}
+
+// A component the file exported is still exported by it, from the SFC it became
+function reExportSfc(program: NodePath<Program>, name: string, sfcExtension: string): void {
+  const specifier = t.exportSpecifier(t.identifier('default'), t.identifier(name));
+  const statement = t.exportNamedDeclaration(null, [specifier], t.stringLiteral(`./${name}${sfcExtension}`));
+  program.pushContainer('body', statement);
+}
+
+// An SFC target gives each component its own file, a JSX target a constant where it stood
+function placeComponents(scope: IFileScope): { sfcs: ISfcOutput[]; isTsx: boolean } {
+  const { run, state } = scope;
+  const { print } = run;
+  if (print !== null) {
+    const source = { file: run.file, program: run.program, state };
+    const tagOfFor: ITagOfFor = (nativeLocals) => tagResolver(source, nativeLocals, new Set());
+    return { sfcs: [], isTsx: portTsxSites(run, { tagOfFor, state, outPath: scope.outPath, print }) };
+  }
+  const sfcs = portSites(scope);
+  const exportedSfcs = new Set(sfcs.map((sfc) => sfc.name));
+  for (const site of run.components) {
+    if (!site.statement.removed) site.statement.remove();
+    if (site.isExported && exportedSfcs.has(site.name)) reExportSfc(run.program, site.name, state.sfcExtension);
+  }
+  return { sfcs, isTsx: false };
 }
 
 const hasCode = (program: Program): boolean =>
@@ -279,7 +205,7 @@ const hasCode = (program: Program): boolean =>
 export function portFile(file: string, state: IPackageState): IPortedFile {
   const ast = parseFile(file);
   ast.program.directives = [];
-  const run = emptyRun(file, programOf(ast));
+  const run = emptyRun(file, programOf(ast), state.target);
   for (const statement of run.program.get('body')) {
     const isReExport = statement.isExportNamedDeclaration() && statement.node.source;
     if (statement.isImportDeclaration() || statement.isExportAllDeclaration() || isReExport) continue;
@@ -287,17 +213,23 @@ export function portFile(file: string, state: IPackageState): IPortedFile {
   }
   const outPath = state.outPathOf(file);
   const localComponents = new Set(run.components.map((site) => site.name));
-  const scope: IFileScope = { run, state, outPath, localComponents, internals: new Set() };
-  const sfcs = portSites(scope);
-  for (const site of run.components) {
-    if (!site.statement.removed) site.statement.remove();
-  }
+  const scope: IFileScope = {
+    run,
+    state,
+    outPath,
+    localComponents,
+    internals: new Set(),
+    sfcRuntime: new Set(),
+  };
+  const { sfcs, isTsx } = placeComponents(scope);
+  run.renameHooks?.(run.program);
   exportInternals(run.program, scope.internals);
-  rewriteImports(scope);
+  rewriteImports({ file, program: run.program, state, outPath });
   pruneUnusedImports(run.program);
   addModuleImports(scope);
-  stripCasts(ast);
   const moduleCode = hasCode(ast.program) ? `${printCode(ast)}\n` : null;
-  const exports = fileExports(scope, sfcs);
-  return { outPath, moduleCode, sfcs, exports, entries: run.entries, usesBridge: run.usesBridge };
+  const exports = fileExports(scope);
+  const runtime = new Set([...run.runtime, ...scope.sfcRuntime]);
+  const modulePath = isTsx ? outPath.replace(/\.ts$/, TSX_EXTENSION) : outPath;
+  return { outPath: modulePath, moduleCode, sfcs, exports, entries: run.entries, runtime };
 }

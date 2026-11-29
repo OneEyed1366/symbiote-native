@@ -5,7 +5,13 @@ import { dirname, resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import solidPlugin from 'vite-plugin-solid';
 import {
+  babelStep,
+  compileVueSfc,
   EXAMPLE_IMPORTS,
+  symbioteVueJsx,
+  TSX_SYNTAX,
+  VUE_ENTRY,
+  VUE_RUNTIME,
   REANIMATED_ALIAS,
   REANIMATED_SOLID_ALIAS,
   REANIMATED_SOLID_TESTS,
@@ -18,6 +24,7 @@ import {
   SVELTE_MODULES,
   WORKLETS_NATIVE_SIBLINGS,
 } from './vitest.reanimated';
+// `SVELTE_MODULES` also compiles the `.svelte` files react-migrator writes
 
 // Root unit/integration runner, tests are co-located with what they exercise
 // `@symbiote-native/*` resolve to raw `src/*.ts`, so they are inlined. `examples/*` is out of scope
@@ -51,6 +58,8 @@ const SVELTE_TESTS = [
   'adapters/svelte/**/*.test.{ts,tsx}',
   'packages/**/src/svelte/**/*.test.{ts,tsx}',
 ];
+// The migrator imports the `.svelte` files it wrote, so they compile on import, not by a harness
+const MIGRATOR_SVELTE_TESTS = ['packages/react-migrator/src/svelte/**/*.test.ts'];
 
 // Everything that compiles Solid JSX, which tsc leaves as `preserve` for the app's Metro to compile
 // The plugin pins the same two options as adapters/solid/babel-preset.cjs, they must not drift
@@ -249,9 +258,51 @@ const REACT_NATIVE_PLATFORM = {
   },
 };
 
+// A Vue SFC the react-migrator wrote goes through the compile Metro runs, as an app would load it
+const MIGRATOR_PORT_SFC = /\/packages\/react-migrator\/\.ports\/.*\.vue$/;
+const MIGRATOR_VUE_SFC = {
+  name: 'vue-sfc-for-react-migrator-ports',
+  enforce: 'pre' as const,
+  async transform(code: string, id: string) {
+    const file = id.split('?')[0];
+    return MIGRATOR_PORT_SFC.test(file) ? { code: await compileVueSfc(code, file) } : null;
+  },
+};
+
+// A Vue TSX module it wrote gets the JSX pair a vue-tsx app's babel.config.js lists
+const MIGRATOR_PORT_TSX = /\/packages\/react-migrator\/\.ports\/.*\/vue-tsx\/.*\.tsx$/;
+const MIGRATOR_VUE_TSX = babelStep({
+  name: 'vue-jsx-for-react-migrator-ports',
+  enforce: 'pre',
+  matches: file => MIGRATOR_PORT_TSX.test(file),
+  syntax: TSX_SYNTAX,
+  plugins: [...symbioteVueJsx()],
+});
+
+// That JSX imports `vue`, which a vue-tsx app's metro.config.js points at the runtime package
+const MIGRATOR_PORT = /\/packages\/react-migrator\/\.ports\//;
+const MIGRATOR_VUE_ENTRY = {
+  name: 'vue-entry-for-react-migrator-ports',
+  enforce: 'pre' as const,
+  resolveId(
+    this: { resolve: (...args: unknown[]) => Promise<unknown> },
+    source: string,
+    importer: string | undefined,
+  ) {
+    const isPortImport = importer != null && MIGRATOR_PORT.test(importer);
+    return source === VUE_ENTRY && isPortImport ? this.resolve(VUE_RUNTIME, importer) : null;
+  },
+};
+
 const SHARED = {
   oxc: { decorator: { legacy: true } },
-  plugins: [REACT_NATIVE_FLOW, REACT_NATIVE_PLATFORM],
+  plugins: [
+    REACT_NATIVE_FLOW,
+    REACT_NATIVE_PLATFORM,
+    MIGRATOR_VUE_SFC,
+    MIGRATOR_VUE_TSX,
+    MIGRATOR_VUE_ENTRY,
+  ],
   test: {
     environment: 'node' as const,
     // `vitest.setup.ts` defines `__DEV__`, which react-native's own source reads bare
@@ -357,8 +408,19 @@ export default defineConfig({
           setupFiles: [...SHARED.test.setupFiles, './vitest.svelte.setup.ts'],
           name: 'svelte',
           include: SVELTE_TESTS,
-          exclude: [...EXCLUDE_ALL, ...REANIMATED_SVELTE_TESTS],
+          exclude: [...EXCLUDE_ALL, ...REANIMATED_SVELTE_TESTS, ...MIGRATOR_SVELTE_TESTS],
           benchmark: { include: SVELTE_BENCH, exclude: EXCLUDE_ALL },
+        },
+      },
+      {
+        ...SHARED,
+        ...SVELTE_CONDITIONS,
+        plugins: [...SHARED.plugins, SVELTE_MODULES],
+        test: {
+          ...SHARED.test,
+          name: 'migrator-svelte',
+          include: MIGRATOR_SVELTE_TESTS,
+          exclude: EXCLUDE_ALL,
         },
       },
       {

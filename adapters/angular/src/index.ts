@@ -354,6 +354,7 @@ export {
   StyleSheet,
 } from '@symbiote-native/engine';
 export type {
+  INativeSyntheticEvent,
   IRootTag,
   ISymbioteEvent,
   ISymbioteNode,

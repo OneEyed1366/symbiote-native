@@ -87,7 +87,7 @@ resolved (`useReanimatedAnimatedProps` is `useAnimatedProps`); a body with no ho
 - `useWindowDimensions` is hand-written 5 times; only `Dimensions` (engine) is shared. It predates `createEventValueHook` (git: 2026-06-29 vs 2026-10-02).
 
 ## Context bridge sketch (hand-written emission, not generated)
-`fixtures/safe-area-context/expected/{core,react,vue,svelte,solid,angular}.ts`, 246 LOC: `useSafeAreaInsets` + `useSafeAreaFrame`.
+`fixtures/safe-area-context/expected/{core,react,vue,svelte,solid}.ts`: `useSafeAreaInsets` + `useSafeAreaFrame`.
 - Core: types, `SAFE_AREA_CONTEXT_NAME`, `NO_INSETS_ERROR`, pure `selectSafeAreaInsets` (the `cornerAdaptation` choice),
   `requireSafeAreaFrame`, `requireProvider`.
 - Each adapter: `createContextBridge<T>(name)` returning provide + read over its own mechanism (React/Solid context,
@@ -101,8 +101,8 @@ resolved (`useReanimatedAnimatedProps` is `useAnimatedProps`); a body with no ho
   A null VALUE stays lazy (thrown on read), as upstream; the corner context is never required, upstream falls back to regular.
 - Vue runtime proven: `src/safe-area-vue-bridge.test.ts` mounts the Vue file through `@symbiote-native/vue` over
   `installRecordingFabric`. Reads, a Provider update, the corner pick and fallback, the throw in setup: 5 of 5 pass.
-- Angular runtime proven: `src/safe-area-angular-bridge.test.ts` runs the file in `runInInjectionContext` over
-  `Injector.create`, no renderer needed. Same 5 cases pass; red when the corner pick is broken.
+- The hand Angular file is gone: `src/safe-area-angular-bridge.test.ts` runs the GENERATED contexts and hooks in
+  `runInInjectionContext` over `Injector.create`, no renderer needed.
 - Not proven: runtime of React, Svelte, Solid; keyboard-controller's context value of shared values.
 
 ## Upstream oracle (vue-sfc pilot, step 0)
@@ -146,7 +146,52 @@ Reproduce: copy `src/SafeAreaContext.tsx`, delete its lines 270-281 (the HOC), d
 `useSafeAreaInsets(`, `useSafeAreaFrame(`, `useSafeArea(`; then from the package dir run
 `node --input-type=module -e` with `analyzeSync` / `compileSync` (`features: ['dependency-source']`) and write
 `JSON.stringify(component)` and the whole `code` to files.
-`.vue` does not load in the default vitest project (`Install @vitejs/plugin-vue`): an SFC side needs a step.
+A generated port's `.vue` loads in vitest through `MIGRATOR_VUE_SFC` (`vitest.config.ts`, matched by the
+gitignored scratch folder the oracles write to), which runs Metro's `compileSfc`. Other `.vue` need a step.
+
+## vue-sfc generator (2026-11-29)
+`src/port/port-package.ts` `portPackageToVueSfc(src, out)`: walks from the entry, writes `.ts` modules, one
+`.vue` per component and `ledger.json` (ported / refused + reason per declaration). CLI:
+`node src/port/port-package.ts <src> <out>`, Node 24. Loop state and rule list: `packages/react-migrator/LEDGER.md`.
+- safe-area 5.11.1: 0 refused on vue-sfc and vue-tsx. Both ports pass the upstream runtime
+  scenarios (`src/safe-area-vue-sfc-port.test.ts`) and tsc (`src/safe-area-vue-sfc-typecheck.test.ts`).
+- `portPackage(src, out, target)`, targets in `src/port/targets.ts`; one full copy per adapter (the
+  user's call), React port too, output stays in the gitignored scratch until the migrator is debugged.
+- The user's rules: upstream casts stay in `.ts`; RN types go to the adapter's `I<Name>`, a missing twin
+  is added to the engine for all 5 adapters; codegen specs keep `react-native`.
+- Solid and Svelte targets exist too, safe-area at 0 refused with the same runtime scenarios.
+  One SFC pipeline serves Vue and Svelte through `ISfcDialect`. Svelte has no effect helper yet.
+
+## React target rules (2026-11-29)
+`portReactFile` (`src/port/react/port-file.ts`) keeps upstream's code. It rewrites `react-native`
+imports, host primitives and native views only, and upstream's 18 safe-area cases run over the port.
+- A JSX tag over the codegen spec's component does not type-check against the adapter: its `ref`
+  takes neither the adapter's ref type nor React Native's own `Ref<View>`. The view is created by
+  name with `createElement`, the user's call.
+- A name only a JSX tag reads is invisible to an `Identifier` visitor. `pruneUnusedImports` dropped
+  such imports in the Solid and vue-tsx ports, and no safe-area case could show it.
+
+## Forwarded ref rules (2026-11-29)
+A green port with a "ref dropped" note hid that no oracle checked `ref`. Every package needs ref cases.
+- Vue: a parent's ref reaches the root as `$el`, so a forwarded ref below the root is refused.
+  A Fragment root makes `$el` an empty anchor, so a Provider's lone element replaces the Provider.
+  Only a mounted case shows this: the port's source looked right.
+- Solid: `ref` is a prop. The rest spread carries it, else it is read as `props.ref` and typed in.
+- Svelte: a caller uses `{@attach}`. A template spread carries it, a `hostProps` bag does not.
+  A native view needs `forwardAttachments` from the adapter's `native-view-bridge`.
+- A factory (HOC) that spreads no props loses the ref in Solid and Svelte, so it is refused.
+- Rule cases: `src/port/vue-sfc-rules.test.ts`. Generated types: the typecheck oracle, because a
+  runtime test passed while Solid's `props.ref` did not compile.
+
+## Angular target rules (2026-11-29)
+Safe-area ports at 0 refused, and the 14 oracle cases run on the generated AOT build.
+- `ts.createProgram` reads no template: only `buildAngularPort` (`src/angular/aot-build.ts`) checks one.
+- `ngc` compiles no class made at run time. A HOC and a `Ctx.Consumer` export become static classes.
+- `<ng-content>` creates its content at once, even under `@if`. Late or below-a-Provider children
+  need the app's `<ng-template>`. An app that forgets it gets no children and no error.
+- A static attribute with no `@Input` is dropped silently: inputs cover the whole props type.
+- `inject` stays above every `computed` (NG0203 otherwise). A signal read twice does not narrow.
+- A green runtime oracle counts only after a broken generator turned it red.
 
 ## Open
 1. Generator class -> core controller not built; `MapView` untried; automatable share unmeasured. Deferred.

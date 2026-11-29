@@ -22,6 +22,9 @@ export const REACT_API = {
   useState: 'useState',
   useMemo: 'useMemo',
   useCallback: 'useCallback',
+  useRef: 'useRef',
+  useEffect: 'useEffect',
+  useLayoutEffect: 'useLayoutEffect',
 } as const;
 export type IReactApi = (typeof REACT_API)[keyof typeof REACT_API];
 

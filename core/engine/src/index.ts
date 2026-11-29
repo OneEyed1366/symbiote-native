@@ -95,7 +95,7 @@ export type {
   INativeViewConfigSource,
   IPropProcessor,
 } from './registry';
-export type { ISymbioteNode, ISymbioteEvent, IListener } from './node';
+export type { ISymbioteNode, ISymbioteEvent, INativeSyntheticEvent, IListener } from './node';
 
 export { SymbioteSurface, createSurface } from './surface';
 export { setEventDispatcher } from './dispatch';

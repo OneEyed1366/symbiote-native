@@ -42,6 +42,11 @@ export type ISymbioteEvent = {
   stopPropagation: () => void;
 };
 
+// RN's `NativeSyntheticEvent<T>` as a listener here gets it, for a ported package's event types
+export type INativeSyntheticEvent<TNativeEvent> = Omit<ISymbioteEvent, 'nativeEvent'> & {
+  nativeEvent: TNativeEvent;
+};
+
 // Returns `unknown`, not `void`: the responder negotiation reads a boolean back from
 // `onStartShouldSetResponder` / `onResponderTerminationRequest`, and the other two dispatch paths
 // ignore it

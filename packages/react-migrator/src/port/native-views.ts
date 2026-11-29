@@ -1,5 +1,5 @@
 // Follows an import to the `codegenNativeComponent('Name')` behind it: the tag a port renders
-import type { Expression, ImportDeclaration, Node, Statement } from '@babel/types';
+import type { Expression, ImportDeclaration, Statement } from '@babel/types';
 import { DEFAULT_EXPORT, babelTypes as t, importedNameOf, resolveModule } from '../source-graph.ts';
 import type { IReadFile } from '../source-graph.ts';
 import { unwrapCasts } from './react-shapes.ts';
@@ -7,12 +7,8 @@ import { unwrapCasts } from './react-shapes.ts';
 const CODEGEN_CALL = 'codegenNativeComponent';
 const MAX_HOPS = 4;
 
-function codegenViewName(node: Node): string | null {
-  const call = unwrapCasts(node);
-  if (!t.isCallExpression(call) || !t.isIdentifier(call.callee, { name: CODEGEN_CALL })) return null;
-  const [name] = call.arguments;
-  return t.isStringLiteral(name) ? name.value : null;
-}
+// The view name, the spec file it is declared in, and its props type: `codegenNativeComponent<P>`
+export type INativeSpec = { viewName: string; specFile: string; propsType: string | null };
 
 function importOf(body: Statement[], local: string): ImportDeclaration | undefined {
   return body.find(
@@ -40,13 +36,13 @@ function exportTarget(body: Statement[], name: string): IExportTarget {
   return null;
 }
 
-// `import X from './spec'` or `import { X } from './reexport'`: the view name, or null
-export function nativeViewOf(
+// `import X from './spec'` or `import { X } from './reexport'`: the spec behind it, or null
+export function nativeSpecOf(
   file: string,
   local: string,
   readFile: IReadFile,
   hops = 0,
-): string | null {
+): INativeSpec | null {
   if (hops > MAX_HOPS) return null;
   const body = readFile(file).program.body;
   const declaration = importOf(body, local);
@@ -55,6 +51,13 @@ export function nativeViewOf(
   const name = importedNameOf(declaration.specifiers.find((each) => each.local.name === local));
   const exported = exportTarget(readFile(target).program.body, name);
   if (exported === null) return null;
-  if ('expression' in exported) return codegenViewName(exported.expression);
-  return nativeViewOf(target, exported.local, readFile, hops + 1);
+  if (!('expression' in exported)) return nativeSpecOf(target, exported.local, readFile, hops + 1);
+  const call = unwrapCasts(exported.expression);
+  if (!t.isCallExpression(call) || !t.isIdentifier(call.callee, { name: CODEGEN_CALL })) return null;
+  const [viewName] = call.arguments;
+  if (!t.isStringLiteral(viewName)) return null;
+  const [typeArgument] = call.typeParameters?.params ?? [];
+  const typeName = t.isTSTypeReference(typeArgument) ? typeArgument.typeName : null;
+  const propsType = t.isIdentifier(typeName) ? typeName.name : null;
+  return { viewName: viewName.value, specFile: target, propsType };
 }

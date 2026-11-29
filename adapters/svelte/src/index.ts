@@ -145,6 +145,7 @@ export type {
   INativeViewConfig,
   INativeViewConfigSource,
   IPixelRatioStatic,
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,

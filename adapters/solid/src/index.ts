@@ -152,6 +152,7 @@ export type {
   ITextStyle,
   IFlexAlign,
   IFlexJustify,
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,

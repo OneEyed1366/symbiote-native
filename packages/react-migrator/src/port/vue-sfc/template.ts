@@ -1,4 +1,4 @@
-// JSX returned by a React component as a Vue template, one rule per JSX form
+// JSX returned by a React component as a template, one rule per JSX form, spelled by a dialect
 import type {
   Expression,
   JSXAttribute,
@@ -10,7 +10,6 @@ import type {
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode, stripExpressionTypes } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
-import { isFunctionValue } from '../react-shapes.ts';
 
 export const TAG_KIND = {
   native: 'native',
@@ -23,25 +22,41 @@ export type ITag =
   | { kind: typeof TAG_KIND.component; name: string }
   | { kind: typeof TAG_KIND.provider; context: string };
 
+export type IElementTag = Exclude<ITag, { kind: typeof TAG_KIND.provider }>;
+
+// How a template language spells what JSX means
+export type ITemplateDialect = {
+  // A line rendering the children held under `name`
+  slot: (name: string) => string;
+  conditional: (lines: string[], condition: string, depth: number) => string[];
+  text: (code: string) => string;
+  attribute: (name: string, value: Expression, host: ITemplateHost) => string;
+  // null: the target hands the rest on without writing it
+  spread: (code: string, isRest: boolean) => string | null;
+  // What an element opens with, its attributes included, and the name that closes it
+  element: (element: JSXElement, tag: IElementTag, host: ITemplateHost) => { open: string; close: string };
+  wrap: (lines: string[]) => string;
+};
+
 // What the component around the JSX knows: names its props were bound to, where hoisted code goes
 export type ITemplateHost = {
+  dialect: ITemplateDialect;
   tagOf: (name: JSXElement['openingElement']['name']) => ITag;
   childrenName: string | null;
   restName: string | null;
   refName: string | null;
+  // The line rendering the children, noted so the props pattern takes them
+  slot: () => string;
   hoist: (preferredName: string, value: Expression) => string;
   provide: (context: string, value: Expression) => void;
 };
 
-const INDENT = '  ';
-const EVENT_PROP = /^on[A-Z]/;
-const KEY_PROP = 'key';
+export const INDENT = '  ';
 const REF_PROP = 'ref';
 const VALUE_PROP = 'value';
 
-const kebab = (name: string): string => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-const quoted = (code: string): string => code.replaceAll('"', '&quot;');
-const expressionCode = (expression: Expression): string =>
+export const kebab = (name: string): string => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+export const expressionCode = (expression: Expression): string =>
   printCode(stripExpressionTypes(expression));
 
 function isNullish(node: Node): boolean {
@@ -52,7 +67,7 @@ function isNamed(node: Node, name: string | null): boolean {
   return name !== null && t.isIdentifier(node, { name });
 }
 
-function attributeValue(attribute: JSXAttribute): Expression | null {
+export function attributeValue(attribute: JSXAttribute): Expression | null {
   const { value } = attribute;
   if (value === null || value === undefined) return t.booleanLiteral(true);
   if (t.isStringLiteral(value)) return value;
@@ -61,9 +76,8 @@ function attributeValue(attribute: JSXAttribute): Expression | null {
 }
 
 function renderSpread(attribute: JSXSpreadAttribute, host: ITemplateHost): string | null {
-  // The rest of the props reaches the root through Vue's attribute fallthrough
-  if (isNamed(attribute.argument, host.restName)) return null;
-  return `v-bind="${quoted(expressionCode(attribute.argument))}"`;
+  const isRest = isNamed(attribute.argument, host.restName);
+  return host.dialect.spread(expressionCode(attribute.argument), isRest);
 }
 
 function renderAttribute(attribute: JSXAttribute, host: ITemplateHost): string | null {
@@ -74,15 +88,10 @@ function renderAttribute(attribute: JSXAttribute, host: ITemplateHost): string |
   if (name === REF_PROP) {
     return isNamed(value, host.refName) ? null : refuse('a ref other than the forwarded one');
   }
-  if (t.isStringLiteral(value) && name !== KEY_PROP) return `${name}="${quoted(value.value)}"`;
-  if (EVENT_PROP.test(name)) {
-    const handler = isFunctionValue(value) ? host.hoist(name, value) : expressionCode(value);
-    return `@${kebab(name.slice(2)).slice(1)}="${quoted(handler)}"`;
-  }
-  return `:${name}="${quoted(expressionCode(value))}"`;
+  return host.dialect.attribute(name, value, host);
 }
 
-function renderAttributes(element: JSXElement, host: ITemplateHost): string {
+export function renderAttributes(element: JSXElement, host: ITemplateHost): string {
   const rendered = element.openingElement.attributes.map((attribute) =>
     t.isJSXSpreadAttribute(attribute)
       ? renderSpread(attribute, host)
@@ -91,20 +100,14 @@ function renderAttributes(element: JSXElement, host: ITemplateHost): string {
   return rendered.filter((each) => each !== null).map((each) => ` ${each}`).join('');
 }
 
-function withCondition(lines: string[], condition: string | null, depth: number): string[] {
-  if (condition === null) return lines;
-  const [only] = lines;
-  if (lines.length === 1 && only !== undefined) {
-    return [only.replace(/^(\s*<[\w-]+)/, `$1 v-if="${quoted(condition)}"`)];
-  }
-  const pad = INDENT.repeat(depth);
-  return [`${pad}<template v-if="${quoted(condition)}">`, ...lines, `${pad}</template>`];
+function withCondition(lines: string[], condition: string | null, host: ITemplateHost, depth: number) {
+  return condition === null ? lines : host.dialect.conditional(lines, condition, depth);
 }
 
 function renderContainer(container: JSXExpressionContainer, host: ITemplateHost, depth: number) {
   const { expression } = container;
   if (t.isJSXEmptyExpression(expression)) return [];
-  if (isNamed(expression, host.childrenName)) return [`${INDENT.repeat(depth)}<slot />`];
+  if (isNamed(expression, host.childrenName)) return [`${INDENT.repeat(depth)}${host.slot()}`];
   return renderExpression(expression, host, depth, null);
 }
 
@@ -122,16 +125,16 @@ function renderExpression(
     return renderExpression(expression.right, host, depth, expressionCode(expression.left));
   }
   if (isNamed(expression, host.childrenName)) {
-    return withCondition([`${INDENT.repeat(depth)}<slot />`], condition, depth);
+    return withCondition([`${INDENT.repeat(depth)}${host.slot()}`], condition, host, depth);
   }
   if (t.isJSXElement(expression)) {
-    return withCondition(renderElement(expression, host, depth), condition, depth);
+    return withCondition(renderElement(expression, host, depth), condition, host, depth);
   }
   if (t.isJSXFragment(expression)) {
-    return withCondition(renderChildren(expression.children, host, depth), condition, depth);
+    return withCondition(renderChildren(expression.children, host, depth), condition, host, depth);
   }
-  const text = [`${INDENT.repeat(depth)}{{ ${expressionCode(expression)} }}`];
-  return withCondition(text, condition, depth);
+  const text = [`${INDENT.repeat(depth)}${host.dialect.text(expressionCode(expression))}`];
+  return withCondition(text, condition, host, depth);
 }
 
 function renderChildren(children: JSXElement['children'], host: ITemplateHost, depth: number) {
@@ -158,34 +161,37 @@ function renderProvider(element: JSXElement, context: string, host: ITemplateHos
   return renderChildren(element.children, host, depth);
 }
 
-function spreadsRest(element: JSXElement, host: ITemplateHost): boolean {
+export function spreadsName(element: JSXElement, name: string | null): boolean {
   return element.openingElement.attributes.some(
-    (each) => t.isJSXSpreadAttribute(each) && isNamed(each.argument, host.restName),
+    (each) => t.isJSXSpreadAttribute(each) && isNamed(each.argument, name),
   );
 }
 
-// `{...rest}` carries `children` when the props pattern left it in: the default slot goes there
+export const isRefAttribute = (attribute: JSXAttribute): boolean =>
+  t.isJSXIdentifier(attribute.name, { name: REF_PROP });
+
+export const hasRefAttribute = (element: JSXElement): boolean =>
+  element.openingElement.attributes.some((each) => t.isJSXAttribute(each) && isRefAttribute(each));
+
+// `{...rest}` carries `children` when the props pattern left it in: they are rendered there
 function elementChildren(element: JSXElement, host: ITemplateHost, depth: number): string[] {
-  const isRestSpread = spreadsRest(element, host);
+  const isRestSpread = spreadsName(element, host.restName);
   if (isRestSpread && depth !== 1) return refuse('rest props spread below the root element');
   const carriesChildren = isRestSpread && host.childrenName === null && element.children.length === 0;
-  if (carriesChildren) return [`${INDENT.repeat(depth + 1)}<slot />`];
+  if (carriesChildren) return [`${INDENT.repeat(depth + 1)}${host.slot()}`];
   return renderChildren(element.children, host, depth + 1);
 }
 
 function renderElement(element: JSXElement, host: ITemplateHost, depth: number): string[] {
   const tag = host.tagOf(element.openingElement.name);
   if (tag.kind === TAG_KIND.provider) return renderProvider(element, tag.context, host, depth);
-  const open = tag.kind === TAG_KIND.native ? `component is="${tag.viewName}"` : tag.name;
-  const close = tag.kind === TAG_KIND.native ? 'component' : tag.name;
+  const { open, close } = host.dialect.element(element, tag, host);
   const pad = INDENT.repeat(depth);
-  const attributes = renderAttributes(element, host);
   const children = elementChildren(element, host, depth);
-  if (children.length === 0) return [`${pad}<${open}${attributes} />`];
-  return [`${pad}<${open}${attributes}>`, ...children, `${pad}</${close}>`];
+  if (children.length === 0) return [`${pad}<${open} />`];
+  return [`${pad}<${open}>`, ...children, `${pad}</${close}>`];
 }
 
 export function jsxToTemplate(returned: Expression, host: ITemplateHost): string {
-  const lines = renderExpression(returned, host, 1, null);
-  return ['<template>', ...lines, '</template>', ''].join('\n');
+  return host.dialect.wrap(renderExpression(returned, host, 1, null));
 }

@@ -10,5 +10,13 @@
     "rewriteRelativeImportExtensions": true
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+  // Helpers a port copies are app code: its own oracle type-checks them, bar `.svelte`.
+  // `ported-element` brings the adapter's DOM types, so only the `ngc` build of a port checks it
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/port/solid/runtime",
+    "src/port/svelte/runtime",
+    "src/port/angular/runtime/ported-element.ts"
+  ]
 }

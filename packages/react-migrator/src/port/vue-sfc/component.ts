@@ -9,14 +9,31 @@ import type {
   ObjectProperty,
   Program,
   ReturnStatement,
+  TSTypeAnnotation,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode, stripStatementTypes } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
-import { BRIDGE_METHOD, VUE_API, rewriteComponentHooks } from './hooks.ts';
-import type { IHookRules } from './hooks.ts';
-import { jsxToTemplate } from './template.ts';
-import type { ITag, ITemplateHost } from './template.ts';
+import { BRIDGE_METHOD, rewriteComponentHooks } from './hooks.ts';
+import type { IHookRules, IReactivity, IVueApi } from './hooks.ts';
+import { TAG_KIND, isRefAttribute, jsxToTemplate } from './template.ts';
+import type { ITag, ITemplateDialect, ITemplateHost } from './template.ts';
+
+// How a target's single-file component spells what the shared pipeline reads off a React one
+export type ISfcDialect = ITemplateDialect & {
+  extension: string;
+  // Vue's template unwraps refs, so it is written from the JSX as authored; Svelte reads as script
+  isTemplateUnwrapping: boolean;
+  scriptTag: string;
+  reactivity: (apis: Set<IVueApi>) => IReactivity;
+  // `slotName` is the binding the template renders the children from, or null when it renders none
+  propsLine: (props: IProps, slotName: string | null) => string;
+  notes: (props: IProps) => string[];
+  // Refuses a forwarded ref the target's caller could not reach
+  checkRef?: (returned: NodePath<ReturnStatement>, refName: string | null, tagOf: IComponentInput['tagOf']) => void;
+  // The lines importing what the script and template name beyond the package's own
+  importLines: (apis: ReadonlySet<IVueApi>) => string[];
+};
 
 export type IComponentInput = {
   fn: NodePath<IFunction>;
@@ -32,7 +49,7 @@ export type IComponentPort = {
   notes: string[];
 };
 
-type IProps = {
+export type IProps = {
   kept: ObjectPattern['properties'];
   names: string[];
   childrenName: string | null;
@@ -42,15 +59,14 @@ type IProps = {
 
 const CHILDREN_PROP = 'children';
 const REF_PROP = 'ref';
-const DEFINE_PROPS = 'defineProps';
 const PROVIDE = BRIDGE_METHOD.provide;
 
-function propKey(property: ObjectProperty): string {
+export function propKey(property: ObjectProperty): string {
   if (t.isIdentifier(property.key)) return property.key.name;
   return t.isStringLiteral(property.key) ? property.key.value : refuse('computed prop key');
 }
 
-function boundName(property: ObjectProperty): string {
+export function boundName(property: ObjectProperty): string {
   const { value } = property;
   if (t.isIdentifier(value)) return value.name;
   if (t.isAssignmentPattern(value) && t.isIdentifier(value.left)) return value.left.name;
@@ -91,7 +107,7 @@ function readProps(fn: IFunction): IProps {
   return props;
 }
 
-function blockBody(fn: NodePath<IFunction>): NodePath<BlockStatement> {
+export function blockBody(fn: NodePath<IFunction>): NodePath<BlockStatement> {
   const body = fn.get('body');
   if (body.isBlockStatement()) return body;
   if (!body.isExpression()) return refuse('component body shape');
@@ -100,7 +116,7 @@ function blockBody(fn: NodePath<IFunction>): NodePath<BlockStatement> {
   return block.isBlockStatement() ? block : refuse('component body shape');
 }
 
-function soleReturn(body: NodePath<BlockStatement>): NodePath<ReturnStatement> {
+export function soleReturn(body: NodePath<BlockStatement>): NodePath<ReturnStatement> {
   let returns = 0;
   body.traverse({
     Function: (path) => path.skip(),
@@ -127,21 +143,23 @@ function collectProgramNames(path: NodePath, program: NodePath<Program>, into: S
 
 type IProvides = { raw: [string, string][] };
 
-function stripPatternTypes(pattern: ObjectPattern): ObjectPattern {
-  const declaration = t.variableDeclaration('const', [
-    t.variableDeclarator(pattern, t.identifier(DEFINE_PROPS)),
-  ]);
+export function stripPatternTypes(pattern: ObjectPattern): ObjectPattern {
+  const declaration = t.variableDeclaration('const', [t.variableDeclarator(pattern, t.nullLiteral())]);
   const stripped = stripStatementTypes(declaration);
   const [declarator] = t.isVariableDeclaration(stripped) ? stripped.declarations : [];
   return t.isObjectPattern(declarator?.id) ? declarator.id : pattern;
 }
 
-function setupHost(
-  input: IComponentInput,
-  props: IProps,
-  returned: NodePath<ReturnStatement>,
-  provides: IProvides,
-): ITemplateHost {
+type ISetup = {
+  input: IComponentInput;
+  dialect: ISfcDialect;
+  props: IProps;
+  returned: NodePath<ReturnStatement>;
+  provides: IProvides;
+};
+
+function setupHost({ input, dialect, props, returned, provides }: ISetup) {
+  let slotName: string | null = null;
   const hoist = (preferredName: string, value: Expression): string => {
     const name = returned.scope.hasBinding(preferredName)
       ? returned.scope.generateUidIdentifier(preferredName).name
@@ -149,47 +167,108 @@ function setupHost(
     returned.insertBefore(t.variableDeclaration('const', [t.variableDeclarator(t.identifier(name), value)]));
     return name;
   };
+  // A template that unwraps refs provides a named one as it is, anything else is boxed
   const provide = (context: string, value: Expression): void => {
-    if (t.isIdentifier(value)) {
+    if (dialect.isTemplateUnwrapping && t.isIdentifier(value)) {
       provides.raw.push([context, value.name]);
       return;
     }
-    input.rules.vueApis.add(VUE_API.computed);
-    const computed = t.callExpression(t.identifier(VUE_API.computed), [t.arrowFunctionExpression([], value)]);
-    returned.insertBefore(t.expressionStatement(provideCall(context, computed)));
+    const boxed = input.rules.reactivity.box(t.arrowFunctionExpression([], value));
+    returned.insertBefore(t.expressionStatement(provideCall(context, boxed)));
   };
-  return { ...props, tagOf: input.tagOf, hoist, provide };
+  const slot = (): string => {
+    slotName = props.childrenName ?? CHILDREN_PROP;
+    return dialect.slot(slotName);
+  };
+  const host: ITemplateHost = { ...props, dialect, tagOf: input.tagOf, slot, hoist, provide };
+  return { host, usedSlot: () => slotName };
 }
 
-function provideCall(context: string, value: Expression): Expression {
+export function provideCall(context: string, value: Expression): Expression {
   return t.callExpression(t.memberExpression(t.identifier(context), t.identifier(PROVIDE)), [value]);
 }
 
-function propsLine(props: IProps): string {
-  if (props.names.length === 0) return '';
-  const call = `${DEFINE_PROPS}(${JSON.stringify(props.names)})`;
-  return `const ${printCode(stripPatternTypes(t.objectPattern(props.kept)))} = ${call};\n`;
+// `(props) => { const { a } = props; ... }` takes the props `({ a }) => ...` takes, when that one
+// top-level statement is the only read of `props`
+function destructureWholeProps(fn: NodePath<IFunction>): void {
+  const [first] = fn.node.params;
+  if (!t.isIdentifier(first)) return;
+  const [reference, ...others] = fn.scope.getBinding(first.name)?.referencePaths ?? [];
+  const declarator = reference?.parentPath;
+  if (others.length > 0 || !declarator?.isVariableDeclarator()) return;
+  const declaration = declarator.parentPath;
+  if (!declaration.isVariableDeclaration() || declaration.node.declarations.length !== 1) return;
+  if (declaration.parentPath.parentPath !== fn) return;
+  const { id, init } = declarator.node;
+  if (!t.isObjectPattern(id) || init !== reference?.node) return;
+  id.typeAnnotation = first.typeAnnotation;
+  fn.node.params[0] = id;
+  declaration.remove();
+  fn.scope.crawl();
 }
 
-function notesOf(props: IProps): string[] {
-  const notes = ['SFC script carries no types'];
-  if (props.refName !== null) notes.push('forwarded ref is dropped');
-  if (props.restName !== null) notes.push('rest props reach the root through attribute fallthrough');
-  return notes;
+// `forwardRef<Instance, Props>(({ a }, ref) => ...)` types its props through the wrapper
+export function propsTypeOf(fn: NodePath<IFunction>): TSTypeAnnotation | null {
+  const [first] = fn.node.params;
+  if (t.isObjectPattern(first) && t.isTSTypeAnnotation(first.typeAnnotation)) return first.typeAnnotation;
+  const wrapper = fn.parentPath.node;
+  const propsType = t.isCallExpression(wrapper) ? wrapper.typeParameters?.params[1] : undefined;
+  return propsType === undefined ? null : t.tsTypeAnnotation(propsType);
 }
 
-export function portComponent(input: IComponentInput): IComponentPort {
-  const props = readProps(input.fn.node);
-  const body = blockBody(input.fn);
-  const returned = soleReturn(body);
+// What every printer reads off a React component: its props, its body, its one JSX return
+export function componentShape(fn: NodePath<IFunction>) {
+  destructureWholeProps(fn);
+  const props = readProps(fn.node);
+  const body = blockBody(fn);
+  return { props, body, returned: soleReturn(body) };
+}
+
+export const VUE_REF_NOTE = 'a parent reads the forwarded ref as `$el` of its component ref';
+
+// The one thing an element wraps, the layout whitespace around it aside
+export function soleChild(element: JSXElement): JSXElement['children'][number] | null {
+  const [only, ...others] = element.children.filter((each) => !t.isJSXText(each) || each.value.trim() !== '');
+  return only !== undefined && others.length === 0 ? only : null;
+}
+
+// `$el` is the node the root rendered, so only a ref on the root reaches what React's ref got
+// A Provider around one element renders nothing of its own, so it is passed over
+export function refuseRefBelowRoot(
+  returned: NodePath<ReturnStatement>,
+  refName: string | null,
+  tagOf: IComponentInput['tagOf'],
+): void {
+  if (refName === null) return;
+  returned.traverse({
+    JSXAttribute(path) {
+      if (!isRefAttribute(path.node)) return;
+      const wrapper = path.parentPath.parentPath?.findParent(
+        (parent) =>
+          parent.isJSXFragment() ||
+          (parent.isJSXElement() &&
+            (tagOf(parent.node.openingElement.name).kind !== TAG_KIND.provider ||
+              !t.isJSXElement(soleChild(parent.node)))),
+      );
+      if (wrapper) refuse('a forwarded ref below the root: no rule yet');
+    },
+  });
+}
+
+export function portComponent(input: IComponentInput, dialect: ISfcDialect): IComponentPort {
+  const { props, body, returned } = componentShape(input.fn);
+  dialect.checkRef?.(returned, props.refName, input.tagOf);
+  // Rewritten first where the template reads state as the script does
+  if (!dialect.isTemplateUnwrapping) rewriteComponentHooks(body, input.rules);
   const programNames = new Set<string>();
   const provides: IProvides = { raw: [] };
   const argument = returned.get('argument');
   if (!argument.isExpression()) return refuse('component returns nothing');
   collectProgramNames(argument, input.program, programNames);
-  const template = jsxToTemplate(argument.node, setupHost(input, props, returned, provides));
+  const { host, usedSlot } = setupHost({ input, dialect, props, returned, provides });
+  const template = jsxToTemplate(argument.node, host);
   returned.remove();
-  rewriteComponentHooks(body, input.rules);
+  if (dialect.isTemplateUnwrapping) rewriteComponentHooks(body, input.rules);
   for (const [context, name] of provides.raw) {
     body.pushContainer('body', t.expressionStatement(provideCall(context, t.identifier(name))));
   }
@@ -197,9 +276,9 @@ export function portComponent(input: IComponentInput): IComponentPort {
   collectProgramNames(body, input.program, programNames);
   const statements = body.node.body.map((statement) => printCode(stripStatementTypes(statement)));
   return {
-    setup: `${propsLine(props)}${statements.join('\n')}\n`,
+    setup: `${dialect.propsLine(props, usedSlot())}${statements.join('\n')}\n`,
     template,
     programNames,
-    notes: notesOf(props),
+    notes: dialect.notes(props),
   };
 }

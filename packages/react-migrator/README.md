@@ -3,9 +3,10 @@
 Research tooling for migrating a React Native package's function components and hooks to
 [SymbioteNative](../../README.md) core + every adapter: React, Vue, Svelte, Solid and Angular.
 
-**Status: research.** No generator yet. It measures what a migrator would face and holds
-hand-written expected outputs to aim one at. The record of what was measured lives in the
-`symbiote-react-migrator-research` project skill.
+**Status: research.** The generator ports `react-native-safe-area-context` to Vue SFC, Vue TSX,
+Solid, Svelte, Angular and React:
+`node src/port/port-package.ts <package-src> <out-dir> [target]`. No port ran on a device yet.
+The record of what was measured lives in the `symbiote-react-migrator-research` project skill.
 
 ## Install
 
@@ -80,8 +81,8 @@ pnpm -C packages/react-migrator test
 - `classify-hooks.test.ts`: totals over the real safe-area-context and keyboard-controller sources
 - `safe-area-vue-bridge.test.ts`: the Vue fixture mounted through `@symbiote-native/vue` over
   `installRecordingFabric`: reads, updates, the corner pick, the missing-Provider throw
-- `safe-area-angular-bridge.test.ts`: the Angular fixture, same cases, in `runInInjectionContext`
+- `safe-area-angular-bridge.test.ts`: the generated Angular hooks, in `runInInjectionContext`
 - `upstream-safe-area-oracle.test.tsx`: the real upstream package under `@symbiote-native/react`, the
-  reference: mount, insets event, identical event, frameless event, nested Provider, `edges` array
+  reference of every port, and the generated React port over the same cases
 - `safe-area-vue-oracle.test.ts`: a hand-written Vue Provider against the same expected trees; 4 of
   those scenarios so far
