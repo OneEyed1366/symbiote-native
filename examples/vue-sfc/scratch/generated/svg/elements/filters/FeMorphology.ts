@@ -1,0 +1,21 @@
+import { keptElement } from '../../kept-element';
+import { type NumberArray } from '../../lib/extract/types';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeMorphologyProps {
+  in?: string;
+  operator?: 'erode' | 'dilate';
+  radius?: NumberArray;
+}
+export class FeMorphologyElement extends FilterPrimitive<FeMorphologyProps> {
+  static displayName = 'FeMorphology';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeMorphology = keptElement(FeMorphologyElement);
+export default FeMorphology;

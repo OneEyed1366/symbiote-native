@@ -1,0 +1,84 @@
+import { keptElement } from '../../kept-element';
+import type { IColorValue as ColorValue } from '@symbiote-native/vue';
+import { type NumberArray, type NumberProp } from '../../lib/extract/types';
+import FeFlood from './FeFlood';
+import FeGaussianBlur from './FeGaussianBlur';
+import FeMerge from './FeMerge';
+import FeMergeNode from './FeMergeNode';
+import FeOffset from './FeOffset';
+import FilterPrimitive from './FilterPrimitive';
+import FeComposite from './FeComposite';
+export interface FeDropShadowProps {
+  in?: string;
+  stdDeviation?: NumberArray;
+  dx?: NumberProp;
+  dy?: NumberProp;
+  floodColor?: ColorValue;
+  floodOpacity?: NumberProp;
+}
+export class FeDropShadowElement extends FilterPrimitive<FeDropShadowProps> {
+  static displayName = 'FeDropShadow';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    const {
+      stdDeviation,
+      in: in1 = 'SourceGraphic',
+      dx,
+      dy,
+      result,
+    } = this.props;
+    return [
+      this.drawn({
+        type: FeGaussianBlur,
+        props: {
+          in: in1,
+          stdDeviation: stdDeviation,
+        },
+      }),
+      this.drawn({
+        type: FeOffset,
+        props: {
+          dx: dx,
+          dy: dy,
+          result: 'offsetblur',
+        },
+      }),
+      this.drawn({
+        type: FeFlood,
+        props: {
+          floodColor: this.props.floodColor,
+          floodOpacity: this.props.floodOpacity,
+        },
+      }),
+      this.drawn({
+        type: FeComposite,
+        props: {
+          in2: 'offsetblur',
+          operator: 'in',
+        },
+      }),
+      this.drawn({
+        type: FeMerge,
+        props: {
+          result: result,
+        },
+        children: [
+          this.drawn({
+            type: FeMergeNode,
+            props: {},
+          }),
+          this.drawn({
+            type: FeMergeNode,
+            props: {
+              in: in1,
+            },
+          }),
+        ],
+      }),
+    ];
+  }
+}
+const FeDropShadow = keptElement(FeDropShadowElement);
+export default FeDropShadow;

@@ -1,0 +1,23 @@
+import { keptElement } from '../../kept-element';
+import { type NumberArray, type NumberProp } from '../../lib/extract/types';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeSpecularLightingProps {
+  in?: string;
+  surfaceScale?: NumberProp;
+  specularConstant?: NumberProp;
+  specularExponent?: NumberProp;
+  kernelUnitLength?: NumberArray;
+}
+export class FeSpecularLightingElement extends FilterPrimitive<FeSpecularLightingProps> {
+  static displayName = 'FeSpecularLighting';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeSpecularLighting = keptElement(FeSpecularLightingElement);
+export default FeSpecularLighting;

@@ -6,6 +6,10 @@
     // while the real check never sees it, because tsconfig.typecheck.json restores it. Same value
     // svelte's and solid's app tsconfigs carry.
     "types": ["node"],
+    "moduleSuffixes": [".android", ""],
+    "paths": {
+      "vue": ["./node_modules/@symbiote-native/vue/build/runtime-helpers"]
+    },
     "plugins": [{ "name": "@symbiote-native/css-parser/typescript-plugin" }]
   },
   // Points vue-tsc/Volar's virtual codegen at OUR package instead of Vue's default "vue" - see

@@ -175,6 +175,46 @@ export const MENU_SECTIONS: readonly IMenuSection[] = [
     code: 'PK',
     items: [
       {
+        label: 'Pager View',
+        route: ROUTE_NAME.PagerView,
+        hint: 'Swipe, jump and track lazy pages',
+      },
+      {
+        label: 'Date and time',
+        route: ROUTE_NAME.DateTimePicker,
+        hint: 'Choose a date or time and reset the selection',
+      },
+      {
+        label: 'Picker',
+        route: ROUTE_NAME.Picker,
+        hint: 'Select a size and check its row index',
+      },
+      {
+        label: 'Lottie',
+        route: ROUTE_NAME.Lottie,
+        hint: 'Replay a local animation and count completions',
+      },
+      {
+        label: 'WebView',
+        route: ROUTE_NAME.WebView,
+        hint: 'Read messages from local pages',
+      },
+      {
+        label: 'SVG',
+        route: ROUTE_NAME.Svg,
+        hint: 'Tap the circle to change its fill',
+      },
+      {
+        label: 'Vector Icons',
+        route: ROUTE_NAME.VectorIcons,
+        hint: 'Switch glyph, size and color',
+      },
+      {
+        label: 'Safe Area Context',
+        route: ROUTE_NAME.SafeAreaContext,
+        hint: 'Rotate to inspect the frame and insets',
+      },
+      {
         label: 'Reanimated',
         route: ROUTE_NAME.Reanimated,
         hint: 'spring, derived values, entering and exiting, layout, scroll offset',

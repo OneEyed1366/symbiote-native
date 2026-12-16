@@ -1,0 +1,45 @@
+import { keptElement } from '../kept-element';
+import type { VNodeChild } from '@vue/runtime-core';
+import { withoutXY } from '../lib/extract/extractProps';
+import type { NumberProp } from '../lib/extract/types';
+import { GElement } from './G';
+import '../fabric/ForeignObjectNativeComponent';
+import type { NativeMethods } from 'react-native';
+export interface ForeignObjectProps {
+  children?: VNodeChild;
+  x?: NumberProp;
+  y?: NumberProp;
+  width?: NumberProp;
+  height?: NumberProp;
+}
+export class ForeignObjectElement extends GElement<ForeignObjectProps> {
+  static displayName = 'ForeignObject';
+  static defaultProps = {
+    x: '0%',
+    y: '0%',
+    width: '100%',
+    height: '100%',
+  };
+  render() {
+    const { props } = this;
+    const { x, y, width, height, children } = props;
+    const foreignObjectProps = {
+      x,
+      y,
+      width,
+      height,
+    };
+    return this.drawn({
+      type: 'RNSVGForeignObject',
+      props: {
+        ref: ref =>
+          this.refMethod(ref as (ForeignObjectElement & NativeMethods) | null),
+        ...withoutXY(this, props),
+        ...foreignObjectProps,
+      },
+      children: children,
+    });
+  }
+}
+const ForeignObject = keptElement(ForeignObjectElement);
+export default ForeignObject;

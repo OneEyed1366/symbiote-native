@@ -64,6 +64,14 @@ describe('root menu sections', () => {
     expect(sectionOf(ROUTE_NAME.RuntimeConfig)).toBe('navigation');
     expect(sectionOf(ROUTE_NAME.HeaderOptions)).toBe('navigation');
     expect(sectionOf(ROUTE_NAME.StatePersistence)).toBe('navigation');
+    expect(sectionOf('Lottie')).toBe('packages');
+    expect(sectionOf('WebView')).toBe('packages');
+    expect(sectionOf('Svg')).toBe('packages');
+    expect(sectionOf('VectorIcons')).toBe('packages');
+    expect(sectionOf('Picker')).toBe('packages');
+    expect(sectionOf('DateTimePicker')).toBe('packages');
+    expect(sectionOf('PagerView')).toBe('packages');
+    expect(sectionOf('SafeAreaContext')).toBe('packages');
     expect(sectionOf(ROUTE_NAME.Reanimated)).toBe('packages');
     expect(sectionOf(ROUTE_NAME.Benchmark)).toBe('benchmarks');
   });

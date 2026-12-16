@@ -31,6 +31,15 @@
   import PrimitiveBenchScreen from './screens/PrimitiveBenchScreen.svelte';
   import StyleShowcaseScreen from './screens/StyleShowcaseScreen.svelte';
   import ReanimatedScreen from './screens/ReanimatedScreen.svelte';
+  import './screens/package-events';
+  import SafeAreaContextScreen from './screens/SafeAreaContextScreen.svelte';
+  import PagerViewScreen from './screens/PagerViewScreen.svelte';
+  import DateTimePickerScreen from './screens/DateTimePickerScreen.svelte';
+  import PickerScreen from './screens/PickerScreen.svelte';
+  import LottieScreen from './screens/LottieScreen.svelte';
+  import WebViewScreen from './screens/WebViewScreen.svelte';
+  import SvgScreen from './screens/SvgScreen.svelte';
+  import VectorIconsScreen from './screens/VectorIconsScreen.svelte';
   import { DEMO_SCREENS } from './screens/demo-screens';
   import { HUB_SCREENS } from './screens/hub-screens';
   import { APP_LINKING_CONFIG } from './navigation-linking';
@@ -61,7 +70,10 @@
     headerUserInterfaceStyle: 'dark',
   };
 
-  const canaryScreenOptions = darkHeader('Symbiote Canary', LINE_COLOR.primitives);
+  const canaryScreenOptions = darkHeader(
+    'Symbiote Canary',
+    LINE_COLOR.primitives,
+  );
   const hooksDemoScreenOptions = darkHeader(
     'Hooks Demo',
     LINE_COLOR.introspection,
@@ -74,7 +86,36 @@
     'Reanimated',
     LINE_COLOR.performance,
   );
-  const benchmarkScreenOptions = darkHeader('Benchmark', LINE_COLOR.performance);
+  const benchmarkScreenOptions = darkHeader(
+    'Benchmark',
+    LINE_COLOR.performance,
+  );
+  const packages = [
+    {
+      name: ROUTE_NAME.SafeAreaContext,
+      component: SafeAreaContextScreen,
+      title: 'Safe Area Context',
+    },
+    {
+      name: ROUTE_NAME.PagerView,
+      component: PagerViewScreen,
+      title: 'Pager View',
+    },
+    {
+      name: ROUTE_NAME.DateTimePicker,
+      component: DateTimePickerScreen,
+      title: 'Date and time',
+    },
+    { name: ROUTE_NAME.Picker, component: PickerScreen, title: 'Picker' },
+    { name: ROUTE_NAME.Lottie, component: LottieScreen, title: 'Lottie' },
+    { name: ROUTE_NAME.WebView, component: WebViewScreen, title: 'WebView' },
+    { name: ROUTE_NAME.Svg, component: SvgScreen, title: 'SVG' },
+    {
+      name: ROUTE_NAME.VectorIcons,
+      component: VectorIconsScreen,
+      title: 'Vector Icons',
+    },
+  ];
   const primitiveBenchScreenOptions = darkHeader(
     'Primitive benchmark',
     LINE_COLOR.performance,
@@ -118,11 +159,14 @@
   $effect(() => {
     const handle = isNavigatorHandle(stackInstance) ? stackInstance : null;
     if (handle === null) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!handle.canGoBack()) return false;
-      handle.pop();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (!handle.canGoBack()) return false;
+        handle.pop();
+        return true;
+      },
+    );
     return () => subscription.remove();
   });
 
@@ -157,7 +201,23 @@
     options={headerOptionsScreenOptions}
   />
   {#each DEMO_SCREENS as demo (demo.name)}
-    <Screen name={demo.name} component={demo.component} options={demo.options} />
+    <Screen
+      name={demo.name}
+      component={demo.component}
+      options={demo.options}
+    />
+  {/each}
+  {#each packages as item (item.name)}
+    <Screen
+      name={item.name}
+      component={item.component}
+      options={darkHeader(
+        item.title,
+        item.name === ROUTE_NAME.SafeAreaContext
+          ? LINE_COLOR.structure
+          : LINE_COLOR.presentation,
+      )}
+    />
   {/each}
   <Screen
     name={ROUTE_NAME.SheetDemo}

@@ -1,0 +1,41 @@
+import { keptElement } from '../kept-element';
+import Path from './Path';
+import { type PathElement } from './Path';
+import Shape from './Shape';
+import type { CommonPathProps, NumberProp } from '../lib/extract/types';
+import extractPolyPoints from '../lib/extract/extractPolyPoints';
+export interface PolylineProps extends CommonPathProps {
+  opacity?: NumberProp;
+  points?: string | ReadonlyArray<NumberProp>;
+}
+export class PolylineElement extends Shape<PolylineProps> {
+  static displayName = 'Polyline';
+  static defaultProps = {
+    points: '',
+  };
+  setNativeProps = (
+    props: PolylineProps & {
+      d?: string;
+    },
+  ) => {
+    const { points } = props;
+    if (points) {
+      props.d = `M${extractPolyPoints(points)}`;
+    }
+    this.root && this.root.setNativeProps(props);
+  };
+  render() {
+    const { props } = this;
+    const { points } = props;
+    return this.drawn({
+      type: Path,
+      props: {
+        ref: this.refMethod as (instance: PathElement | null) => void,
+        d: points && `M${extractPolyPoints(points)}`,
+        ...props,
+      },
+    });
+  }
+}
+const Polyline = keptElement(PolylineElement);
+export default Polyline;

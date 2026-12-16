@@ -1,0 +1,16 @@
+.pager-frame {
+  height: 11.25rem;
+}
+
+.pager-page {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.pager-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}

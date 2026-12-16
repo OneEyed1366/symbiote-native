@@ -1,0 +1,22 @@
+import { keptElement } from '../../kept-element';
+import { type NumberArray, type NumberProp } from '../../lib/extract/types';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeDiffuseLightingProps {
+  in?: string;
+  surfaceScale?: NumberProp;
+  diffuseConstant?: NumberProp;
+  kernelUnitLength?: NumberArray;
+}
+export class FeDiffuseLightingElement extends FilterPrimitive<FeDiffuseLightingProps> {
+  static displayName = 'FeDiffuseLighting';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeDiffuseLighting = keptElement(FeDiffuseLightingElement);
+export default FeDiffuseLighting;
