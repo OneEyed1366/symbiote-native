@@ -6,6 +6,7 @@ import { processColor } from 'react-native';
 // @ts-expect-error react-native ships no types for this internal path (plain .js)
 import resolveAssetSource from 'react-native/Libraries/Image/resolveAssetSource';
 import {
+  isProcessableColor,
   setAssetSourceResolver,
   setColorProcessor,
   setImageSourceResolver,
@@ -13,16 +14,16 @@ import {
   setPressabilityLoader,
   setReactNativeHost,
   type IColorValue,
+  type IProcessedColorValue,
   type IPressabilityClass,
   type INativeViewConfig,
   type INativeViewConfigSource,
 } from '@symbiote-native/engine';
-// @ts-expect-error react-native ships no types for this internal path (plain .js) - the
-// try/catch below is what actually proves the shape, not TS.
+// @ts-expect-error react-native ships no types for this internal path (plain .js)
 import * as ReactNativeViewConfigRegistry from 'react-native/Libraries/Renderer/shims/ReactNativeViewConfigRegistry';
 
 export type IBootstrapHostOptions = {
-  colorProcessor?: (value: IColorValue) => unknown;
+  colorProcessor?: (value: IColorValue) => IProcessedColorValue;
   imageSourceResolver?: (source: unknown) => unknown;
   assetSourceResolver?: (source: unknown) => unknown;
   nativeViewConfigSource?: INativeViewConfigSource;
@@ -31,9 +32,8 @@ export type IBootstrapHostOptions = {
   debug?: boolean;
 };
 
-// Third-party Fabric views derive their events + prop processors from RN's own ViewConfig
-// registry; `get` throws for an unregistered name, so undefined is the right answer for
-// anything the registry doesn't know (our built-ins never reach here).
+// Third-party Fabric views take events and prop processors from the RN `ViewConfig` registry
+// `get` throws for an unknown name, so `undefined` answers for it
 function defaultNativeViewConfigSource(
   name: string,
 ): INativeViewConfig | undefined {
@@ -51,11 +51,11 @@ function defaultImageSourceResolver(source: unknown): unknown {
   return resolveAssetSource(source);
 }
 
-// IColorValue is our own structural mirror of the runtime shapes RN's processColor accepts
-// (CSS string / PlatformColor / DynamicColorIOS); RN's own ColorValue type is opaque, not
-// structurally identical, so this is the I/O edge between the two color representations.
-function defaultColorProcessor(value: IColorValue): unknown {
-  return processColor(value as Parameters<typeof processColor>[0]);
+// RN's `ColorValue` is opaque and `IColorValue` only mirrors its runtime shapes, so it is applied
+// untyped, and a guard narrows what RN hands back, a color it rejects becomes `undefined`
+function defaultColorProcessor(value: IColorValue): IProcessedColorValue {
+  const processed: unknown = Reflect.apply(processColor, undefined, [value]);
+  return isProcessableColor(processed) ? processed : undefined;
 }
 
 // RN's `Pressability` is not on its index and only `usePressability` needs it, so it loads on use

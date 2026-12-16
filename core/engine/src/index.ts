@@ -95,9 +95,18 @@ export type {
   INativeViewConfigSource,
   IPropProcessor,
 } from './registry';
-export type { ISymbioteNode, ISymbioteEvent, INativeSyntheticEvent, IListener } from './node';
+export type {
+  ISymbioteNode,
+  ISymbioteEvent,
+  INativeSyntheticEvent,
+  IListener,
+} from './node';
 
-export { SymbioteSurface, createSurface } from './surface';
+export {
+  SymbioteSurface,
+  createSurface,
+  flushScheduledCommits,
+} from './surface';
 export { setEventDispatcher } from './dispatch';
 // `setColorProcessor` / `processColor` were only RE-exported by the old `commit.ts`; they point at
 // their real home now.
@@ -118,6 +127,7 @@ export {
   disposeRoot,
   requestCommitFor,
 } from './imperative';
+export { codegenNativeCommands } from './native-commands';
 export { setScrollResponderImpl } from './scroll-responder';
 export type { IScrollResponderImpl, IZoomRect } from './scroll-responder';
 export type { IDomRect } from './tree-host';
@@ -170,7 +180,7 @@ export { fabricProps } from './fabric-props';
 // The public instance every host node already is (React's getPublicInstance, the Vue renderer's
 // createElement): the imperative measure/setNativeProps/focus API, on the shared node prototype.
 // toPublicInstance is the identity that names the seam — see ./host-instance.
-export { toPublicInstance } from './host-instance';
+export { hostInstance, toPublicInstance } from './host-instance';
 export type { IHostInstance } from './host-instance';
 export {
   PlatformColor,
@@ -180,6 +190,7 @@ export {
 } from './platform-color';
 export type {
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
 } from './platform-color';
@@ -265,7 +276,6 @@ export {
   Appearance,
   AppState,
   BackHandler,
-  codegenNativeCommands,
   codegenNativeComponent,
   Dimensions,
   DevMenu,
@@ -461,6 +471,7 @@ export type {
 export {
   setImageSourceResolver,
   resolveImageSource,
+  requireImageAsset,
 } from './image-source-resolver';
 export type { IImageSource, IImageSourceProp } from './image-source-resolver';
 export {

@@ -40,10 +40,18 @@ export type ISymbioteEvent = {
   currentTarget: ISymbioteNode;
   nativeEvent: Record<string, unknown>;
   stopPropagation: () => void;
+  // As on RN's synthetic event: a component reads it back to skip what it would do next
+  preventDefault: () => void;
+  isDefaultPrevented: () => boolean;
+  persist: () => void;
+  isPersistent: () => boolean;
 };
 
 // RN's `NativeSyntheticEvent<T>` as a listener here gets it, for a ported package's event types
-export type INativeSyntheticEvent<TNativeEvent> = Omit<ISymbioteEvent, 'nativeEvent'> & {
+export type INativeSyntheticEvent<TNativeEvent> = Omit<
+  ISymbioteEvent,
+  'nativeEvent'
+> & {
   nativeEvent: TNativeEvent;
 };
 
@@ -186,7 +194,7 @@ export type ISymbioteNode = {
     onSuccess: IMeasureLayoutOnSuccess,
     onFail?: () => void,
   ): void;
-  setNativeProps(nativeProps: Record<string, unknown>): void;
+  setNativeProps(nativeProps: object): void;
   focus(): void;
   blur(): void;
   // On every node for the same reason `focus` and `blur` are: a tag hands the app its engine NODE,

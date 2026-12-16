@@ -166,6 +166,7 @@ export type {
   IFlexAlign,
   IFlexJustify,
 } from './utils/styles';
+export type { IStyleProp } from '@symbiote-native/engine';
 export { mount, unmount } from './render';
 // `createPortal` needs mutation mode, stock RN's persistent-mode renderer has no portal
 // The target must be a mounted node of the same surface, see create-portal.ts
@@ -178,8 +179,9 @@ export { createTunnel, type ITunnel } from './create-tunnel';
 // a shared render fn's Descriptor onto React elements through the SAME bridge the adapter uses.
 export { descriptorToReact } from './descriptor-to-react';
 export { descriptorToReactWithChildren } from './descriptor-to-react/with-children';
-export { findNodeHandle } from './host-instance';
+export { findNodeHandle, hostInstance } from './host-instance';
 export type { IHostInstance } from './host-instance';
+export { flushScheduledCommits } from '@symbiote-native/engine';
 // AppRegistry: RN's app entry point over `mount`. setHostRegistrar wires RN's own
 // registrar so the native Fabric host finds our runnable by app key.
 export {
@@ -219,6 +221,7 @@ export {
 } from '@symbiote-native/engine';
 export type {
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
 } from '@symbiote-native/engine';

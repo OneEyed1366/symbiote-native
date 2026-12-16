@@ -1,22 +1,10 @@
-// A JS responder must tell NATIVE it has taken the gesture, or it loses to any scroll view above
-// it — and loses silently.
-//
-// WHY A SEPARATE FILE FROM events.test.ts. That suite drives the handler against UNCOMMITTED
-// nodes, which is right for what it asserts (the negotiation protocol is pure JS). This handover
-// is the one part that needs a committed Fabric handle, since `setIsJSResponder` takes the
-// ShadowNode and not a tag — so a test written on that harness would pass with the call never
-// made.
-//
-// Device-diagnosed on the canary's PanResponder drag box, inside a ScrollView:
-// `onStartShouldSetResponder` returned true, native never learned, and every move after
-// `topTouchStart` arrived as `topScroll` rather than `topTouchMove` — so the gesture was gone
-// before a grant could happen. RN's whole contribution to this is
-// `injectGlobalResponderHandler` (ReactFabric-dev.js:18862); everything below the call is stock
-// C++ (UIManagerBinding.cpp:255).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// Без `setIsJSResponder` родительский `ScrollView` перехватывает жест после `topTouchStart`
+// На устройстве вместо `topTouchMove` приходил `topScroll`
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installRecordingFabric } from '@symbiote-native/test-utils';
 import {
   appendChild,
+  removeChild,
   createElement,
   createSurface,
   setEventListener,
@@ -24,12 +12,14 @@ import {
 } from '../index';
 
 const fabric = installRecordingFabric();
-let nextRootTag = 9900;
+let nextRootTag = 9_900;
 
-interface ITree {
+type ITree = {
   box: ISymbioteNode;
   sibling: ISymbioteNode;
-}
+  root: ISymbioteNode;
+  surface: ReturnType<typeof createSurface>;
+};
 
 // Committed on purpose: the handover reads `committedOf(node).handle`, so an uncommitted tree
 // exercises the early return instead of the call.
@@ -42,7 +32,7 @@ function mount(): ITree {
   appendChild(root, box);
   appendChild(root, sibling);
   surface.commit();
-  return { box, sibling };
+  return { box, sibling, root, surface };
 }
 
 function wantsGesture(node: ISymbioteNode, blockNative: boolean): void {
@@ -66,6 +56,73 @@ afterEach(() => {
 });
 
 describe('a granted responder is handed over to native', () => {
+  it.each([50, 600])(
+    'keeps the sibling press alive for %i ms after removing the responder',
+    elapsed => {
+      const { box, sibling, root, surface } = tree;
+      const calls: string[] = [];
+      wantsGesture(box, true);
+      for (const event of ['pressIn', 'press', 'longPress', 'pressOut']) {
+        setEventListener(box, event, () => calls.push(`removed:${event}`));
+        setEventListener(sibling, event, () => calls.push(event));
+      }
+      const first = { identifier: 1, target: box, timestamp: 1 };
+      const second = { identifier: 2, target: sibling, timestamp: 2 };
+      vi.useFakeTimers();
+      try {
+        fabric.fireEvent(box, 'topTouchStart', {
+          touches: [first],
+          changedTouches: [first],
+        });
+        fabric.fireEvent(sibling, 'topTouchStart', {
+          touches: [first, second],
+          changedTouches: [second],
+        });
+        expect(calls).toEqual(['removed:pressIn', 'pressIn']);
+        removeChild(root, box);
+        surface.commit();
+        vi.advanceTimersByTime(elapsed);
+        fabric.fireEvent(sibling, 'topTouchEnd', {
+          touches: [],
+          changedTouches: [second],
+        });
+        vi.advanceTimersByTime(600);
+        expect(calls).toEqual([
+          'removed:pressIn',
+          'pressIn',
+          elapsed < 500 ? 'press' : 'longPress',
+          'pressOut',
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('retains a moved responder but releases a detached subtree before the next touch', () => {
+    const { root, surface, box, sibling } = tree;
+    const child = createElement('RCTView');
+    appendChild(box, child);
+    surface.commit();
+    const stale: string[] = [];
+    wantsGesture(child, true);
+    wantsGesture(sibling, false);
+    setEventListener(child, 'pressOut', () => stale.push('out'));
+    fabric.fireEvent(child, 'topTouchStart');
+    removeChild(root, box);
+    appendChild(root, box);
+    surface.commit();
+    const claims = () =>
+      fabric.responderHandovers.map(item => item.isResponder);
+    expect(claims()).toEqual([true]);
+    removeChild(root, box);
+    surface.commit();
+    expect(claims()).toEqual([true, false]);
+    fabric.fireEvent(sibling, 'topTouchStart');
+    expect(claims()).toEqual([true, false, true]);
+    expect(stale).toEqual([]);
+  });
+
   it('claims the gesture on grant, with the taker s block answer', () => {
     wantsGesture(tree.box, true);
 

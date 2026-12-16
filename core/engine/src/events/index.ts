@@ -65,6 +65,7 @@ import {
 import {
   clearResponder,
   heldResponder,
+  markGestureOwner,
   negotiateResponder,
   releaseResponderToNative,
 } from './responder';
@@ -93,6 +94,19 @@ function deliverTouchProp(
   nativeEvent: Record<string, unknown>,
 ): void {
   if (hasTouchPropListeners()) bubble(target, name, nativeEvent);
+}
+
+export function detachGestures(node: ISymbioteNode): void {
+  if (heldResponder() === node) {
+    clearResponder();
+    releaseResponderToNative(node);
+  }
+  if (activePresses.size === 0) return;
+  for (const press of activePresses) {
+    if (press.owner !== node) continue;
+    activePresses.delete(press);
+    clearLongPress(press);
+  }
 }
 
 function onTouchStart(
@@ -126,6 +140,7 @@ function onTouchStart(
       longPressFired: false,
       longPressStart: readTouchPoint(nativeEvent),
     };
+    markGestureOwner(target);
     activePresses.add(startedPress);
     if (hasListenerInPath(target, LONG_PRESS))
       armLongPress(startedPress, nativeEvent);

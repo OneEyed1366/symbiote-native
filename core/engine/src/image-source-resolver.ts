@@ -16,6 +16,19 @@ export function resolveImageSource(source: unknown): unknown {
   return sourceResolver(source);
 }
 
+export function requireImageAsset(
+  source: IImageSourceProp,
+  mode: 'uri' | 'spread',
+): { uri: string } {
+  const asset = resolveImageSource(source);
+  const hasUri = typeof asset === 'object' && asset !== null && 'uri' in asset;
+  if (hasUri) {
+    const result = mode === 'spread' ? { ...asset } : { uri: asset.uri };
+    if (typeof result.uri === 'string') return { ...result, uri: result.uri };
+  }
+  throw new TypeError('Image asset has no URI');
+}
+
 // A source is a structured object/array (remote or pre-resolved) or an opaque asset id (the
 // number `require('./x.png')` returns). Defined here, not in @symbiote-native/components, since
 // components depends on engine, never the reverse; render-image.ts re-exports these verbatim.

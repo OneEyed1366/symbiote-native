@@ -1,8 +1,5 @@
-// Angular descriptor outlet. The React/Vue bridges can return framework elements directly
-// (`descriptorToReact` / `descriptorToVue`); Angular needs a tiny standalone component that
-// consumes a Descriptor tree and drives Renderer2 imperatively, patching same type/key nodes
-// instead of clearing and recreating the subtree so it keeps retained-node identity and Fabric
-// stays on the clone-on-write path.
+// Angular needs an outlet because its templates cannot return elements like React or Vue
+// Patching by type and key preserves native identity for Fabric's clone-on-write commits
 
 import {
   ChangeDetectionStrategy,
@@ -19,6 +16,7 @@ import type {
   IDescriptor,
   IDescriptorChild,
 } from '@symbiote-native/components';
+import { hostInstance, type IHostInstance } from '@symbiote-native/engine';
 
 type IRenderedChild = IRenderedElement | IRenderedText;
 
@@ -36,6 +34,54 @@ type IRenderedText = {
   value: string;
 };
 
+function attachNativeRef(
+  ref: unknown,
+  node: IHostInstance,
+): (() => void) | undefined {
+  if (typeof ref === 'function') {
+    const cleanup: unknown = ref(node);
+    return typeof cleanup === 'function' ? () => cleanup() : () => ref(null);
+  }
+  if (typeof ref !== 'object' || ref === null || !('current' in ref))
+    return undefined;
+  ref.current = node;
+  return () => {
+    ref.current = null;
+  };
+}
+
+class DescriptorRefs {
+  private readonly attached = new Map<
+    IHostInstance,
+    { ref: unknown; clear: () => void }
+  >();
+  private readonly pending = new Map<IHostInstance, unknown>();
+
+  record(node: unknown, ref: unknown): void {
+    if (ref == null) return;
+    const instance = hostInstance(node);
+    if (instance !== undefined) this.pending.set(instance, ref);
+  }
+
+  commit(): void {
+    const next = this.pending;
+    for (const [node, { ref, clear }] of this.attached) {
+      if (ref === next.get(node)) continue;
+      this.attached.delete(node);
+      clear();
+    }
+    for (const [node, ref] of next) {
+      if (this.attached.has(node)) continue;
+      const clear = attachNativeRef(ref, node);
+      if (clear !== undefined) this.attached.set(node, { ref, clear });
+    }
+  }
+
+  reset(): void {
+    this.pending.clear();
+  }
+}
+
 @Component({
   selector: 'symbiote-descriptor-outlet',
   standalone: true,
@@ -49,6 +95,7 @@ export class DescriptorOutlet implements OnChanges, OnDestroy {
   private readonly hostNode =
     inject<ElementRef<unknown>>(ElementRef).nativeElement;
   private rendered: IRenderedElement | undefined;
+  private readonly refs = new DescriptorRefs();
 
   // The host node of the root element, for a component that calls a function of its native view
   get rootNode(): unknown {
@@ -57,11 +104,15 @@ export class DescriptorOutlet implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!('node' in changes) || this.node === undefined) return;
+    this.refs.reset();
     this.rendered = this.patchRoot(this.rendered, this.node);
+    this.refs.commit();
   }
 
   ngOnDestroy(): void {
     if (this.rendered === undefined) return;
+    this.refs.reset();
+    this.refs.commit();
     this.renderer.removeChild(this.hostNode, this.rendered.node);
     this.rendered = undefined;
   }
@@ -90,9 +141,9 @@ export class DescriptorOutlet implements OnChanges, OnDestroy {
 
   private createElement(descriptor: IDescriptor): IRenderedElement {
     const node = this.renderer.createElement(descriptor.type);
-    const props = { ...descriptor.props };
-    // `Object.keys` rather than `Object.entries` — `entries` allocates a pair array per key up front,
-    // and this runs once per rendered descriptor element. See `object-iteration-cost.itest.ts`.
+    const { ref, ...props } = descriptor.props;
+    this.refs.record(node, ref);
+    // `Object.keys` avoids allocating a pair per prop for every rendered descriptor
     for (const key of Object.keys(props)) {
       this.renderer.setProperty(node, key, props[key]);
     }
@@ -142,7 +193,9 @@ export class DescriptorOutlet implements OnChanges, OnDestroy {
       return replacement;
     }
 
-    this.patchProps(rendered, next.props);
+    const { ref, ...props } = next.props;
+    this.refs.record(rendered.node, ref);
+    this.patchProps(rendered, props);
     rendered.children = this.patchChildren(
       rendered.node,
       rendered.children,
@@ -176,32 +229,46 @@ export class DescriptorOutlet implements OnChanges, OnDestroy {
     renderedChildren: IRenderedChild[],
     nextChildren: IDescriptorChild[],
   ): IRenderedChild[] {
-    const nextRendered: IRenderedChild[] = [];
-    const common = Math.min(renderedChildren.length, nextChildren.length);
-
-    for (let i = 0; i < common; i++) {
-      const rendered = renderedChildren[i];
-      const next = nextChildren[i];
-      if (rendered !== undefined && next !== undefined) {
-        nextRendered.push(this.patchChild(parent, rendered, next));
-      }
+    const slots = new Map<
+      string | number,
+      { child: IRenderedChild; index: number }
+    >();
+    for (const [index, rendered] of renderedChildren.entries()) {
+      const key =
+        rendered.kind === 'element' ? rendered.descriptor.key : undefined;
+      slots.set(key === undefined || slots.has(key) ? index : key, {
+        child: rendered,
+        index,
+      });
     }
 
-    for (let i = common; i < nextChildren.length; i++) {
-      const next = nextChildren[i];
-      if (next === undefined) continue;
-      const child = this.createChild(next);
-      this.renderer.appendChild(parent, child.node);
-      nextRendered.push(child);
-    }
+    const keys = new Set<string>();
+    const placements = nextChildren.map((next, index) => {
+      const key = typeof next === 'string' ? undefined : next.key;
+      const slot = key === undefined || keys.has(key) ? index : key;
+      if (key !== undefined) keys.add(key);
+      const previous = slots.get(slot);
+      if (previous === undefined)
+        return { child: this.createChild(next), index: undefined };
+      slots.delete(slot);
+      const child = this.patchChild(parent, previous.child, next);
+      return { child, index: previous.index };
+    });
 
-    for (let i = common; i < renderedChildren.length; i++) {
-      const rendered = renderedChildren[i];
-      if (rendered !== undefined)
-        this.renderer.removeChild(parent, rendered.node);
+    for (const { child } of slots.values())
+      this.renderer.removeChild(parent, child.node);
+    let anchor: unknown = null;
+    let leftmost = renderedChildren.length;
+    for (let position = placements.length - 1; position >= 0; position--) {
+      const placement = placements[position];
+      if (placement === undefined) continue;
+      const { child, index } = placement;
+      if (index === undefined || index > leftmost)
+        this.renderer.insertBefore(parent, child.node, anchor);
+      else leftmost = index;
+      anchor = child.node;
     }
-
-    return nextRendered;
+    return placements.map(({ child }) => child);
   }
 
   private replaceChild(

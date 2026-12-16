@@ -30,12 +30,8 @@ const live = createLiveTree(fabric);
 const tick = (): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, 0));
 
-// The LIVE tree, not the record's `find` — `find` searches the CREATION log, which never
-// forgets a node once it exists, so a residency question ("is it still there") phrased against
-// it would pass forever whatever removeChild actually did. Every test in this file calls
-// `setup()` exactly once and `fabric.reset()` runs in `beforeEach`, so `live.appRoot()` is safe
-// (`.docs/mirror-elimination.md`, "`appRoot()` is only safe in a file that mounts once per case
-// AND resets the recording between cases").
+// Creation history retains removed nodes. Use the live root for residency assertions
+// Each case mounts once and resets the recording before mounting
 function findCommitted(
   predicate: (node: ReturnType<typeof live.nodeOf>) => boolean,
 ) {
@@ -70,11 +66,6 @@ afterEach(() => {
 });
 
 describe('Angular SymbioteRenderer drives the engine', () => {
-  // why: `View`/`Text` are the public ergonomic selectors apps can author directly (as opposed
-  // to the internal `view`/`text` primitive names) — PRIMITIVE_SELECTOR_ALIAS
-  // must resolve BOTH spellings to the identical engine descriptor, or an app using the
-  // ergonomic name would silently get a different (or missing) primitive than one using the
-  // internal name.
   it('resolves the public View/Text aliases to the same primitives as their symbiote-* names', async () => {
     const { surface, renderer } = setup();
     const aliasedView = renderer.createElement('View');
@@ -131,9 +122,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     });
   });
 
-  // why: Angular's ɵɵstyleMap decomposes ONE `[style]` binding into MULTIPLE setStyle(key,
-  // value) calls — RN's Fabric contract wants a single flat `style` prop, never per-key native
-  // props, so the seam must accumulate them, not overwrite on each call.
+  // Angular emits a `setStyle` call per key, but the engine receives one style object
   it('commits setProperty and merges per-key setStyle into one style prop', async () => {
     const { surface, renderer } = setup();
     const view = renderer.createElement('view');
@@ -155,11 +144,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     });
   });
 
-  // why: Ivy compiles `class="card highlight"` into per-token addClass calls, never one string
-  // (§1 of angular-adapter) — the renderer must accumulate tokens across calls, resolve them
-  // through the SAME cross-adapter style registry React/Vue use, and an explicit [style] must
-  // still win over a class-derived value (the same precedence every adapter's class+style merge
-  // guarantees), or CSS-module/SFC-style classes would silently behave differently on Angular.
+  // Ivy emits one `addClass` call per static token, not one call for the whole string
   it('resolves addClass tokens through the shared style registry and lets explicit style win', async () => {
     registerRules([
       {
@@ -188,15 +173,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     });
   });
 
-  // why: TWO SOURCES OF CLASSES ON ONE NODE MUST UNION, and this guard exists because the adapter
-  // is about to gain a second one. Angular shadows a `[class]` MAP into a directive input when the
-  // directive declares `class` (`setShadowStylingInputFlags`, `view/directives.ts`), while
-  // `[class.foo]` stays an `ɵɵclassProp` and keeps arriving as `addClass`. So a node can be told its
-  // classes as a whole STRING and one TOKEN at a time in the same pass, and whichever writes last
-  // must not erase the other — which a naive `routeProp(el, 'class', theString)` would do.
-  //
-  // Written against the renderer's two entry points directly, because that is what the two Ivy
-  // instructions call and the union has to hold whatever order they come in.
+  // A directive can shadow `[class]` into its input; `[class.foo]` still calls `addClass`
   it('unions a whole class string with per-token classes, in either order', async () => {
     registerRules([
       {
@@ -242,10 +219,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     ).toMatchObject({ padding: 10, flexGrow: 1, opacity: 1 });
   });
 
-  // why: `[ngClass]`/`[class.foo]="false"` compiles to a removeClass call — the resolved style
-  // must be RECOMPUTED from the remaining token set, not just have the removed class's own
-  // style subtracted (which would break if two classes shared a key), matching removeClass's
-  // "rejoin the whole Set" implementation strategy.
+  // Subtracting the removed token's style would erase keys shared with surviving tokens
   it('removeClass drops a token and recomputes the resolved style', async () => {
     registerRules([
       {
@@ -275,9 +249,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(committed?.payload.opacity).toBeUndefined();
   });
 
-  // why: this exercises removeChild's TOP-LEVEL case only (`drop` is a direct surface child,
-  // so `oldChild.parent` is undefined and the surface-level removeChild path runs) — the
-  // "nested inside another node" case is a SEPARATE branch, covered by the next test.
+  // The engine hides a direct surface child's parent from `parentOf`
   it('removeChild detaches a node from the next commit', async () => {
     const { surface, renderer } = setup();
     const keep = renderer.createElement('view');
@@ -299,11 +271,6 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     ).toBeUndefined();
   });
 
-  // why: removeChild has TWO detach paths — this is the branch removeChild's own comment
-  // ("Detach from the child's own retained parent... Angular's `parent` arg is ignored")
-  // describes: a node nested one level below another node (not directly under the surface)
-  // must be found via `oldChild.parent`, not the surface's own child list, or removing a
-  // nested node would silently no-op.
   it('removeChild detaches a nested node (not a direct surface child) from its retained parent', async () => {
     const { surface, renderer } = setup();
     const container = renderer.createElement('view');
@@ -351,27 +318,15 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     );
   });
 
-  // why: appendChild's own comment explains a null `parent` means "this content is awaiting its
-  // host component's own projection — skip silently now, the later projection pass places it
-  // correctly" (mirroring Angular's `if (parentRNode !== null)` guard). A silent skip here is
-  // the CORRECT, intentional contract — not a bug to throw on — so this proves it doesn't throw
-  // and doesn't commit the orphaned child anywhere it shouldn't be.
+  // A null parent defers insertion until Angular projects the detached content
   it('appendChild silently defers a null parent instead of throwing or misplacing the child', async () => {
     const { renderer } = setup();
     const orphan = renderer.createElement('view');
     expect(() => renderer.appendChild(null, orphan)).not.toThrow();
     await tick();
-
-    // Nothing reached a surface, so no commit was ever requested — the recording host's own
-    // commit counter, not `fabric.committed` (a mirror-only field): a create with no attach
-    // still shows up in the CREATION log, which is not the claim under test.
     expect(fabric.commits).toBe(0);
   });
 
-  // why: setAttribute/removeAttribute are the STATIC-attribute half of Renderer2 (an unbound
-  // `testID="x"` literal, per angular-adapter §10) — a separate Renderer2 method from
-  // setProperty, and previously untested; if it silently no-oped, every static (non-bound)
-  // attribute in a template would render without its value.
   it('setAttribute commits a static attribute and removeAttribute clears it', async () => {
     const { surface, renderer } = setup();
     const view = renderer.createElement('view');
@@ -385,10 +340,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
 
     renderer.removeAttribute(view, 'testID');
     await tick();
-    // The op stream spells a removed key with `NO_VALUE`, which the recording obeys by deleting
-    // it — the key's ABSENCE is proof a clearing op was sent, not a `null` the mirror's
-    // clone-on-write merge produced (`.docs/mirror-elimination.md`, "RESOLVED: the
-    // `onLayout === null` decision").
+    // `NO_VALUE` clears the key; the recording must not keep it with a null value
     expect(
       Object.hasOwn(
         findCommitted(n => n.payload.nativeID === PROBE_ID)?.payload ?? {},
@@ -415,10 +367,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(committed?.payload.opacity).toBeUndefined();
   });
 
-  // why: setValue is Angular's `ɵɵtextInterpolate`/`{{binding}}` update path (renderer.ts's own
-  // comment: "the one place a stale binding shows up as 'the setValue never fired'") — it must
-  // actually replace the committed RawText's text on a SECOND call, not just set it once at
-  // creation.
+  // Angular's interpolation sends subsequent text updates through `setValue`
   it('setValue updates a committed RawText node on a later call', async () => {
     const { surface, renderer } = setup();
     const text = renderer.createElement('text');
@@ -440,32 +389,24 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     ).toBe('second');
   });
 
-  // why: parentNode/nextSibling back Angular's own DOM-shaped tree-walk internals (e.g.
-  // insertAnchorNode, addLViewToLContainer) — parentNode must resolve to `undefined` (not throw
-  // or return the surface) for a TOP-LEVEL node, matching the "no retained parent -> null"
-  // contract removeChild also relies on; nextSibling must walk the SAME retained children array
-  // parentNode points into.
+  // A root-level embedded view needs its anchor's parent for `addLViewToLContainer`
   it('parentNode and nextSibling reflect the retained tree structure', async () => {
     const { surface, renderer } = setup();
     const container = renderer.createElement('view');
     const childA = renderer.createElement('view');
     const childB = renderer.createElement('view');
+    expect(renderer.parentNode(container)).toBeNull();
     renderer.appendChild(container, childA);
     renderer.appendChild(container, childB);
     renderer.appendChild(surface, container);
     await tick();
 
     expect(renderer.parentNode(childA)).toBe(container);
-    expect(renderer.parentNode(container)).toBeNull();
+    expect(renderer.parentNode(container)).toBe(surface);
     expect(renderer.nextSibling(childA)).toBe(childB);
     expect(renderer.nextSibling(childB)).toBeNull();
   });
 
-  // why: render.ts's mount() relies on ONE Renderer2 instance per surface (file header: "One
-  // renderer per mounted surface... every mutation asks the surface to (microtask-coalesced)
-  // recommit") — createRenderer's `this.renderer ??= ...` memoization is the whole reason every
-  // component's mutations collapse into that shared surface's coalesced commit; without it,
-  // this is still an explicit, previously-unverified contract of the factory itself.
   it('SymbioteRendererFactory returns the same renderer instance for every component', () => {
     const surface = createSurface(ROOT_TAG);
     const factory = new SymbioteRendererFactory(surface);
@@ -474,16 +415,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(second).toBe(first);
   });
 
-  // why: the factory hands ONE renderer to every component, so Angular calls `destroy()` on it
-  // whenever ANY component's views are torn down — a keyed `@for` replace destroys a thousand — and
-  // the instance then goes on serving every view that is still alive. A `destroy()` that closed the
-  // renderer's flush door left those views writing into an accumulator nothing would publish: the
-  // style only reached Fabric when some OTHER node's run happened to close it, which on the
-  // benchmark screen was two steps later.
-  //
-  // The product rule is the plain one — a style written after some component was destroyed still
-  // paints — and it is the whole of the Angular `select` defect this repo carried in
-  // `angular-select-reaches-fabric.itest.ts`.
+  // Angular calls `destroy()` for each view, but `beforeFlush` must outlive surviving views
   it('keeps publishing styles after Angular destroys the shared renderer', async () => {
     const { surface, renderer } = setup();
     const node = renderer.createElement('view');
@@ -502,7 +434,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     // The LIVE tree, because the question is what Fabric HOLDS — a creation-log search would answer
     // about a node that exists rather than about the style that reached it.
     const painted = findCommitted(
-      node => node.payload.borderLeftWidth !== undefined,
+      candidate => candidate.payload.borderLeftWidth !== undefined,
     );
     expect(painted !== undefined).toBe(true);
     // AND THE FIRST STYLE SURVIVED, which is the half a naive fix would lose: the run is seeded
@@ -510,9 +442,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(painted?.payload.height).toBe(44);
   });
 
-  // why: *ngIf/@if/@for need a stable position marker with no visual footprint — an anchor
-  // must never paint as a real Fabric view (that would be a stray invisible-but-present node
-  // in the committed tree), while its OWN children still land at the correct sibling position.
+  // Composed components need an anchor whose children keep their place without a Fabric wrapper
   it('createComment yields an anchor the commit walk skips but flattens its children', async () => {
     const { surface, renderer } = setup();
     const anchor = renderer.createComment();
@@ -520,15 +450,9 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     renderer.appendChild(surface, anchor);
     renderer.appendChild(surface, renderer.createElement('text'));
     await tick();
-
-    // The anchor never reaches Fabric; its child keeps the same sibling position. Angular
-    // composed components use this to make their framework host element disappear.
     expect(serializedApp()).toBe('RCTViewRCTText');
   });
 
-  // why: Angular hands (press)="x" the event name EXPLICITLY at compile time (no onX->x
-  // inference React/Vue need) — listen must register under that literal name and unlisten must
-  // actually remove it, not just stop firing without cleaning the listener map (a leak).
   it('listen attaches an explicit event listener and the unlisten fn removes it', () => {
     const { renderer } = setup();
     const view = renderer.createElement('view');
@@ -545,22 +469,13 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(view.listeners?.has('press'), 'unlisten removed it').toBe(false);
   });
 
-  // why: `window`/`document`/`body` have no Fabric node to attach to — listen must degrade to a
-  // harmless no-op (both the subscribe call and the returned unlisten) rather than throw on
-  // `isSymbioteNode(target)` returning false, since Angular's own event-binding codegen calls
-  // listen() uniformly regardless of whether the target happens to be a global.
+  // Angular can request listeners on globals without Fabric node handles
   it('listen on a global target (window/document) is an inert no-op', () => {
     const { renderer } = setup();
     expect(() => renderer.listen('window', 'resize', () => {})()).not.toThrow();
   });
 
-  // why: §11a of angular-adapter documents a real, TWICE-regressed device bug: a component
-  // mounted via NgComponentOutlet/ViewContainerRef.createComponent (every Stack/Tab/Drawer
-  // screen) reaches createElement with its selector LOWERCASED by Angular's own runtime, while
-  // a STATIC template tag keeps its authored case — ANCHOR_HOST_COMPONENTS lookup must
-  // normalize both sides or a dynamically-mounted screen silently renders blank. This was
-  // caught by neither vitest nor a real ngc AOT build the first two times it regressed; a
-  // direct test for the lowercase-lookup contract is the only thing that closes that gap here.
+  // Angular lowercases selectors when mounting a dynamic component, unlike static template tags
   it('anchor-hosts a registered selector regardless of the lookup case (§11a)', () => {
     registerComposedComponent('MixedCaseScreen');
     const { renderer } = setup();
@@ -573,12 +488,7 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     ).toBe(true);
   });
 
-  // App/third-party selectors must not be hardcoded into ANCHOR_HOST_COMPONENTS — the owning
-  // package registers itself via registerComposedComponent, same as an adapter-owned composed
-  // component. 'RefApiDemo' names examples/angular's demo component; this test never imports
-  // it, it only proves the renderer treats an unregistered selector as a raw Fabric view name,
-  // not a hardcoded anchor host. MUST run before the registration test below, since
-  // registerComposedComponent mutates the module-level Set for the rest of the file.
+  // This case runs before `registerComposedComponent` changes the shared registry
   it('does not anchor-host an app-owned selector unless it self-registers', () => {
     const { renderer } = setup();
     const node = renderer.createElement('RefApiDemo');
@@ -591,10 +501,6 @@ describe('Angular SymbioteRenderer drives the engine', () => {
     expect(node.component).toBe('RefApiDemo');
   });
 
-  // why: §11 of angular-adapter — a composed component's selector MUST get an anchor host once
-  // registered, or it falls through to createElement's raw-Fabric-view path and RN's own
-  // "Unimplemented component" fallback paints in its place on a real device (never provable by
-  // vitest alone, but the registration -> isAnchor flip itself is).
   it('anchor-hosts an app-owned selector once it self-registers via registerComposedComponent', () => {
     registerComposedComponent('RefApiDemo');
     const { renderer } = setup();
@@ -605,14 +511,8 @@ describe('Angular SymbioteRenderer drives the engine', () => {
   });
 });
 
-// Negative: the one throwing path in this whole seam. A bare RCTRawText landing directly under
-// the surface (or under a non-<text> host) would actually paint in real Fabric — assertTextPlacement
-// exists specifically to fail loudly at the seam instead of shipping an invalid native tree.
+// Reject invalid text before it can reach Fabric, on both structural insertion paths
 describe('Angular SymbioteRenderer rejects text placed outside a <text> host', () => {
-  // why: Angular's own ɵɵtext only ever lands inside a <text> in a correct template, but a bug
-  // (or a hand-authored createElement/appendChild sequence like this test's) could still hand a
-  // raw text node to a View or the surface directly — that must throw immediately with an
-  // actionable message, not silently commit an invalid tree RN's native side then mishandles.
   it('throws when a raw text node is appended directly to the surface', () => {
     const { surface, renderer } = setup();
     const raw = renderer.createText('stray');
@@ -621,9 +521,6 @@ describe('Angular SymbioteRenderer rejects text placed outside a <text> host', (
     );
   });
 
-  // why: the same guard must apply to insertBefore, not just appendChild — a raw text node
-  // dropped via `insertBefore` into a non-text host is exactly as invalid a Fabric tree as via
-  // appendChild, and Angular's own codegen can reach either call for structural insertion.
   it('throws when a raw text node is inserted directly under a non-<text> View host', () => {
     const { surface, renderer } = setup();
     const view = renderer.createElement('view');

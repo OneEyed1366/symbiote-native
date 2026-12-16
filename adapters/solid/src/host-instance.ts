@@ -20,6 +20,7 @@ import {
 // The public instance a Solid host ref hands back: the engine node itself. Re-exported from the
 // engine so a call site reads in parity with the React and Vue adapters.
 export type { IHostInstance } from '@symbiote-native/engine';
+export { hostInstance } from '@symbiote-native/engine';
 
 // Solid's counterpart to Vue's isRef branch. Solid has no ref wrapper — `ref={el}` writes the node
 // straight into a variable — but holding that node in a signal is idiomatic, and a signal reads as a

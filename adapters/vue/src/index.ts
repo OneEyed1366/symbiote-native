@@ -54,8 +54,9 @@ export type {
 } from '@symbiote-native/components';
 // IHostInstance is the raw engine node (Vue host refs fall through to it; imperative methods
 // live on each component's expose() handle).
-export { findNodeHandle } from './host-instance';
+export { findNodeHandle, hostInstance } from './host-instance';
 export type { IHostInstance } from './host-instance';
+export { flushScheduledCommits } from '@symbiote-native/engine';
 // `Image` is a TAG — `<image>`. What survives the name is the STATICS namespace, and it lives in
 // `modules/` beside Alert/Share because it carries no view; the prop type stays, for a component
 // forwarding a bag.
@@ -345,6 +346,7 @@ export type {
 // Style + Platform value types and the native-view-config seam: pure / seam-backed, so
 // they live in the engine and both adapters re-export them (parity with the React adapter).
 export type {
+  IStyleProp,
   IViewStyle,
   ITextStyle,
   IFlexAlign,
@@ -389,6 +391,7 @@ export type {
 } from '@symbiote-native/engine';
 export type {
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
 } from '@symbiote-native/engine';

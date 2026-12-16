@@ -208,8 +208,9 @@ export { SymbioteRenderer, SymbioteRendererFactory } from './renderer';
 // import straight from that subpath so app-screen registration never routes through this cyclic
 // barrel.
 export { registerComposedComponent } from './anchor-host-registry';
-export { findNodeHandle, hostNodeOf } from './host-instance';
+export { findNodeHandle, hostInstance, hostNodeOf } from './host-instance';
 export type { IHostInstance } from './host-instance';
+export { flushScheduledCommits } from '@symbiote-native/engine';
 export { StatusBar } from './modules/status-bar';
 export type { IStatusBarProps, IStatusBarStyle } from './modules/status-bar';
 // AppRegistry: RN's app entry point over `mount`. setHostRegistrar wires RN's own
@@ -341,6 +342,7 @@ export type {
   IPanResponderInstance,
   IPixelRatioStatic,
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
 } from '@symbiote-native/engine';
@@ -363,6 +365,7 @@ export type {
 // component props as @Input()s and exports no per-component prop type, but an app still needs
 // these to type a style object or a Platform.select spec.
 export type {
+  IStyleProp,
   IViewStyle,
   ITextStyle,
   IFlexAlign,

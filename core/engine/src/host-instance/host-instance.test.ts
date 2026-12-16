@@ -1,17 +1,5 @@
-// Unit test for the public instance every adapter hands back from a host ref. Proves the six
-// imperative methods are reachable on any retained node, that they sit on the shared PROTOTYPE
-// rather than being allocated per node, that toPublicInstance returns the SAME identity (the
-// engine commit mirror is keyed on it), and that repeated calls change nothing. Each method is
-// driven end to end to prove it reaches the engine's commit layer with the node's CURRENT
-// committed handle, and degrades to a silent no-op (never throws) when the node isn't committed.
-//
-// measure/measureInWindow/measureLayout reach the engine's own treeHost().measure(...) rather
-// than the global Fabric slot, so the recording host's own methods are grafted directly (the
-// same object treeHost() returns) instead of the global slot other engine module tests stub.
-//
-// toPublicInstance never throws: every grafted method degrades to a documented no-op (dlog +
-// return) when its target node (or measureLayout's relative node) isn't committed. So there is
-// no Negative (toThrow) group; every scenario below is Positive.
+// The six imperative methods of a host ref: shared on the PROTOTYPE, no-op while uncommitted.
+// `measure*` go through `treeHost()`, not the global Fabric slot other module tests stub
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -135,8 +123,8 @@ describe('toPublicInstance', () => {
     it('measure() reports the frame from the committed handle', () => {
       const instance = mountCommitted();
       let reported: number[] = [];
-      instance.measure((x, y, width, height, pageX, pageY) => {
-        reported = [x, y, width, height, pageX, pageY];
+      instance.measure((...frame) => {
+        reported = frame;
       });
       expect(reported).toEqual([1, 2, 30, 40, 5, 6]);
     });
@@ -179,10 +167,8 @@ describe('toPublicInstance', () => {
       expect(reported).toEqual([1, 2, 30, 40]);
     });
 
-    // why: the public signature accepts a raw Fabric tag (a number) as the relative
-    // target for RN parity, but this engine's measureLayout only resolves a host
-    // node through the commit mirror -- a numeric tag has no such record, so it must
-    // degrade to the documented no-op rather than crash on a missing `.component`.
+    // RN's signature takes a raw tag, but only a host node has a record in the commit mirror.
+    // A number must no-op instead of crashing on a missing `.component`
     it('is a no-op when the relative target is a raw tag number, not a host node', () => {
       const instance = mountCommitted();
       let onFailCalled = false;
@@ -212,9 +198,8 @@ describe('toPublicInstance', () => {
   });
 
   describe('focus / blur', () => {
-    // why: focus/blur are dispatched as imperative Fabric view commands (the same
-    // channel a TextInput's setTextAndSelection uses), not props -- a library
-    // driving keyboard focus must reach the real native command dispatch.
+    // focus/blur are Fabric view commands, not props.
+    // A library driving keyboard focus has to reach the native dispatch
     it('focus() dispatches a "focus" view command at the committed handle', () => {
       const instance = mountCommitted();
       instance.focus();

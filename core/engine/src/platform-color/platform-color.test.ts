@@ -1,16 +1,8 @@
-// platform-color owns the color-processing seam: PlatformColor/DynamicColorIOS are pure
-// constructors (no native dependency) and processColor/setColorProcessor are the injection
-// point every color-touching module (commit's fabricProps, process-box-shadow, process-filter,
-// process-background-image, StatusBar android) resolves a color through. This round-trips the
-// pair directly against platform-color, independent of commit.ts, to prove the seam works when
-// owned here rather than re-exported from commit.
-//
-// No throwing path exists anywhere in this module (every function is total over its input
-// type), so there is no Negative (toThrow) group. The guards (isOpaqueColorValue /
-// isProcessableColor) signal rejection by returning `false`, so the second group below is named
-// "returns false" rather than "Negative".
+// `processColor` and `setColorProcessor` are the seam every color-touching module goes through
+// No function here throws: the guards return `false`, so there is no Negative group
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+import type { IProcessedColorValue } from './index';
 import {
   DynamicColorIOS,
   isOpaqueColorValue,
@@ -29,7 +21,7 @@ describe('processColor / setColorProcessor', () => {
   // why: this is the whole point of the seam — every color-touching module (commit,
   // box-shadow, background-image, StatusBar) must see the SAME injected processor.
   it('runs a color through the injected processor', () => {
-    setColorProcessor(value => (value === 'red' ? 0xff_00_00 : null));
+    setColorProcessor(value => (value === 'red' ? 0xff_00_00 : undefined));
     expect(processColor('red')).toBe(0xff_00_00);
   });
 
@@ -39,9 +31,21 @@ describe('processColor / setColorProcessor', () => {
     expect(processColor('blue')).toBe('blue');
   });
 
+  // react-native's `processColor` takes an optional color, which a package passes straight in
+  it('takes no color, and hands none to the processor', () => {
+    setColorProcessor(() => 'processed');
+
+    expect(processColor(undefined)).toBeUndefined();
+    expect(processColor(null)).toBeUndefined();
+  });
+
+  it('hands back a type an app can name, not `unknown`', () => {
+    expectTypeOf(processColor('red')).toEqualTypeOf<IProcessedColorValue>();
+  });
+
   it('an opaque PlatformColor value is routed through the processor exactly like a CSS string', () => {
     setColorProcessor(value =>
-      isOpaqueColorValue(value) ? 'resolved-opaque' : null,
+      isOpaqueColorValue(value) ? 'resolved-opaque' : undefined,
     );
     expect(processColor(PlatformColor('systemBlue'))).toBe('resolved-opaque');
   });
@@ -101,17 +105,12 @@ describe('isOpaqueColorValue / isProcessableColor — returns false for anything
     expect(isOpaqueColorValue(42)).toBe(false);
   });
 
-  // why: RN registers every color prop with its own processColor, which takes a NUMBER through
-  // normalizeColor (a range check) and then rotates 0xrrggbbaa into 0xaarrggbb. A number reaching
-  // us is the app author's literal, not an already-resolved platform int - the CSS parser emits
-  // hex STRINGS, and fabricProps builds a fresh payload object rather than writing the resolved
-  // value back into node.props, so nothing in the pipeline can hand the same number back twice.
-  // Skipping the processor makes `color: 0xff0000ff` (opaque red) commit as 0xff0000ff, which
-  // native reads as aarrggbb: blue.
+  // RN range checks a number and rotates 0xrrggbbaa into 0xaarrggbb
+  // so a number reaching us is the author literal, and `0xff0000ff` skipped reads as blue
   it('a numeric color still needs processing - it is the author literal, not a resolved int', () => {
     expect(isProcessableColor(0xff_00_00_ff)).toBe(true);
     setColorProcessor(value =>
-      value === 0xff_00_00_ff ? 0xff_ff_00_00 : null,
+      value === 0xff_00_00_ff ? 0xff_ff_00_00 : undefined,
     );
     expect(processColor(0xff_00_00_ff)).toBe(0xff_ff_00_00);
     setColorProcessor(value => value);
