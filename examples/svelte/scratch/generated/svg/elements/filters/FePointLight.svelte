@@ -1,11 +1,9 @@
 <script lang="ts">
-import { asChild } from '../../ported-props.svelte';
-import { warnUnimplementedFilter } from '../../lib/util';
-import type { FePointLightProps } from './FePointLight';
+  import { asChild } from '../../ported-props.svelte';
+  import { warnUnimplementedFilter } from '../../lib/util';
+  import type { FePointLightProps } from './FePointLight';
 
-let _props: FePointLightProps = $props();
-warnUnimplementedFilter();
-asChild(_props);
+  let _props: FePointLightProps = $props();
+  warnUnimplementedFilter();
+  asChild(_props);
 </script>
-
-

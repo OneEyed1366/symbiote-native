@@ -173,7 +173,7 @@ function sfcFor(site: IComponentSite, scope: IFileScope): ISfcOutput {
   return {
     name: site.name,
     outPath,
-    code: `${imports.moduleScript}${script}${template}`,
+    code: `${imports.moduleScript}${script}${template}`.replace(/\n+$/, '\n'),
   };
 }
 
