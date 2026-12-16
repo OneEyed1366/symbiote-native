@@ -1,0 +1,326 @@
+// `useImperativeHandle` as a plain `const handle`, which each target then hands to its caller
+import type { NodePath } from '@babel/traverse';
+import type {
+  ArrowFunctionExpression,
+  BlockStatement,
+  CallExpression,
+  Expression,
+  Function as IFunction,
+  FunctionExpression,
+  ObjectExpression,
+  ObjectMethod,
+  Statement,
+  TSType,
+} from '@babel/types';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
+import { refuse } from '../ledger.ts';
+import { REACT_API, isFunctionValue } from '../react-shapes.ts';
+import { hookNameOf } from './hooks.ts';
+import type { IHookRules } from './hooks.ts';
+import { namesIn } from './memo-deps.ts';
+import { NODE_METHODS, mountedHandleStatements } from './mounted-handle.ts';
+
+// `named` holds, by key, the local function a member is only the name of
+export type IHandle = {
+  name: string;
+  keys: string[];
+  named: ReadonlyMap<string, string>;
+  type: TSType | null;
+  isMounted?: boolean;
+};
+
+// The functions a body declares under a name, `useCallback` ones included
+function localFunctions(
+  body: BlockStatement,
+  rules: IHookRules,
+): ReadonlySet<string> {
+  const bound = body.body
+    .flatMap(each =>
+      t.isVariableDeclaration(each, { kind: 'const' }) ? each.declarations : [],
+    )
+    .filter(({ init }) => {
+      const isCallback =
+        t.isCallExpression(init) &&
+        hookNameOf(init, rules) === REACT_API.useCallback;
+      return isFunctionValue(isCallback ? init.arguments[0] : init);
+    })
+    .map(({ id }) => id);
+  const hoisted = body.body.map(each =>
+    t.isFunctionDeclaration(each) ? each.id : null,
+  );
+  return new Set(
+    [...bound, ...hoisted].flatMap(id => (t.isIdentifier(id) ? [id.name] : [])),
+  );
+}
+
+type IMethod = ArrowFunctionExpression | FunctionExpression | ObjectMethod;
+
+// Moves into one method the `const` steps it reads, last first so a step brings what it is made of
+function sinkSteps(
+  method: IMethod,
+  steps: Statement[],
+  taken: Set<Statement>,
+): void {
+  const wanted = namesIn(method.body);
+  const needed = [...steps].reverse().filter(step => {
+    const isRead = Object.keys(t.getBindingIdentifiers(step)).some(name =>
+      wanted.has(name),
+    );
+    if (isRead) for (const name of namesIn(step)) wanted.add(name);
+    return isRead;
+  });
+  if (needed.length === 0) return;
+  for (const step of needed) taken.add(step);
+  const body = t.isBlockStatement(method.body)
+    ? method.body.body
+    : [t.returnStatement(method.body)];
+  const own = needed.reverse().map(step => t.cloneNode(step));
+  method.body = t.blockStatement([...own, ...body]);
+}
+
+// `{ const a = x; return { m: () => a } }` reads `a` when `m` runs. Null where a step is no `const`
+// or no method reads it, since that step does something of its own
+function returnedObject(block: BlockStatement): ObjectExpression | null {
+  const steps = block.body.slice(0, -1);
+  const last = block.body.at(-1);
+  const object = t.isReturnStatement(last) ? last.argument : null;
+  const isPlain = steps.every(step =>
+    t.isVariableDeclaration(step, { kind: 'const' }),
+  );
+  if (!isPlain || !t.isObjectExpression(object)) return null;
+  const taken = new Set<Statement>();
+  for (const property of object.properties) {
+    const value = t.isObjectProperty(property) ? property.value : property;
+    if (isFunctionValue(value) || t.isObjectMethod(value))
+      sinkSteps(value, steps, taken);
+  }
+  return taken.size === steps.length ? object : null;
+}
+
+// Only closures may be built once: React rebuilds a handle, a setup that runs once does not
+function closuresOf(
+  call: CallExpression,
+  functions: ReadonlySet<string>,
+): {
+  object: ObjectExpression;
+  keys: string[];
+  named: ReadonlyMap<string, string>;
+} {
+  const [, factory] = call.arguments;
+  const made = isFunctionValue(factory) ? factory.body : null;
+  const object = t.isBlockStatement(made) ? returnedObject(made) : made;
+  if (!t.isObjectExpression(object)) {
+    return refuse(
+      'useImperativeHandle factory that computes before it returns: no rule',
+    );
+  }
+  const named = new Map<string, string>();
+  const keys = object.properties.map(property => {
+    if (!t.isSpreadElement(property) && t.isIdentifier(property.key)) {
+      const isMethod = t.isObjectMethod(property) && property.kind === 'method';
+      const value = t.isObjectProperty(property) ? property.value : null;
+      const local =
+        t.isIdentifier(value) && functions.has(value.name) ? value.name : null;
+      if (local !== null) named.set(property.key.name, local);
+      if (isMethod || local !== null || isFunctionValue(value))
+        return property.key.name;
+    }
+    return refuse('useImperativeHandle member that is no method: no rule');
+  });
+  return { object, keys, named };
+}
+
+// The type a caller holds: `useImperativeHandle<T>`, else the one `forwardRef<T>` declared.
+// `unknown` names nothing, so the methods type the handle themselves
+function handleType(
+  fn: NodePath<IFunction>,
+  call: CallExpression,
+): TSType | null {
+  const wrapper = fn.parentPath.node;
+  const forwarded = t.isCallExpression(wrapper)
+    ? wrapper.typeParameters?.params[0]
+    : undefined;
+  const declared = call.typeParameters?.params[0] ?? forwarded ?? null;
+  return t.isTSUnknownKeyword(declared) ? null : declared;
+}
+
+// The caller's rules, and the statements that give the handle to the component's own caller
+// `isKept`: the target reads the handle itself, so the object stays though no statement names it
+export type IHandleTarget = {
+  rules: IHookRules;
+  handOut: (handle: IHandle) => Statement[];
+  handOutFactory?: (factory: Expression, call: CallExpression) => Statement[];
+  attachedRoot?: string | null;
+  usesDerivedExports?: boolean;
+  isKept?: boolean;
+};
+
+type IInstanceFactory = {
+  factory: ArrowFunctionExpression | FunctionExpression;
+  target: Expression;
+  additions: ObjectExpression;
+  assignment: CallExpression;
+};
+
+function nativeHandleFactory(
+  call: CallExpression,
+  statement: NodePath<Statement>,
+): IInstanceFactory | null {
+  const [, factory] = call.arguments;
+  if (
+    !isFunctionValue(factory) ||
+    factory.async ||
+    statement.scope.getBinding('Object')
+  )
+    return null;
+  const { body } = factory;
+  const last = t.isBlockStatement(body)
+    ? body.body.at(-1)
+    : t.returnStatement(body);
+  if (!t.isReturnStatement(last) || !t.isCallExpression(last.argument))
+    return null;
+  const {
+    callee,
+    arguments: [target, additions],
+  } = last.argument;
+  if (!t.isMemberExpression(callee, { computed: false })) return null;
+  const isAssign =
+    t.isIdentifier(callee.object, { name: 'Object' }) &&
+    t.isIdentifier(callee.property, { name: 'assign' });
+  if (!isAssign || !t.isExpression(target) || !t.isObjectExpression(additions))
+    return null;
+  return { factory, target, additions, assignment: last.argument };
+}
+
+// A Vue template ref can delegate to a confirmed root node once its local ref is filled
+function readsAttachedRoot(
+  { factory, target }: IInstanceFactory,
+  root: string,
+): boolean {
+  const { body } = factory;
+  let value = target;
+  if (t.isIdentifier(target) && t.isBlockStatement(body)) {
+    const bindings = body.body.flatMap(step =>
+      t.isVariableDeclaration(step, { kind: 'const' }) ? step.declarations : [],
+    );
+    const match = bindings.find(({ id }) =>
+      t.isIdentifier(id, { name: target.name }),
+    );
+    value = match?.init ?? value;
+  }
+  return (
+    t.isMemberExpression(value, { computed: false }) &&
+    t.isIdentifier(value.object, { name: root }) &&
+    t.isIdentifier(value.property, { name: 'current' })
+  );
+}
+
+type IFactorySite = {
+  statement: NodePath<Statement>;
+  call: CallExpression;
+  name: string;
+  type: TSType | null;
+};
+
+function declareInstanceHandle(
+  { statement, call, name, type }: IFactorySite,
+  target: IHandleTarget,
+): IHandle | null {
+  const { handOutFactory, attachedRoot, rules, handOut } = target;
+  if (!handOutFactory && !attachedRoot) return null;
+  const instance = nativeHandleFactory(call, statement);
+  if (!instance) return null;
+  const { factory, additions, assignment } = instance;
+  if (handOutFactory) {
+    statement.replaceWithMultiple(handOutFactory(factory, call));
+    return {
+      name,
+      keys: [],
+      named: new Map(),
+      type: type && t.tsUnionType([type, t.tsNullKeyword()]),
+    };
+  }
+  if (
+    !attachedRoot ||
+    assignment.arguments.length !== 2 ||
+    !readsAttachedRoot(instance, attachedRoot)
+  )
+    return null;
+  const written = additions.properties.flatMap(property => {
+    if (t.isSpreadElement(property) || property.computed) return [];
+    if (t.isIdentifier(property.key)) return [property.key.name];
+    return t.isStringLiteral(property.key) ? [property.key.value] : [];
+  });
+  if (written.length !== additions.properties.length) return null;
+  const keys = [...new Set([...NODE_METHODS, ...written])];
+  const { usesDerivedExports } = target;
+  if (usesDerivedExports && keys.some(key => !t.isValidIdentifier(key)))
+    return null;
+  const { setup, named } = mountedHandleStatements(
+    statement,
+    { factory, call, name, keys, usesDerivedExports },
+    rules,
+  );
+  const handle = { name, keys, named, type, isMounted: true };
+  statement.replaceWithMultiple([...setup, ...handOut(handle)]);
+  return handle;
+}
+
+// Runs before the hooks are rewritten, so a read inside a method is rewritten with the rest.
+// The handle takes the forwarded ref, so `props` lets it go and no element has to carry it
+export function declareHandle(
+  fn: NodePath<IFunction>,
+  body: NodePath<BlockStatement>,
+  props: { refName: string | null },
+  target: IHandleTarget,
+): IHandle | null {
+  const { rules, handOut, isKept } = target;
+  const statement = body.get('body').find(each => {
+    const call = each.isExpressionStatement() ? each.node.expression : null;
+    return (
+      t.isCallExpression(call) &&
+      hookNameOf(call, rules) === REACT_API.useImperativeHandle
+    );
+  });
+  const call = statement?.isExpressionStatement()
+    ? statement.node.expression
+    : null;
+  if (!statement || !t.isCallExpression(call)) return null;
+  if (
+    !t.isIdentifier(call.arguments[0], { name: props.refName ?? undefined })
+  ) {
+    return refuse(
+      'useImperativeHandle over a ref the component does not forward',
+    );
+  }
+  const type = handleType(fn, call);
+  const id = body.scope.generateUidIdentifier('handle');
+  id.name = body.scope.hasOwnBinding('handle') ? id.name : 'handle';
+  const mounted = declareInstanceHandle(
+    { statement, call, name: id.name, type },
+    target,
+  );
+  if (mounted) {
+    props.refName = null;
+    return mounted;
+  }
+  const { object, keys, named } = closuresOf(
+    call,
+    localFunctions(body.node, rules),
+  );
+  if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);
+  const handle = { name: id.name, keys, named, type };
+  const declared = t.variableDeclaration('const', [
+    t.variableDeclarator(id, object),
+  ]);
+  const given = handOut(handle);
+  // A target that exports each name itself leaves the object with no reader, which tsc refuses
+  const isRead = given.some(each =>
+    someNode(each, node => t.isIdentifier(node, { name: handle.name })),
+  );
+  statement.replaceWithMultiple(
+    isRead || isKept ? [declared, ...given] : given,
+  );
+  props.refName = null;
+  return handle;
+}

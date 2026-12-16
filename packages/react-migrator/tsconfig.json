@@ -7,16 +7,25 @@
     "types": ["node"],
     // The CLIs run as plain `node src/...ts`, and Node's ESM resolver needs the extension
     "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    // A port holds the helpers of both folders side by side, so they import each other as siblings
+    "rootDirs": ["src/port/angular/runtime", "src/port/shared-runtime"]
   },
   "include": ["src"],
   // Helpers a port copies are app code: its own oracle type-checks them, bar `.svelte`.
-  // `ported-element` brings the adapter's DOM types, so only the `ngc` build of a port checks it
+  // The files that bring an adapter's types are checked by a port's build only
   "exclude": [
+    "src/port/vue-sfc/children.ts",
+    "src/port/vue-sfc/effect.ts",
+    "src/port/vue-sfc/host-instance.ts",
+    "src/port/vue-sfc/kept-element.ts",
+    "src/port/vue-sfc/native-handle.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/port/solid/runtime",
     "src/port/svelte/runtime",
+    "src/port/angular/runtime/effect.ts",
+    "src/port/angular/runtime/native-handle.ts",
     "src/port/angular/runtime/ported-element.ts"
   ]
 }

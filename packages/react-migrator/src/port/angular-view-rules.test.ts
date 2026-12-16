@@ -1,12 +1,22 @@
 // A component over a native view, ported to Angular, built as an app builds it and mounted
 import '@angular/compiler';
+import '../slow-compile.fixture';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Component, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mount, registerComposedComponent, unmount, SYMBIOTE_ELEMENTS } from '@symbiote-native/angular';
+import {
+  mount,
+  registerComposedComponent,
+  unmount,
+  SYMBIOTE_ELEMENTS,
+} from '@symbiote-native/angular';
 import { setNativeViewConfigSource } from '@symbiote-native/engine';
-import { createLiveTree, installRecordingFabric, payloadOf } from '@symbiote-native/test-utils';
+import {
+  createLiveTree,
+  installRecordingFabric,
+  payloadOf,
+} from '@symbiote-native/test-utils';
 import { buildAngularPort } from '../angular/aot-build';
 import { PORT_TARGET } from './port-package';
 import { portSource, statusOf } from './rules-harness';
@@ -100,7 +110,7 @@ const BOX = [
   "  const label = mode ?? 'padding';",
   '  return <NativeBox {...props} mode={label} ref={ref} />;',
   '});',
-  "export type NarrowProps = Omit<NativeBoxProps, 'mode'>;",
+  'export type NarrowProps = Record<string, string>;',
   'export const Narrow = React.forwardRef<View, NarrowProps>(({ ...props }, ref) => {',
   '  return <NativeBox {...props} ref={ref} />;',
   '});',
@@ -109,7 +119,9 @@ const BOX = [
 const ported = portSource(
   'angular-view',
   {
-    'index.ts': ['Box', 'Pinger', 'store', 'ValueProvider'].map(name => `export * from './${name}';`).join('\n'),
+    'index.ts': ['Box', 'Pinger', 'store', 'ValueProvider']
+      .map(name => `export * from './${name}';`)
+      .join('\n'),
     'Box.tsx': BOX,
     'Pinger.tsx': PINGER,
     'store.ts': STORE,
@@ -124,8 +136,14 @@ const isPorted = statusOf(ported, 'Box') === 'ported';
 if (isPorted) buildAngularPort(ported.outDir, ['index.ts'], aotDir);
 // A codegen spec needs the TurboModule registry, which a headless run does not have
 vi.doMock(`${aotDir}/specs/NativeBox.js`, () => ({ default: 'RNCBox' }));
-const empty = { Box: class {}, Pinger: class {}, ValueProvider: class {}, injectValue: () => () => null };
-const { Box, Pinger, ValueProvider, injectValue } = isPorted
+const empty = {
+  Box: class {},
+  Stale: class {},
+  Pinger: class {},
+  ValueProvider: class {},
+  injectValue: () => () => null,
+};
+const { Box, Stale, Pinger, ValueProvider, injectValue } = isPorted
   ? await import(/* @vite-ignore */ `${aotDir}/index.js`)
   : empty;
 
@@ -135,13 +153,17 @@ const live = createLiveTree(fabric);
 const edge = signal('additive');
 const pinged: string[] = [];
 
-setNativeViewConfigSource(() => ({ directEventTypes: { topPing: { registrationName: 'onPing' } } }));
+setNativeViewConfigSource(() => ({
+  directEventTypes: { topPing: { registrationName: 'onPing' } },
+}));
 
 @Component({
   selector: 'box-app',
   standalone: true,
   imports: [Box, SYMBIOTE_ELEMENTS],
-  template: `<Box [edge]="edge()" mode="margin" testID="box"><text>inside</text></Box>`,
+  template: `<Box [edge]="edge()" mode="margin" testID="box"
+    ><text>inside</text></Box
+  >`,
 })
 class BoxApp {
   readonly edge = edge;
@@ -173,7 +195,9 @@ class ValueReader {
   selector: 'value-app',
   standalone: true,
   imports: [ValueProvider, ValueReader],
-  template: `<ValueProvider><ng-template><value-reader /></ng-template></ValueProvider>`,
+  template: `<ValueProvider
+    ><ng-template><value-reader /></ng-template
+  ></ValueProvider>`,
 })
 class ValueApp {}
 
@@ -181,15 +205,37 @@ class ValueApp {}
   selector: 'seeded-app',
   standalone: true,
   imports: [ValueProvider, ValueReader],
-  template: `<ValueProvider initial=" seeded "><ng-template><value-reader /></ng-template></ValueProvider>`,
+  template: `<ValueProvider initial=" seeded "
+    ><ng-template><value-reader /></ng-template
+  ></ValueProvider>`,
 })
 class SeededApp {}
 
-for (const selector of ['box-app', 'ping-app', 'value-app', 'seeded-app', 'value-reader']) {
+const label = signal('first');
+
+@Component({
+  selector: 'stale-app',
+  standalone: true,
+  imports: [Stale],
+  template: `<Stale [mode]="label()" />`,
+})
+class StaleApp {
+  readonly label = label;
+}
+
+for (const selector of [
+  'box-app',
+  'stale-app',
+  'ping-app',
+  'value-app',
+  'seeded-app',
+  'value-reader',
+]) {
   registerComposedComponent(selector);
 }
 
-const tick = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+const tick = (): Promise<void> =>
+  new Promise(resolve => setTimeout(resolve, 0));
 
 async function remount(app: Parameters<typeof mount>[1]): Promise<void> {
   unmount(ROOT_TAG);
@@ -199,8 +245,11 @@ async function remount(app: Parameters<typeof mount>[1]): Promise<void> {
 }
 
 async function ping(value: string): Promise<void> {
-  const target = fabric.find(each => each.viewName === 'RNCBox')?.instanceHandle;
-  if (typeof target !== 'object' || target === null) throw new Error('no RNCBox was created');
+  const target = fabric.find(
+    each => each.viewName === 'RNCBox',
+  )?.instanceHandle;
+  if (typeof target !== 'object' || target === null)
+    throw new Error('no RNCBox was created');
   fabric.fireEvent(target, 'topPing', { value });
   await tick();
   await tick();
@@ -228,21 +277,35 @@ describe('the Angular port of a component over a native view', () => {
 
   // A member the walk cannot see would get no input, so a static attribute would vanish
   it('refuses a props type it cannot list the members of', () => {
-    expect(statusOf(ported, 'Narrow')).toContain('Omit');
+    expect(statusOf(ported, 'Narrow')).toContain('Record');
   });
 
   // `setup` runs once where React ran the body on every render
-  it('refuses a prop read in the body, which would never update', () => {
-    expect(statusOf(ported, 'Stale')).toContain('read once');
+  it('follows a prop the body derives a value from', async () => {
+    await remount(StaleApp);
+    expect(boxPayload().mode).toBe('first');
+
+    label.set('second');
+    await tick();
+    await tick();
+
+    expect(statusOf(ported, 'Stale')).toBe('ported');
+    expect(boxPayload().mode).toBe('second');
   });
 
   it('paints its children inside the native view', () => {
-    expect(live.serialize(live.appRoot())).toBe('#surface(RNCBox(RCTText(RCTRawText "inside")))');
+    expect(live.serialize(live.appRoot())).toBe(
+      '#surface(RNCBox(RCTText(RCTRawText "inside")))',
+    );
   });
 
   // `mode` is declared by an imported base type: without an input a static one is dropped silently
   it('commits the computed prop and what the rest spread carried, not the prop it consumed', () => {
-    expect(boxPayload()).toMatchObject({ edges: { top: 'additive' }, mode: 'margin', testID: 'box' });
+    expect(boxPayload()).toMatchObject({
+      edges: { top: 'additive' },
+      mode: 'margin',
+      testID: 'box',
+    });
     expect(boxPayload()).not.toHaveProperty('edge');
   });
 
@@ -256,9 +319,13 @@ describe('the Angular port of a component over a native view', () => {
 
   // A dynamically created component skips the template check, so the read itself has to fail
   it('fails a read of a required input nobody set, naming it', async () => {
-    const { PortedElement } = await import(/* @vite-ignore */ `${aotDir}/ported-element.js`);
+    const { PortedElement } = await import(
+      /* @vite-ignore */ `${aotDir}/ported-element.js`
+    );
 
-    expect(() => PortedElement.required(undefined, 'onValue')).toThrow('`onValue`');
+    expect(() => PortedElement.required(undefined, 'onValue')).toThrow(
+      '`onValue`',
+    );
     expect(PortedElement.required(null, 'onValue')).toBeNull();
   });
 
@@ -269,9 +336,9 @@ describe('the Angular port of a component over a native view', () => {
     mkdirSync(appDir, { recursive: true });
     writeFileSync(join(appDir, 'app.ts'), APP_WITHOUT_REQUIRED);
 
-    expect(() => buildAngularPort(appDir, ['app.ts'], `${root}/app-aot`, root)).toThrow(
-      "Required input 'onValue'",
-    );
+    expect(() =>
+      buildAngularPort(appDir, ['app.ts'], `${root}/app-aot`, root),
+    ).toThrow("Required input 'onValue'");
   });
 
   it('recomputes the native prop when the input changes', async () => {
@@ -279,7 +346,10 @@ describe('the Angular port of a component over a native view', () => {
     await tick();
     await tick();
 
-    expect(boxPayload()).toMatchObject({ edges: { top: 'maximum' }, testID: 'box' });
+    expect(boxPayload()).toMatchObject({
+      edges: { top: 'maximum' },
+      testID: 'box',
+    });
   });
 });
 
@@ -299,7 +369,9 @@ describe('the Angular port of a native view that provides a context to its child
   it('creates the child once the condition holds, and the child reads the provided value', async () => {
     await ping('first');
 
-    expect(live.serialize(live.appRoot())).toBe('#surface(RNCBox(RCTText(RCTRawText "first")))');
+    expect(live.serialize(live.appRoot())).toBe(
+      '#surface(RNCBox(RCTText(RCTRawText "first")))',
+    );
     expect(createdReaders).toBe(1);
   });
 
@@ -307,7 +379,9 @@ describe('the Angular port of a native view that provides a context to its child
     await ping('first');
     await ping('second');
 
-    expect(live.serialize(live.appRoot())).toBe('#surface(RNCBox(RCTText(RCTRawText "second")))');
+    expect(live.serialize(live.appRoot())).toBe(
+      '#surface(RNCBox(RCTText(RCTRawText "second")))',
+    );
     expect(createdReaders).toBe(1);
   });
 
@@ -315,7 +389,9 @@ describe('the Angular port of a native view that provides a context to its child
     await remount(SeededApp);
     await tick();
 
-    expect(live.serialize(live.appRoot())).toBe('#surface(RNCBox(RCTText(RCTRawText "seeded")))');
+    expect(live.serialize(live.appRoot())).toBe(
+      '#surface(RNCBox(RCTText(RCTRawText "seeded")))',
+    );
   });
 
   it('refuses children it has no rule for', () => {

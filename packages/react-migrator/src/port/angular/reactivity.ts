@@ -1,9 +1,8 @@
 // React hooks as Angular signals: a state stays `[value, setter]`, every read of it is a call
 import { babelTypes as t } from '../../source-graph.ts';
-import { apiCall } from '../codegen.ts';
+import { apiCall, drawnElementType, importedType } from '../codegen.ts';
 import { frameworkImportLines } from '../module-imports.ts';
-import { pairReactivity } from '../pair-reactivity.ts';
-import { PORT_RUNTIME } from '../vue-sfc/hooks.ts';
+import { copiedStateCall, pairReactivity } from '../pair-reactivity.ts';
 import type { IPortRuntime, IReactivity } from '../vue-sfc/hooks.ts';
 
 export const ANGULAR_API = {
@@ -17,9 +16,17 @@ export const ANGULAR_API = {
   inject: 'inject',
   forwardRef: 'forwardRef',
   viewChild: 'ViewChild',
+  contentChildren: 'contentChildren',
+  elementRef: 'ElementRef',
+  // Narrows what a query hands back to the engine's host instance
+  hostInstance: 'hostInstance',
   componentType: 'Type',
   // A ported component hands its native view one bag of props through this directive
   hostProps: 'SymbioteHostPropsDirective',
+  // The host primitives (`<view>`, `<text>`) a template writes by tag
+  elements: 'SYMBIOTE_ELEMENTS',
+  // Draws a view whose type is picked at run time
+  descriptorOutlet: 'DescriptorOutlet',
   templateOutlet: 'NgTemplateOutlet',
   componentOutlet: 'NgComponentOutlet',
 } as const;
@@ -29,25 +36,61 @@ const ANGULAR_CORE = '@angular/core';
 // The names another package than `@angular/core` exports
 const OTHER_MODULES: Partial<Record<IAngularApi, string>> = {
   [ANGULAR_API.hostProps]: '@symbiote-native/angular',
+  [ANGULAR_API.elements]: '@symbiote-native/angular',
+  [ANGULAR_API.descriptorOutlet]: '@symbiote-native/angular',
+  [ANGULAR_API.hostInstance]: '@symbiote-native/angular',
   [ANGULAR_API.templateOutlet]: '@angular/common',
   [ANGULAR_API.componentOutlet]: '@angular/common',
 };
-const TYPE_APIS: ReadonlySet<IAngularApi> = new Set([ANGULAR_API.signal, ANGULAR_API.componentType]);
+const TYPE_APIS: ReadonlySet<IAngularApi> = new Set([
+  ANGULAR_API.signal,
+  ANGULAR_API.componentType,
+]);
 
-export function angularReactivity(apis: Set<IAngularApi>, runtime: Set<IPortRuntime>): IReactivity {
+export function angularReactivity(
+  apis: Set<IAngularApi>,
+  runtime: Set<IPortRuntime>,
+): IReactivity {
+  const elementType = () => {
+    apis.add(ANGULAR_API.templateRef);
+    const unknownArgument = t.tsTypeParameterInstantiation([
+      t.tsUnknownKeyword(),
+    ]);
+    const template = t.tsTypeReference(
+      t.identifier(ANGULAR_API.templateRef),
+      unknownArgument,
+    );
+    return t.tsUnionType([template, drawnElementType()]);
+  };
   return pairReactivity({
     // A signal is no `[value, setter]` pair, so the copied helper hands React's
-    stateCall: (start) => {
-      runtime.add(PORT_RUNTIME.createState);
-      return t.callExpression(t.identifier(PORT_RUNTIME.createState), start);
-    },
-    derive: (getter) => apiCall<IAngularApi>(apis, ANGULAR_API.computed, [getter]),
+    stateCall: start => copiedStateCall(runtime, start),
+    derive: getter =>
+      apiCall<IAngularApi>(apis, ANGULAR_API.computed, [getter]),
     derivedTypeName: () => {
       apis.add(ANGULAR_API.signal);
       return ANGULAR_API.signal;
     },
-    hasEffectHelper: false,
+    elementType,
+    childType: () =>
+      t.tsUnionType([
+        elementType(),
+        t.tsArrayType(elementType()),
+        t.tsUndefinedKeyword(),
+      ]),
+    componentType: props => {
+      const partial = t.tsTypeReference(
+        t.identifier('Partial'),
+        t.tsTypeParameterInstantiation([props]),
+      );
+      return importedType(ANGULAR_CORE, ANGULAR_API.componentType, partial);
+    },
     hasContextConsumer: false,
+    isChildrenProp: false,
+    hasChildRegistry: true,
+    hasChildReads: true,
+    hasTypedElements: true,
+    hostAdapter: '@symbiote-native/angular',
   });
 }
 
@@ -57,5 +100,7 @@ export function angularImportLines(apis: ReadonlySet<IAngularApi>): string[] {
     const source = OTHER_MODULES[api] ?? ANGULAR_CORE;
     byModule.set(source, [...(byModule.get(source) ?? []), api]);
   }
-  return [...byModule].flatMap(([source, names]) => frameworkImportLines(names, TYPE_APIS, source));
+  return [...byModule].flatMap(([source, names]) =>
+    frameworkImportLines(names, TYPE_APIS, source),
+  );
 }

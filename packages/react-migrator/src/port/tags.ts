@@ -4,7 +4,12 @@ import { babelTypes as t, importedNameOf } from '../source-graph.ts';
 import { refuse } from './ledger.ts';
 import type { IModuleFile } from './module-imports.ts';
 import { nativeSpecOf } from './native-views.ts';
-import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
+import { exposesHandle } from './package-facts.ts';
+import { PORT_TARGET } from './targets.ts';
+import {
+  REACT_NATIVE_MODULE,
+  relativeSpecifier,
+} from './vue-sfc/sfc-imports.ts';
 import { TAG_KIND, kebab } from './vue-sfc/template.ts';
 import type { ITag } from './vue-sfc/template.ts';
 
@@ -13,32 +18,60 @@ const PROVIDER = 'Provider';
 type ITagSource = Pick<IModuleFile, 'file' | 'program' | 'state'>;
 
 // A react-native primitive the adapter ships no component for is written as its host tag
+// Angular writes every one by tag: its `View` component exists only for the adapter's own templates
 function intrinsicTagOf(source: ITagSource, local: string): string | null {
   const binding = source.program.scope.getBinding(local);
   const specifier = binding?.path.node;
   const declaration = binding?.path.parentPath?.node;
-  if (!t.isImportSpecifier(specifier) || !t.isImportDeclaration(declaration)) return null;
+  if (!t.isImportSpecifier(specifier) || !t.isImportDeclaration(declaration))
+    return null;
   const imported = importedNameOf(specifier);
   const isReactNative = declaration.source.value === REACT_NATIVE_MODULE;
-  if (!isReactNative || source.state.adapterExports.has(imported)) return null;
+  const isShipped =
+    source.state.adapterExports.has(imported) &&
+    source.state.target !== PORT_TARGET.angular;
+  if (!isReactNative || isShipped) return null;
   const tag = kebab(imported).replace(/^-/, '');
   return source.state.intrinsicTags.has(tag) ? tag : null;
 }
 
-export function tagResolver(source: ITagSource, nativeLocals: Set<string>, tagNames: Set<string>) {
+export function tagResolver(
+  source: ITagSource,
+  nativeLocals: Set<string>,
+  tagNames: Set<string>,
+) {
   return (name: JSXElement['openingElement']['name']): ITag => {
     if (t.isJSXMemberExpression(name)) {
-      const isProvider = t.isJSXIdentifier(name.object) && name.property.name === PROVIDER;
-      if (!isProvider || !t.isJSXIdentifier(name.object)) return refuse('JSX member tag');
+      const isProvider =
+        t.isJSXIdentifier(name.object) && name.property.name === PROVIDER;
+      if (!isProvider || !t.isJSXIdentifier(name.object))
+        return refuse('JSX member tag');
       return { kind: TAG_KIND.provider, context: name.object.name };
     }
     if (!t.isJSXIdentifier(name)) return refuse('namespaced JSX tag');
     const intrinsic = intrinsicTagOf(source, name.name);
-    if (intrinsic !== null) return { kind: TAG_KIND.component, name: intrinsic };
+    if (intrinsic !== null)
+      return { kind: TAG_KIND.component, name: intrinsic };
     tagNames.add(name.name);
-    const view = nativeSpecOf(source.file, name.name, source.state.readFile)?.viewName ?? null;
-    if (view === null) return { kind: TAG_KIND.component, name: name.name };
+    const spec = nativeSpecOf(source.file, name.name, source.state.readFile);
+    if (spec === null) {
+      const declaration = source.program.scope.getBinding(name.name)?.path
+        .parentPath?.node;
+      const hasHandle = exposesHandle(source.file, name.name, declaration);
+      return { kind: TAG_KIND.component, name: name.name, hasHandle };
+    }
     nativeLocals.add(name.name);
-    return { kind: TAG_KIND.native, viewName: view };
+    const view = { kind: TAG_KIND.native, viewName: spec.viewName };
+    if (spec.propsType === null) return view;
+    const { outPathOf } = source.state;
+    const path = relativeSpecifier(
+      outPathOf(source.file),
+      outPathOf(spec.specFile),
+    );
+    const module = t.stringLiteral(path.replace(/\.ts$/, ''));
+    return {
+      ...view,
+      propsType: t.tsImportType(module, t.identifier(spec.propsType)),
+    };
   };
 }

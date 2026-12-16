@@ -1,68 +1,221 @@
 // How a Vue SFC spells a component: its `<template>`, `defineProps` and `vue` imports
+import { parseExpression } from '@babel/parser';
+import type { ObjectPattern, TSType, TSTypeElement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
 import { frameworkImportLines } from '../module-imports.ts';
 import { isFunctionValue } from '../react-shapes.ts';
-import { VUE_REF_NOTE, refuseRefBelowRoot, stripPatternTypes } from './component.ts';
-import type { IProps, ISfcDialect } from './component.ts';
-import { VUE_TYPE_APIS, vueReactivity } from './hooks.ts';
-import { INDENT, TAG_KIND, expressionCode, kebab, renderAttributes } from './template.ts';
+import { typeHandlers } from '../vue-tsx/component.ts';
+import { VUE_REF_NOTE, carriedType, stripPatternTypes } from './component.ts';
+import type { IProps, IPropsTyping, ISfcDialect } from './component.ts';
+import { PORT_RUNTIME, VUE_API, VUE_TYPE_APIS } from './hooks.ts';
+import { vueReactivity } from './reactivity.ts';
+import { writtenMembers } from './sfc-imports.ts';
+import {
+  INDENT,
+  KEY_PROP,
+  TAG_KIND,
+  expressionCode,
+  kebab,
+  renderAttributes,
+} from './template.ts';
 
 const SFC_VUE_MODULE = 'vue';
 const DEFINE_PROPS = 'defineProps';
+const DEFINE_EXPOSE = 'defineExpose';
 const EVENT_PROP = /^on[A-Z]/;
-const KEY_PROP = 'key';
+const NEVER_BOOLEAN: ReadonlySet<TSType['type']> = new Set<TSType['type']>([
+  'TSStringKeyword',
+  'TSNumberKeyword',
+  'TSFunctionType',
+  'TSArrayType',
+  'TSTypeLiteral',
+]);
 
-const quoted = (code: string): string => code.replaceAll('"', '&quot;');
+const quotedText = (text: string): string =>
+  `"${text.replaceAll('"', '&quot;')}"`;
 
-function propsLine(props: IProps): string {
+// `vue-tsc` reads `&quot;` as code, so the strings of an expression take single quotes
+function quotedCode(code: string): string {
+  const expression = parseExpression(code, { plugins: ['typescript'] });
+  // A literal prints as the source wrote it for as long as it keeps that text
+  t.traverseFast(expression, node => {
+    if (t.isStringLiteral(node)) delete node.extra;
+  });
+  return quotedText(
+    printCode(expression, { jsescOption: { quotes: 'single', minimal: true } }),
+  );
+}
+
+// Vue gives an absent boolean `false` where React leaves `undefined`, a written default stops that
+function keepAbsent(pattern: ObjectPattern, members: TSTypeElement[]): void {
+  const optional = members.flatMap(member => {
+    if (!t.isTSPropertySignature(member) || !member.optional) return [];
+    const type = member.typeAnnotation?.typeAnnotation.type;
+    return t.isIdentifier(member.key) && !(type && NEVER_BOOLEAN.has(type))
+      ? [member.key.name]
+      : [];
+  });
+  for (const entry of pattern.properties) {
+    if (!t.isObjectProperty(entry) || !t.isIdentifier(entry.key)) continue;
+    if (!optional.includes(entry.key.name) || !t.isIdentifier(entry.value))
+      continue;
+    entry.value = t.assignmentPattern(entry.value, t.identifier('undefined'));
+  }
+}
+
+function restPropMembers(
+  props: IProps,
+  { declared, requiredRestProps }: IPropsTyping,
+): TSTypeElement[] | null {
+  if (declared === null || requiredRestProps === undefined) return null;
+  return props.names.map(name => {
+    const key = t.tsLiteralType(t.stringLiteral(name));
+    const indexed = t.tsIndexedAccessType(
+      t.cloneNode(declared.typeAnnotation),
+      key,
+    );
+    const member = t.tsPropertySignature(
+      t.identifier(name),
+      t.tsTypeAnnotation(indexed),
+    );
+    member.optional = !requiredRestProps.has(name);
+    return member;
+  });
+}
+
+function propsLine(
+  props: IProps,
+  _slotName: string | null,
+  typing: IPropsTyping,
+): string {
   if (props.names.length === 0) return '';
-  const call = `${DEFINE_PROPS}(${JSON.stringify(props.names)})`;
-  return `const ${printCode(stripPatternTypes(t.objectPattern(props.kept)))} = ${call};\n`;
+  const pattern = stripPatternTypes(t.objectPattern(props.kept));
+  // A declared member stops falling through, which would take it away from `...rest`
+  const selected = restPropMembers(props, typing);
+  const members =
+    selected ??
+    (props.restName === null
+      ? writtenMembers(typing.declared, typing.program)
+      : null);
+  const annotation = selected
+    ? t.tsTypeAnnotation(t.tsTypeLiteral(selected))
+    : typing.declared;
+  const type = members
+    ? carriedType({ ...typing, declared: annotation })
+    : null;
+  if (members && type) keepAbsent(pattern, members);
+  const declared = type
+    ? `<${printCode(type)}>()`
+    : `(${JSON.stringify(props.names)})`;
+  // Nothing read, so nothing is bound: the line only declares them
+  const bound =
+    pattern.properties.length === 0 ? '' : `const ${printCode(pattern)} = `;
+  return `${bound}${DEFINE_PROPS}${declared};\n`;
 }
 
 function notes(props: IProps): string[] {
-  const dropped = ['SFC script carries no types'];
+  const dropped: string[] = [];
   if (props.refName !== null) dropped.push(VUE_REF_NOTE);
-  if (props.restName !== null) dropped.push('rest props reach the root through attribute fallthrough');
+  if (props.restName !== null)
+    dropped.push('rest props reach their element as attributes');
   return dropped;
 }
 
-function conditional(lines: string[], condition: string, depth: number): string[] {
+const OPENING_TAG = /^(\s*<[\w-]+)/;
+
+function conditional(
+  lines: string[],
+  condition: string,
+  depth: number,
+): string[] {
   const [only] = lines;
-  if (lines.length === 1 && only !== undefined) {
-    return [only.replace(/^(\s*<[\w-]+)/, `$1 v-if="${quoted(condition)}"`)];
+  // A text line has no tag to carry the directive, so it stands in a `<template>` of its own
+  if (lines.length === 1 && only !== undefined && OPENING_TAG.test(only)) {
+    return [only.replace(OPENING_TAG, `$1 v-if=${quotedCode(condition)}`)];
   }
   const pad = INDENT.repeat(depth);
-  return [`${pad}<template v-if="${quoted(condition)}">`, ...lines, `${pad}</template>`];
+  return [
+    `${pad}<template v-if=${quotedCode(condition)}>`,
+    ...lines,
+    `${pad}</template>`,
+  ];
 }
 
 export const vueSfcDialect = (): ISfcDialect => ({
   extension: '.vue',
   isTemplateUnwrapping: true,
+  isTyped: true,
   scriptTag: '<script setup lang="ts">',
+  moduleScriptTag: '<script lang="ts">',
   reactivity: vueReactivity,
   propsLine,
   notes,
-  checkRef: refuseRefBelowRoot,
-  importLines: (apis) => frameworkImportLines(apis, VUE_TYPE_APIS, SFC_VUE_MODULE),
+  isRefRootOnly: true,
+  isChildrenSlot: true,
+  handOut: handle => [
+    t.expressionStatement(
+      t.callExpression(t.identifier(DEFINE_EXPOSE), [
+        t.identifier(handle.name),
+      ]),
+    ),
+  ],
+  importLines: (apis, typeNames) => {
+    const used = new Set(
+      [...apis].filter(name => !VUE_TYPE_APIS.has(name) || typeNames.has(name)),
+    );
+    return frameworkImportLines(used, VUE_TYPE_APIS, SFC_VUE_MODULE);
+  },
   slot: () => '<slot />',
+  nodeTypes: [VUE_API.vnode, VUE_API.vnodeChild],
+  rendersExplicitChildren: () => true,
+  node: (code, host) => {
+    host.runtime.add(PORT_RUNTIME.drawNode);
+    return [`<${PORT_RUNTIME.drawNode} :value=${quotedCode(code)} />`];
+  },
   conditional,
-  text: (code) => `{{ ${code} }}`,
+  text: code => `{{ ${code} }}`,
   attribute: (name, value, host) => {
-    if (t.isStringLiteral(value) && name !== KEY_PROP) return `${name}="${quoted(value.value)}"`;
-    if (EVENT_PROP.test(name)) {
-      const handler = isFunctionValue(value) ? host.hoist(name, value) : expressionCode(value);
-      return `@${kebab(name.slice(2)).slice(1)}="${quoted(handler)}"`;
+    if (t.isStringLiteral(value) && name !== KEY_PROP)
+      return `${name}=${quotedText(value.value)}`;
+    // `@event="flag ? a : b"` returns the handler without calling it
+    if (
+      EVENT_PROP.test(name) &&
+      (t.isIdentifier(value) || isFunctionValue(value))
+    ) {
+      const handler = isFunctionValue(value)
+        ? host.hoist(name, value)
+        : expressionCode(value);
+      return `@${kebab(name.slice(2)).slice(1)}=${quotedCode(handler)}`;
     }
-    return `:${name}="${quoted(expressionCode(value))}"`;
+    return `:${name}=${quotedCode(expressionCode(value))}`;
+  },
+  // On a native tag a Vue function ref gets a loose node, which the copied guard narrows
+  hostRef: (name, host) => {
+    host.runtime.add(PORT_RUNTIME.hostInstance);
+    const stored = `${PORT_RUNTIME.hostInstance}(node) ?? null`;
+    return `:ref="(node: unknown) => { ${name}.current = ${stored}; }"`;
   },
   // The rest of the props reaches the root through Vue's attribute fallthrough
-  spread: (code, isRest) => (isRest ? null : `v-bind="${quoted(code)}"`),
+  spread: (code, isRest) => (isRest ? null : `v-bind=${quotedCode(code)}`),
+  restAttrs: '$attrs',
   element: (element, tag, host) => {
     const isNative = tag.kind === TAG_KIND.native;
-    const name = isNative ? `component is="${tag.viewName}"` : tag.name;
-    return { open: `${name}${renderAttributes(element, host)}`, close: isNative ? 'component' : tag.name };
+    // A handler on a native view gets no type from the tag, so the spec's is written on it
+    if (isNative && tag.propsType) typeHandlers(element, tag.propsType);
+    const name = isNative
+      ? `component :is="${host.hoist(
+          host.body.scope.generateUid('nativeView'),
+          t.stringLiteral(tag.viewName),
+        )}"`
+      : tag.name;
+    return {
+      open: `${name}${renderAttributes(element, host)}`,
+      close: isNative ? 'component' : tag.name,
+    };
   },
-  wrap: (lines) => ['<template>', ...lines, '</template>', ''].join('\n'),
+  wrap: lines =>
+    lines.length === 0
+      ? ''
+      : ['<template>', ...lines, '</template>', ''].join('\n'),
 });

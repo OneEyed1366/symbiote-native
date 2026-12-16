@@ -6,50 +6,59 @@ import type {
   BlockStatement,
   CallExpression,
   Expression,
-  FunctionDeclaration,
   Identifier,
   LVal,
+  ObjectPattern,
   Statement,
   TSType,
   VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { apiCall } from '../codegen.ts';
+import { KEEP_TYPE_ARGUMENT } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
+import { namesTypeParameter } from '../open-types.ts';
 import {
   REACT_API,
   isFunctionValue,
   isHookName,
   reactCallName,
-  unwrapCasts,
 } from '../react-shapes.ts';
 import type { IReactBindings } from '../react-shapes.ts';
+import { replaceReference, snapshotElementReads } from './element-reads.ts';
+import { readMemoDependencies } from './memo-deps.ts';
+import { boxHookArguments, dropInlinedLocals } from './reactive-arguments.ts';
+import { splitReducer } from './reducers.ts';
+import { bareHookCalls } from './render-checks.ts';
+import { PORT_RUNTIME } from './runtime-names.ts';
+import type { IPortRuntime, IVueApi } from './runtime-names.ts';
+import { splitStatePatterns } from './state-patterns.ts';
+import { hookMembers, memoParts } from './taken-apart.ts';
+import type { IMember } from './taken-apart.ts';
 
-export const VUE_API = {
-  shallowRef: 'shallowRef',
-  computed: 'computed',
-  computedRef: 'ComputedRef',
-  defineComponent: 'defineComponent',
-  h: 'h',
-  component: 'Component',
-} as const;
-export type IVueApi = (typeof VUE_API)[keyof typeof VUE_API];
-export const VUE_TYPE_APIS: ReadonlySet<IVueApi> = new Set([VUE_API.computedRef, VUE_API.component]);
+export { hookInputTypes } from './reactive-arguments.ts';
+export {
+  PORT_RUNTIME,
+  VUE_API,
+  VUE_RUNTIME,
+  VUE_TYPE_APIS,
+} from './runtime-names.ts';
+export type { IPortRuntime, IVueApi } from './runtime-names.ts';
 
-// Helpers a port copies next to itself, keyed by the name its code calls
-export const PORT_RUNTIME = {
-  contextBridge: 'createContextBridge',
-  effect: 'runEffect',
-  nativeView: 'NativeView',
-  mergeProps: 'mergeProps',
-  createState: 'createState',
-  portedElement: 'PortedElement',
-} as const;
-export type IPortRuntime = (typeof PORT_RUNTIME)[keyof typeof PORT_RUNTIME];
-
-export type IStateParts = { pattern: ArrayPattern; value: string; setter: string | null; start: Expression[] };
+export type IStateParts = {
+  pattern: ArrayPattern;
+  value: string;
+  setter: string | null;
+  start: Expression[];
+  // Its type names a type parameter, so a target cannot tell whether a value is a function
+  isOpenType: boolean;
+};
 // `isReassigned`: the declaration the state lands in is written to, so it is a `let`
-type IState = { id: LVal; init: Expression; setter: string | null; isReassigned?: boolean };
+type IState = {
+  id: LVal;
+  init: Expression;
+  setter: string | null;
+  isReassigned?: boolean;
+};
 
 // How a target's reactivity spells what React hooks become
 export type IReactivity = {
@@ -62,10 +71,25 @@ export type IReactivity = {
   // What a custom hook hands back, read by its caller through `read`
   box: (getter: ArrowFunctionExpression) => Expression;
   derivedType: (type: TSType) => TSType;
-  // Whether the target has the copied helper an effect is rewritten to
-  hasEffectHelper: boolean;
+  // The type the target draws an element with, noted so the file imports it
+  elementType: () => TSType;
+  childType?: () => TSType;
+  componentType?: (props: TSType) => TSType;
+  hostRefType?: (host: TSType) => TSType;
+  // The adapter package a ref on a host tag takes its `IHostInstance` type from
+  hostAdapter: string;
+  // What a derived value of the given type holds, the reverse of `derivedType`
+  valueType: (derived: TSType) => TSType;
   // Whether the target's context bridge can build a `Context.Consumer` component
   hasContextConsumer: boolean;
+  // Whether `children` stays a prop of the type, where the others take it as a slot
+  isChildrenProp: boolean;
+  // Whether `Children` and `cloneElement` of React have a runtime over the target's elements
+  hasChildReads?: boolean;
+  // Whether the children are read as the props of the components a class queries from its content
+  hasChildRegistry?: boolean;
+  // Whether `ReactElement<P>` stays `{ props: P }`, which the children's runtime reads and clones
+  hasTypedElements?: boolean;
 };
 
 export type IHookRules = {
@@ -84,55 +108,53 @@ type IRefSource = {
   holder: 'local' | 'read' | null;
   setter: string | null;
   isReassigned?: boolean;
+  // `const [a, b] = useX()` or `const { a } = useX()`: each name is read off the hook's result
+  members?: IMember[];
 };
 
 // The members `createContextBridge` hands back, the ones a context port may name
-export const BRIDGE_METHOD = { provide: 'provide', read: 'read', consumer: 'Consumer' } as const;
+export const BRIDGE_METHOD = {
+  provide: 'provide',
+  read: 'read',
+  consumer: 'Consumer',
+} as const;
 
-const VALUE = 'value';
 const CURRENT = 'current';
+const NEXT = 'next';
 const READ = BRIDGE_METHOD.read;
 
-const constDeclaration = (name: string, init: Expression): Statement =>
-  t.variableDeclaration('const', [t.variableDeclarator(t.identifier(name), init)]);
-
-// A state is one `shallowRef` written through `.value`; what derives from it is a `computed`
-export function vueReactivity(apis: Set<IVueApi>): IReactivity {
-  const computedOf = (getter: Expression): Expression => apiCall<IVueApi>(apis, VUE_API.computed, [getter]);
-  const read = (holder: Expression): Expression => t.memberExpression(holder, t.identifier(VALUE));
-  return {
-    read,
-    local: read,
-    state: ({ value, setter, start }, call) => {
-      const init = apiCall<IVueApi>(apis, VUE_API.shallowRef, start);
-      init.typeParameters = call.typeParameters ?? null;
-      return { id: t.identifier(value), init, setter };
-    },
-    derive: computedOf,
-    box: computedOf,
-    hasEffectHelper: true,
-    hasContextConsumer: true,
-    derivedType: (type) => {
-      apis.add(VUE_API.computedRef);
-      return t.tsTypeReference(t.identifier(VUE_API.computedRef), t.tsTypeParameterInstantiation([type]));
-    },
-  };
-}
+export const constDeclaration = (name: string, init: Expression): Statement =>
+  t.variableDeclaration('const', [
+    t.variableDeclarator(t.identifier(name), init),
+  ]);
 
 // A custom hook is a `use*` call React does not own; its port hands back a ref
-function customHookName(call: CallExpression, rules: IHookRules): string | null {
-  if (reactCallName(call, rules.react) !== null || !t.isIdentifier(call.callee)) return null;
-  return isHookName(call.callee.name) ? call.callee.name : null;
+export function customHookName(
+  call: CallExpression,
+  rules: IHookRules,
+): string | null {
+  if (reactCallName(call, rules.react) !== null || !t.isIdentifier(call.callee))
+    return null;
+  const { name } = call.callee;
+  // `useSlots` and the like are the framework's own, written by the port
+  const isFrameworks = [...rules.vueApis].some(api => api === name);
+  return isHookName(name) && !isFrameworks ? name : null;
 }
 
-function hookNameOf(call: CallExpression, rules: IHookRules): string | null {
+export function hookNameOf(
+  call: CallExpression,
+  rules: IHookRules,
+): string | null {
   const react = reactCallName(call, rules.react);
   if (react !== null) return isHookName(react) ? react : null;
   return customHookName(call, rules);
 }
 
-function readContext(argument: CallExpression['arguments'][number] | undefined): Expression {
-  if (!t.isIdentifier(argument)) return refuse('useContext of something other than a name');
+export function readContext(
+  argument: CallExpression['arguments'][number] | undefined,
+): Expression {
+  if (!t.isIdentifier(argument))
+    return refuse('useContext of something other than a name');
   return t.callExpression(t.memberExpression(argument, t.identifier(READ)), []);
 }
 
@@ -142,15 +164,29 @@ function stateSource(
   rules: IHookRules,
 ): IRefSource {
   const { id } = declarator.node;
-  if (!t.isArrayPattern(id)) return refuse('useState not destructured into [value, setter]');
+  if (!t.isArrayPattern(id))
+    return refuse('useState not destructured into [value, setter]');
   const [value, setter] = id.elements;
-  if (!t.isIdentifier(value)) return refuse('useState value that is not a plain name');
+  if (!t.isIdentifier(value))
+    return refuse('useState value that is not a plain name');
   const [initial] = call.arguments;
-  if (initial !== undefined && !t.isExpression(initial)) return refuse('useState spread argument');
-  const start = isFunctionValue(initial) ? t.callExpression(initial, []) : initial;
+  if (initial !== undefined && !t.isExpression(initial))
+    return refuse('useState spread argument');
+  const start = isFunctionValue(initial)
+    ? t.callExpression(initial, [])
+    : initial;
   const setterName = t.isIdentifier(setter) ? setter.name : null;
-  const parts = { pattern: id, value: value.name, setter: setterName, start: start ? [start] : [] };
-  return { declarator, name: value.name, ...rules.reactivity.state(parts, call), holder: 'local' };
+  const isOpenType = namesTypeParameter(declarator, call.typeParameters);
+  const parts = {
+    pattern: id,
+    value: value.name,
+    setter: setterName,
+    start: start ? [start] : [],
+    isOpenType,
+  };
+  const state = rules.reactivity.state(parts, call);
+  state.init.extra = { ...state.init.extra, [KEEP_TYPE_ARGUMENT]: true };
+  return { declarator, name: value.name, ...state, holder: 'local' };
 }
 
 // A React ref is a plain box nothing tracks, so it stays one: `useRef<T>(x)` -> `{ current: x }`
@@ -162,83 +198,208 @@ function refBox(id: Identifier, call: CallExpression): Expression {
     const valueType = t.isNullLiteral(current)
       ? t.tsUnionType([typeArgument, t.tsNullKeyword()])
       : typeArgument;
-    const member = t.tsPropertySignature(t.identifier(CURRENT), t.tsTypeAnnotation(valueType));
+    const member = t.tsPropertySignature(
+      t.identifier(CURRENT),
+      t.tsTypeAnnotation(valueType),
+    );
     id.typeAnnotation = t.tsTypeAnnotation(t.tsTypeLiteral([member]));
   }
   return t.objectExpression([t.objectProperty(t.identifier(CURRENT), current)]);
 }
 
-const EFFECT_HOOKS: ReadonlySet<string> = new Set([REACT_API.useEffect, REACT_API.useLayoutEffect]);
+export const EFFECT_HOOKS: ReadonlySet<string> = new Set([
+  REACT_API.useEffect,
+  REACT_API.useLayoutEffect,
+]);
 
 // The helper takes each dep as a getter, parsed apart so the walk over the statements stays flat
-function effectArguments(call: CallExpression): Expression[] {
+export function effectArguments(call: CallExpression): Expression[] {
   const [run, deps] = call.arguments;
   if (!t.isExpression(run)) return refuse('effect without a function argument');
   if (deps === undefined) return [run];
-  if (!t.isArrayExpression(deps)) return refuse('effect deps that are not an array literal');
-  const getters = deps.elements.map((dep) =>
-    t.isExpression(dep) ? t.arrowFunctionExpression([], dep) : refuse('effect dep that is no expression'),
+  if (!t.isExpression(deps))
+    return refuse('effect deps that are no expression');
+  if (!t.isArrayExpression(deps)) return [run, getterList(deps)];
+  const getters = deps.elements.map(dep =>
+    t.isExpression(dep)
+      ? t.arrowFunctionExpression([], dep)
+      : refuse('effect dep that is no expression'),
   );
   return [run, t.arrayExpression(getters)];
 }
 
+// A list handed in as a value holds what its caller read once, so each item is a constant getter
+function getterList(deps: Expression): Expression {
+  const dependency = t.identifier('dependency');
+  const getter = t.arrowFunctionExpression(
+    [dependency],
+    t.arrowFunctionExpression([], dependency),
+  );
+  return t.callExpression(t.memberExpression(deps, t.identifier('map')), [
+    getter,
+  ]);
+}
+
 // `useEffect(run, deps)` and `useLayoutEffect` call `runEffect(run, [() => dep])`, a copied helper
-function rewriteEffects(body: NodePath<BlockStatement>, rules: IHookRules): void {
-  for (const statement of body.get('body').filter((each) => each.isExpressionStatement())) {
+function rewriteEffects(
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+): void {
+  for (const statement of body
+    .get('body')
+    .filter(each => each.isExpressionStatement())) {
     const call = statement.node.expression;
-    const hook = t.isCallExpression(call) ? (hookNameOf(call, rules) ?? '') : '';
-    if (!t.isCallExpression(call) || !EFFECT_HOOKS.has(hook)) continue;
-    if (!rules.reactivity.hasEffectHelper) return refuse(`${hook} has no helper on this target yet`);
+    const hook = t.isCallExpression(call)
+      ? (hookNameOf(call, rules) ?? '')
+      : '';
+    if (!t.isCallExpression(call)) continue;
+    // A memo nobody reads is called for what it does, once, which is how a setup runs it
+    if (hook === REACT_API.useMemo) {
+      statement
+        .get('expression')
+        .replaceWith(t.callExpression(firstArgument(call, hook), []));
+      continue;
+    }
+    if (!EFFECT_HOOKS.has(hook)) continue;
     const args = effectArguments(call);
-    statement.get('expression').replaceWith(t.callExpression(t.identifier(PORT_RUNTIME.effect), args));
+    statement
+      .get('expression')
+      .replaceWith(t.callExpression(t.identifier(PORT_RUNTIME.effect), args));
     rules.runtime.add(PORT_RUNTIME.effect);
   }
 }
 
 function firstArgument(call: CallExpression, hook: string): Expression {
   const [first] = call.arguments;
-  return t.isExpression(first) ? first : refuse(`${hook} without a function argument`);
+  return t.isExpression(first)
+    ? first
+    : refuse(`${hook} without a function argument`);
 }
 
-function hookSource(declarator: NodePath<VariableDeclarator>, rules: IHookRules): IRefSource | null {
+// A result taken apart by name is one value read over time, where the hook is one that makes it so
+function takenApartSource(
+  declarator: NodePath<VariableDeclarator>,
+  pattern: ArrayPattern | ObjectPattern,
+  init: CallExpression,
+  rules: IHookRules,
+): IRefSource {
+  const hook = hookNameOf(init, rules) ?? '';
+  const result = declarator.scope.generateUidIdentifier(hook);
+  const source = { declarator, name: result.name, id: result, setter: null };
+  if (hook === REACT_API.useMemo) {
+    const { getter, members } = memoParts(pattern, firstArgument(init, hook));
+    return {
+      ...source,
+      init: rules.reactivity.derive(getter),
+      holder: 'local',
+      members,
+    };
+  }
+  if (customHookName(init, rules) === null)
+    return refuse(`${hook} result destructured`);
+  return {
+    ...source,
+    init,
+    holder: 'read',
+    members: hookMembers(pattern, hook),
+  };
+}
+
+function hookSource(
+  declarator: NodePath<VariableDeclarator>,
+  rules: IHookRules,
+): IRefSource | null {
   const { id, init } = declarator.node;
   if (!t.isCallExpression(init)) return null;
   const hook = hookNameOf(init, rules);
   if (hook === null) return null;
   if (hook === REACT_API.useState) return stateSource(declarator, init, rules);
+  if (hook === REACT_API.useReducer) {
+    // A reducer is a state, and the dispatch that folds an action into it is declared right after
+    const { stateCall, dispatch } = splitReducer(declarator, init);
+    const source = stateSource(declarator, stateCall, rules);
+    declarator.parentPath.insertAfter(dispatch);
+    return source;
+  }
+  if (t.isArrayPattern(id) || t.isObjectPattern(id)) {
+    return takenApartSource(declarator, id, init, rules);
+  }
   if (!t.isIdentifier(id)) return refuse(`${hook} result destructured`);
   const plain = { declarator, name: id.name, id, setter: null };
   if (hook === REACT_API.useMemo) {
-    return { ...plain, init: rules.reactivity.derive(firstArgument(init, hook)), holder: 'local' };
+    return {
+      ...plain,
+      init: rules.reactivity.derive(firstArgument(init, hook)),
+      holder: 'local',
+    };
   }
   if (hook === REACT_API.useCallback) {
     return { ...plain, init: firstArgument(init, hook), holder: null };
   }
-  if (hook === REACT_API.useRef) return { ...plain, init: refBox(id, init), holder: null };
+  if (hook === REACT_API.useRef)
+    return { ...plain, init: refBox(id, init), holder: null };
   if (hook === REACT_API.useContext) {
     return { ...plain, init: readContext(init.arguments[0]), holder: 'read' };
   }
-  if (customHookName(init, rules) !== null) return { ...plain, init, holder: 'read' };
+  if (hook === REACT_API.useId) {
+    rules.runtime.add(PORT_RUNTIME.id);
+    const created = t.callExpression(t.identifier(PORT_RUNTIME.id), []);
+    return { ...plain, init: created, holder: null };
+  }
+  if (customHookName(init, rules) !== null)
+    return { ...plain, init, holder: 'read' };
   return refuse(`${hook} in a component: no rule yet`);
 }
 
-function refSources(statement: NodePath<Statement>, rules: IHookRules): IRefSource[] {
+// One instance for the component's life, which a setup that runs once makes a plain const
+function unwrapStableRef(
+  declarator: NodePath<VariableDeclarator>,
+  rules: IHookRules,
+): void {
+  const { id, init } = declarator.node;
+  if (!t.isMemberExpression(init) || init.computed) return;
+  if (!t.isIdentifier(init.property, { name: CURRENT })) return;
+  const call = init.object;
+  if (!t.isCallExpression(call) || hookNameOf(call, rules) !== REACT_API.useRef)
+    return;
+  const [initial] = call.arguments;
+  declarator.node.init = t.isExpression(initial)
+    ? initial
+    : t.identifier('undefined');
+  const [typeArgument] = call.typeParameters?.params ?? [];
+  if (typeArgument !== undefined && t.isIdentifier(id)) {
+    id.typeAnnotation = t.tsTypeAnnotation(typeArgument);
+  }
+}
+
+function refSources(
+  statement: NodePath<Statement>,
+  rules: IHookRules,
+): IRefSource[] {
   if (!statement.isVariableDeclaration()) return [];
-  return statement
-    .get('declarations')
-    .flatMap((declarator) => hookSource(declarator, rules) ?? []);
+  return statement.get('declarations').flatMap(declarator => {
+    unwrapStableRef(declarator, rules);
+    return hookSource(declarator, rules) ?? [];
+  });
 }
 
 function refuseStrayHooks(
   body: NodePath<BlockStatement>,
   sources: IRefSource[],
+  bare: NodePath<CallExpression>[],
   rules: IHookRules,
 ): void {
-  const placed = new Set(sources.map((source) => source.declarator.node.init));
+  const taken = sources.map(source => source.declarator.node.init);
+  const placed = new Set([...taken, ...bare.map(call => call.node)]);
   body.traverse({
     CallExpression(path) {
       const hook = hookNameOf(path.node, rules);
-      if (hook !== null && !placed.has(path.node)) {
+      // A `use*` name the body itself declares is a value, such as a prop read as a signal
+      const { callee } = path.node;
+      const isOwn =
+        t.isIdentifier(callee) &&
+        path.scope.getBinding(callee.name)?.scope === body.scope;
+      if (hook !== null && !isOwn && !placed.has(path.node)) {
         refuse(`${hook} outside a top-level declaration`);
       }
     },
@@ -246,184 +407,186 @@ function refuseStrayHooks(
 }
 
 // Every read of `name` becomes `read()`; a shorthand `{ x }` becomes `{ x: read() }`
-export function replaceReads(scope: Scope, name: string, read: () => Expression): void {
+export function replaceReads(
+  scope: Scope,
+  name: string,
+  read: () => Expression,
+): void {
   const binding = scope.getBinding(name);
   if (binding === undefined) return;
   if (binding.constantViolations.length > 0) refuse(`${name} is reassigned`);
   // A tag name takes no expression
-  if (binding.referencePaths.some((each) => each.isJSXIdentifier())) refuse(`${name} is used as a JSX tag: no rule yet`);
-  for (const reference of binding.referencePaths) {
-    const parent = reference.parentPath;
-    const isShorthand =
-      parent?.isObjectProperty() && parent.node.shorthand && parent.node.value === reference.node;
-    if (isShorthand && parent?.isObjectProperty()) {
-      parent.node.shorthand = false;
-      parent.node.value = read();
-      continue;
-    }
-    reference.replaceWith(read());
-  }
+  if (binding.referencePaths.some(each => each.isJSXIdentifier()))
+    refuse(`${name} is used as a JSX tag: no rule yet`);
+  for (const reference of binding.referencePaths)
+    replaceReference(reference, read());
 }
 
-// `setX(next)` assigns, `setX(prev => next)` assigns the updater's result over the current value
-// Only a target whose state is one writable holder hands a setter here: Vue's and Svelte's
-function rewriteSetter(scope: Scope, state: string, setter: string, reactivity: IReactivity): void {
-  const current = (): Expression => reactivity.local(t.identifier(state));
+// Calls of `setX` become assignments, a setter passed on returns the declaration of a function.
+// Only Vue and Svelte, whose state is one writable holder, hand a setter here
+function rewriteSetter(
+  scope: Scope,
+  state: string,
+  setter: string,
+  rules: IHookRules,
+): Statement | null {
+  const current = (): Expression => rules.reactivity.local(t.identifier(state));
   const assigned = (): LVal => {
     const holder = current();
     return t.isLVal(holder) ? holder : refuse(`${state} cannot be assigned`);
   };
-  for (const reference of scope.getBinding(setter)?.referencePaths ?? []) {
+  const references = scope.getBinding(setter)?.referencePaths ?? [];
+  const calls = references.flatMap(reference => {
     const call = reference.parentPath;
-    const isOneArgumentCall =
-      call?.isCallExpression() &&
-      call.node.callee === reference.node &&
-      call.node.arguments.length === 1;
-    if (!isOneArgumentCall || !call?.isCallExpression()) {
-      return refuse(`${setter} used other than as a one-argument call`);
-    }
+    if (!call?.isCallExpression() || call.node.callee !== reference.node)
+      return [];
+    return call.node.arguments.length === 1 ? call : [];
+  });
+  if (calls.length < references.length) {
+    const next = scope.generateUidIdentifier(NEXT);
+    const write = t.expressionStatement(
+      t.assignmentExpression('=', assigned(), next),
+    );
+    const helper = t.callExpression(t.identifier(PORT_RUNTIME.setter), [
+      t.arrowFunctionExpression([], current()),
+      t.arrowFunctionExpression([t.cloneNode(next)], t.blockStatement([write])),
+    ]);
+    rules.runtime.add(PORT_RUNTIME.setter);
+    return constDeclaration(setter, helper);
+  }
+  const own = scope.getBinding(state);
+  for (const call of calls) {
+    // A callback parameter named like the state would take the write, so the parameter is renamed
+    const inner = call.scope.getBinding(state);
+    if (inner !== undefined && inner !== own) inner.scope.rename(state);
     const [next] = call.node.arguments;
     if (!t.isExpression(next)) return refuse(`${setter} spread argument`);
-    const value = isFunctionValue(next) ? t.callExpression(next, [current()]) : next;
+    // `setX(prev => next)` assigns the updater's result over the current value
+    const value = isFunctionValue(next)
+      ? t.callExpression(next, [current()])
+      : next;
     call.replaceWith(t.assignmentExpression('=', assigned(), value));
   }
+  return null;
+}
+
+// A custom hook that reads a parameter over time is handed a getter of the argument
+function boxCustomHookArguments(
+  body: NodePath<BlockStatement>,
+  sources: IRefSource[],
+  bare: NodePath<CallExpression>[],
+  rules: IHookRules,
+): void {
+  const inlining = {
+    inlined: new Set<NodePath>(),
+    kept: new Set(sources.map(s => s.declarator.node)),
+  };
+  for (const call of [...sources.map(s => s.declarator.get('init')), ...bare]) {
+    if (call.isCallExpression() && customHookName(call.node, rules) !== null) {
+      boxHookArguments(call, body.scope, rules.reactivity.box, inlining);
+    }
+  }
+  if (inlining.inlined.size > 0)
+    dropInlinedLocals(body.scope, inlining.inlined);
+}
+
+// Each member is read off the hook's result. A template reads a top-level ref by its name, though,
+// so where it reads by name each one is a memo of its own, handed back to be declared
+function rewriteMembers(
+  body: NodePath<BlockStatement>,
+  { name, holder, members = [] }: IRefSource,
+  reactivity: IReactivity,
+  isReadByName: boolean,
+): Statement[] {
+  // A memo is declared right here, a custom hook's result is handed over
+  const reading = holder === 'local' ? reactivity.local : reactivity.read;
+  return members.flatMap(({ local, key }) => {
+    const at = () => {
+      const result = reading(t.identifier(name));
+      const member = t.memberExpression(
+        result,
+        t.cloneNode(key),
+        t.isNumericLiteral(key),
+      );
+      if (holder === 'read') member.extra = { hookResult: true };
+      return member;
+    };
+    if (!isReadByName) {
+      const binding = body.scope.getBinding(local);
+      snapshotElementReads(binding, body.scope, at, () =>
+        replaceReads(body.scope, local, at),
+      );
+      return [];
+    }
+    replaceReads(body.scope, local, () =>
+      reactivity.local(t.identifier(local)),
+    );
+    body.scope.removeBinding(local);
+    return [
+      constDeclaration(
+        local,
+        reactivity.derive(t.arrowFunctionExpression([], at())),
+      ),
+    ];
+  });
 }
 
 // Returns the names now read through the target's reactivity
-export function rewriteComponentHooks(body: NodePath<BlockStatement>, rules: IHookRules): string[] {
+export function rewriteComponentHooks(
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+  { isReadByName }: { isReadByName: boolean } = { isReadByName: false },
+): string[] {
   rewriteEffects(body, rules);
+  splitStatePatterns(
+    body,
+    call => hookNameOf(call, rules) === REACT_API.useState,
+  );
+  body.traverse({
+    CallExpression(call) {
+      if (hookNameOf(call.node, rules) === REACT_API.useMemo)
+        readMemoDependencies(call.node);
+    },
+  });
   body.scope.crawl();
-  const sources = body.get('body').flatMap((statement) => refSources(statement, rules));
-  refuseStrayHooks(body, sources, rules);
+  const sources = body
+    .get('body')
+    .flatMap(statement => refSources(statement, rules));
+  const bare = bareHookCalls(
+    body,
+    call => customHookName(call, rules) !== null,
+  );
+  refuseStrayHooks(body, sources, bare, rules);
+  // A dispatch declared above has references the first crawl did not see
+  body.scope.crawl();
   const { reactivity } = rules;
   const reads: string[] = [];
-  for (const { name, holder } of sources) {
+  const memos = new Map<IRefSource, Statement[]>();
+  for (const source of sources) {
+    const { name, holder } = source;
     if (holder === null) continue;
     reads.push(name);
-    replaceReads(body.scope, name, () => reactivity[holder](t.identifier(name)));
+    replaceReads(body.scope, name, () =>
+      reactivity[holder](t.identifier(name)),
+    );
+    memos.set(source, rewriteMembers(body, source, reactivity, isReadByName));
   }
-  for (const { declarator, name, id, init, setter, isReassigned } of sources) {
-    if (setter !== null) rewriteSetter(body.scope, name, setter, reactivity);
+  // A second walk: `setA(b)` drops the call that holds `b`, so every read is rewritten first
+  for (const source of sources) {
+    const { declarator, name, id, init, setter, isReassigned } = source;
+    const passed =
+      setter === null ? null : rewriteSetter(body.scope, name, setter, rules);
     declarator.node.id = id;
     declarator.node.init = init;
     const declaration = declarator.parentPath.node;
-    if (isReassigned && t.isVariableDeclaration(declaration)) declaration.kind = 'let';
+    if (isReassigned && t.isVariableDeclaration(declaration))
+      declaration.kind = 'let';
+    const after = [
+      ...(memos.get(source) ?? []),
+      ...(passed === null ? [] : [passed]),
+    ];
+    declarator.parentPath.insertAfter(after);
   }
+  boxCustomHookArguments(body, sources, bare, rules);
   return reads;
-}
-
-type IHoist = { statements: Statement[]; reads: Map<string, string> };
-
-function hoistRead(hoist: IHoist, context: Identifier, scope: Scope): Identifier {
-  const known = hoist.reads.get(context.name);
-  if (known !== undefined) return t.identifier(known);
-  const local = scope.generateUidIdentifier(context.name).name;
-  hoist.reads.set(context.name, local);
-  hoist.statements.push(constDeclaration(local, readContext(context)));
-  return t.identifier(local);
-}
-
-// `useContext(a ? A : B)` reads both contexts up front and picks one where the value is used
-function contextValue(call: CallExpression, hoist: IHoist, scope: Scope, reactivity: IReactivity): Expression {
-  const [first] = call.arguments;
-  const argument = first === undefined ? first : unwrapCasts(first);
-  if (t.isIdentifier(argument)) return reactivity.read(hoistRead(hoist, argument, scope));
-  if (!t.isConditionalExpression(argument)) return refuse('useContext argument shape');
-  const { test, consequent, alternate } = argument;
-  if (!t.isIdentifier(consequent) || !t.isIdentifier(alternate)) {
-    return refuse('useContext picks between non-names');
-  }
-  const picked = t.conditionalExpression(
-    test,
-    hoistRead(hoist, consequent, scope),
-    hoistRead(hoist, alternate, scope),
-  );
-  return reactivity.read(picked);
-}
-
-function refuseBodyLocals(call: NodePath<CallExpression>, owner: NodePath<FunctionDeclaration>) {
-  call.traverse({
-    Identifier(path) {
-      if (!path.isReferencedIdentifier()) return;
-      const binding = path.scope.getBinding(path.node.name);
-      if (binding?.scope === owner.scope && binding.kind !== 'param') {
-        refuse(`hook argument ${path.node.name} is computed in the hook body`);
-      }
-    },
-  });
-}
-
-function hoistHookCalls(fn: NodePath<FunctionDeclaration>, rules: IHookRules): IHoist {
-  const hoist: IHoist = { statements: [], reads: new Map() };
-  fn.get('body').traverse({
-    CallExpression(path) {
-      const hook = hookNameOf(path.node, rules);
-      if (hook === null) return;
-      if (path.getFunctionParent() !== fn) refuse(`${hook} inside a nested function`);
-      if (hook === REACT_API.useContext) {
-        path.replaceWith(contextValue(path.node, hoist, fn.scope, rules.reactivity));
-        return;
-      }
-      if (customHookName(path.node, rules) === null) refuse(`${hook} in a custom hook: no rule yet`);
-      refuseBodyLocals(path, fn);
-      const local = fn.scope.generateUidIdentifier(hook).name;
-      hoist.statements.push(constDeclaration(local, path.node));
-      path.replaceWith(rules.reactivity.read(t.identifier(local)));
-    },
-  });
-  return hoist;
-}
-
-function typeAsDerived(fn: NodePath<FunctionDeclaration>, rules: IHookRules): void {
-  const returned = fn.node.returnType;
-  if (!t.isTSTypeAnnotation(returned)) return;
-  returned.typeAnnotation = rules.reactivity.derivedType(returned.typeAnnotation);
-}
-
-// Hooks that hold state or run code over time: a custom hook calling one ports as a setup body
-const SETUP_HOOKS: ReadonlySet<string> = new Set([
-  REACT_API.useState,
-  REACT_API.useRef,
-  REACT_API.useMemo,
-  REACT_API.useCallback,
-  ...EFFECT_HOOKS,
-]);
-
-// The body runs once as the caller's setup; what it returns is read through one derived value
-function rewriteSetupComposable(fn: NodePath<FunctionDeclaration>, rules: IHookRules): void {
-  const body = fn.get('body');
-  rewriteComponentHooks(body, rules);
-  let returns = 0;
-  body.traverse({ Function: (path) => path.skip(), ReturnStatement: () => void (returns += 1) });
-  const last = body.get('body').at(-1);
-  if (returns === 0) return;
-  if (returns > 1 || !last?.isReturnStatement() || !last.node.argument) {
-    return refuse('custom hook with an early return: no rule yet');
-  }
-  last.node.argument = rules.reactivity.box(t.arrowFunctionExpression([], last.node.argument));
-  typeAsDerived(fn, rules);
-}
-
-// A hook body runs once in setup: its hook calls are hoisted, the rest becomes one derived value
-export function rewriteComposable(fn: NodePath<FunctionDeclaration>, rules: IHookRules): void {
-  let isStateful = false;
-  fn.get('body').traverse({
-    CallExpression(path) {
-      if (SETUP_HOOKS.has(hookNameOf(path.node, rules) ?? '')) isStateful = true;
-    },
-  });
-  if (isStateful) {
-    rewriteSetupComposable(fn, rules);
-    return;
-  }
-  const hoist = hoistHookCalls(fn, rules);
-  const rest = fn.node.body.body;
-  const [only] = rest;
-  const derived =
-    rest.length === 1 && t.isReturnStatement(only) && only.argument
-      ? only.argument
-      : t.blockStatement(rest);
-  const value = rules.reactivity.box(t.arrowFunctionExpression([], derived));
-  fn.node.body.body = [...hoist.statements, t.returnStatement(value)];
-  typeAsDerived(fn, rules);
 }

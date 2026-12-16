@@ -153,6 +153,11 @@ gitignored scratch folder the oracles write to), which runs Metro's `compileSfc`
 `src/port/port-package.ts` `portPackageToVueSfc(src, out)`: walks from the entry, writes `.ts` modules, one
 `.vue` per component and `ledger.json` (ported / refused + reason per declaration). CLI:
 `node src/port/port-package.ts <src> <out>`, Node 24. Loop state and rule list: `packages/react-migrator/LEDGER.md`.
+
+### Local work state
+Never stage work ledgers or generated port reports. They are local state, not source.
+The generator implementation is source and remains tracked.
+
 - safe-area 5.11.1: 0 refused on vue-sfc and vue-tsx. Both ports pass the upstream runtime
   scenarios (`src/safe-area-vue-sfc-port.test.ts`) and tsc (`src/safe-area-vue-sfc-typecheck.test.ts`).
 - `portPackage(src, out, target)`, targets in `src/port/targets.ts`; one full copy per adapter (the
@@ -193,6 +198,18 @@ Safe-area ports at 0 refused, and the 14 oracle cases run on the generated AOT b
 - `inject` stays above every `computed` (NG0203 otherwise). A signal read twice does not narrow.
 - A green runtime oracle counts only after a broken generator turned it red.
 
+## Generated handles in Vue TSX examples
+
+Store the instance in the ref callback. Narrow its methods on press.
+`mountHandleReader` exposes getters before its effect attaches the native handle.
+Even `typeof instance.setPage` can throw `The native handle is not attached`.
+Detox then sees the page but hits `RCTRootComponentView`. Check the simulator JS log.
+Verify both the visible page and the selection event in `examples/vue-tsx/e2e/pager-view.test.ts`.
+For each example, generate the port first. Use Tavily to find upstream scenarios, reuse its
+screen components and CSS, then run Detox on the simulator. Assert the visible effect of events.
+For a silent listener check `EventEmitter.cpp` and `registerComponent` in `PackageViews.tsx`.
+Fabric delivers `onAnimationFinish` as `topAnimationFinish`, even when playback already works.
+
 ## Open
 1. Generator class -> core controller not built; `MapView` untried; automatable share unmeasured. Deferred.
 6. Hooks: context bridge runs on Vue and Angular only; composite not resolved transitively; 7 measured packages not classified.
@@ -200,6 +217,17 @@ Safe-area ports at 0 refused, and the 14 oracle cases run on the generated AOT b
 2. Hook-contract table for RN and our hooks; dependency retarget (`react-native` stays a peer).
 3. Platform file selection (`*.web.js`, `*.windows`) when migrating a package.
 4. All queue packages outside the 9 measured are unseen.
+
+## Vue SFC event expressions
+`@page-selected="lazy ? select : forward"` compiles to a callback returning a function.
+Use `:onPageSelected="lazy ? select : forward"` to bind the selected function itself.
+Check both branches after a prop update in `src/port/conditional-handler.test.ts`.
+On device, check the selected index too. A ref command can move the page with no event delivered.
+
+## Generated safe-area namesakes
+`onInsetsChange` is the upstream event handler; `setInset` only applies a keyboard inset.
+`createContextBridge` names the generated call and its per-framework implementation. Keep the name.
+Keep every port under `scratch/generated`; a root-level port makes namesakes treat generated code as app code.
 
 ## Re-run
 ```

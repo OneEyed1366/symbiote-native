@@ -1,0 +1,182 @@
+import type { NodePath } from '@babel/traverse';
+import type { Identifier, ImportDeclaration, Program } from '@babel/types';
+import { babelTypes as t, importedNameOf, someNode } from '../source-graph.ts';
+import { insertProjectedProps, isCodegenModule } from './native-prop-types.ts';
+import { isTypeSpecifier } from './type-imports.ts';
+import { importedType, optionalPropType } from './codegen.ts';
+import { importedTypeName } from './open-types.ts';
+import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
+
+// В RN обработчики нажатия объявляет сам компонент, у адаптера они уже есть в `IViewProps`
+const VIEW_PRESS_KEYS = [
+  'onPress',
+  'onPressIn',
+  'onPressOut',
+  'onPressMove',
+  'onLongPress',
+] as const satisfies readonly (keyof import('@symbiote-native/angular').IElementProps)[];
+
+function pressKeys() {
+  return VIEW_PRESS_KEYS.map(name => t.tsLiteralType(t.stringLiteral(name)));
+}
+
+const OMIT = 'Omit';
+
+function hasLocalOmit(program: NodePath<Program>): boolean {
+  if (program.scope.hasBinding(OMIT)) return true;
+  return someNode(program.node, node => {
+    if (t.isTSTypeParameter(node)) return node.name === OMIT;
+    return (
+      (t.isTSTypeAliasDeclaration(node) || t.isTSInterfaceDeclaration(node)) &&
+      node.id.name === OMIT
+    );
+  });
+}
+
+export function projectViewSubsets(program: NodePath<Program>): void {
+  if (hasLocalOmit(program)) return;
+  program.traverse({
+    TSTypeReference(path) {
+      if (!t.isIdentifier(path.node.typeName, { name: OMIT })) return;
+      const params = path.get('typeParameters');
+      if (!params.isTSTypeParameterInstantiation()) return;
+      const [source, keys] = params.get('params');
+      if (
+        !source?.isTSTypeReference() ||
+        !keys ||
+        importedTypeName(source, REACT_NATIVE_MODULE) !== 'ViewProps'
+      )
+        return;
+      keys.replaceWith(t.tsUnionType([keys.node, ...pressKeys()]));
+    },
+  });
+}
+
+// Парсер спецификаций RN узнаёт `ViewProps` по имени и не раскрывает `Omit`
+export function projectViewProps(
+  statement: NodePath<ImportDeclaration>,
+  program: NodePath<Program>,
+  angularModule?: string,
+) {
+  for (const specifier of statement.node.specifiers) {
+    const name = importedNameOf(specifier);
+    const isText = !!angularModule && name === 'TextProps';
+    if (
+      (!isText && name !== 'ViewProps') ||
+      !isTypeSpecifier(statement.node, specifier)
+    )
+      continue;
+    if (isCodegenModule(program.node) || hasLocalOmit(program)) return;
+    const local = specifier.local;
+    specifier.local = statement.scope.generateUidIdentifier(name);
+    const alias = nativeViewPropsAlias(
+      local,
+      specifier.local,
+      angularModule,
+      isText,
+    );
+    insertProjectedProps(statement, specifier.local.name, [alias]);
+  }
+}
+
+function nativeViewPropsAlias(
+  local: Identifier,
+  adapter: Identifier,
+  angularModule: string | undefined,
+  isText: boolean,
+) {
+  const keys = isText ? [] : pressKeys();
+  if (angularModule)
+    keys.push(
+      t.tsLiteralType(t.stringLiteral('style')),
+      t.tsLiteralType(t.stringLiteral('styleProp')),
+    );
+  const args = t.tsTypeParameterInstantiation([
+    t.tsTypeReference(t.cloneNode(adapter)),
+    t.tsUnionType(keys),
+  ]);
+  const base = t.tsTypeReference(t.identifier(OMIT), args);
+  if (!angularModule) return t.tsTypeAliasDeclaration(local, null, base);
+  // До привязки к `styleProp` компонент получает весь массив стилей RN
+  const style = importedType(
+    angularModule,
+    isText ? 'ITextStyle' : 'IViewStyle',
+  );
+  const type = importedType(angularModule, 'IStyleProp', style);
+  return t.tsTypeAliasDeclaration(
+    local,
+    null,
+    t.tsIntersectionType([base, optionalPropType('style', type)]),
+  );
+}
+
+const GESTURE_EVENT = 'GestureResponderEvent';
+const RESPONDER_GATE = /^on(?:Start|Move)ShouldSetResponder(?:Capture)?$/;
+
+export function forwardResponderEventTypes(program: NodePath<Program>): void {
+  program.traverse({
+    TSTypeReference(path) {
+      const parameter = path.parentPath?.parentPath;
+      if (
+        !parameter?.isIdentifier() ||
+        importedTypeName(path, REACT_NATIVE_MODULE) !== GESTURE_EVENT
+      )
+        return;
+      const binding = parameter.scope.getBinding(parameter.node.name);
+      const enclosing = parameter.scope.parent;
+      if (binding?.path !== parameter || !binding.constant || !enclosing)
+        return;
+      const props = binding.referencePaths.map(reference => {
+        const invocation = reference.parentPath;
+        if (
+          !invocation?.isCallExpression() &&
+          !invocation?.isOptionalCallExpression()
+        )
+          return null;
+        const { callee, arguments: args } = invocation.node;
+        if (
+          args[0] !== reference.node ||
+          !t.isMemberExpression(callee, { computed: false })
+        )
+          return null;
+        const { object, property } = callee;
+        if (
+          !t.isIdentifier(object) ||
+          !t.isIdentifier(property) ||
+          !RESPONDER_GATE.test(property.name)
+        )
+          return null;
+        const receiver = enclosing.getBinding(object.name);
+        if (!receiver || receiver !== reference.scope.getBinding(object.name))
+          return null;
+        return { receiver: object, property };
+      });
+      const [first] = props;
+      if (
+        !first ||
+        !props.every(
+          prop =>
+            prop?.receiver.name === first.receiver.name &&
+            prop.property.name === first.property.name,
+        )
+      )
+        return;
+      const name = t.tsQualifiedName(
+        t.cloneNode(first.receiver),
+        t.cloneNode(first.property),
+      );
+      const query = t.tsTypeQuery(name);
+      const present = t.tsTypeReference(
+        t.identifier('NonNullable'),
+        t.tsTypeParameterInstantiation([query]),
+      );
+      const parameters = t.tsTypeReference(
+        t.identifier('Parameters'),
+        t.tsTypeParameterInstantiation([present]),
+      );
+      path.replaceWith(
+        t.tsIndexedAccessType(parameters, t.tsLiteralType(t.numericLiteral(0))),
+      );
+    },
+  });
+}

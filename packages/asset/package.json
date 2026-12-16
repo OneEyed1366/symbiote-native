@@ -160,6 +160,7 @@
     "@symbiote-native/vue": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "@types/react-native__assets": "catalog:",
     "@vue/runtime-core": "catalog:",
     "react": "catalog:",
     "solid-js": "catalog:",

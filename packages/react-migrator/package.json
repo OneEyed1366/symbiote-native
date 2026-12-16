@@ -75,12 +75,15 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@vidact/compiler": "catalog:",
+    "@volar/typescript": "catalog:",
+    "@vue/language-core": "catalog:",
     "@vue/runtime-core": "catalog:",
     "react": "catalog:",
     "react-native-keyboard-controller": "catalog:",
     "react-native-safe-area-context": "catalog:",
     "solid-js": "catalog:",
     "svelte": "catalog:",
+    "svelte2tsx": "catalog:",
     "typescript": "catalog:"
   }
 }

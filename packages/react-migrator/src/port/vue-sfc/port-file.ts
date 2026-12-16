@@ -1,45 +1,59 @@
 // One source file of the package as a `.ts` module plus one `.vue` per component it declares
-import { basename } from 'node:path';
-import { parse } from '@babel/parser';
 import type { NodePath } from '@babel/traverse';
-import type { ExportNamedDeclaration, Program } from '@babel/types';
-import { babelTypes as t, parseFile } from '../../source-graph.ts';
-import { printCode } from '../codegen.ts';
-import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
+import type {
+  ExportNamedDeclaration,
+  Program,
+  StringLiteral,
+} from '@babel/types';
+import { babelTypes as t, parseFile, someNode } from '../../source-graph.ts';
+import { printModule } from '../codegen.ts';
 import type { IPortEntry } from '../ledger.ts';
-import { dirnameOf, frameworkImportLines, pruneUnusedImports, rewriteImports } from '../module-imports.ts';
-import { sfcDialect, targetRun } from '../printers.ts';
+import {
+  frameworkImportLines,
+  prependImports,
+  pruneUnusedImports,
+  rewriteImports,
+  twinNativeTypes,
+} from '../module-imports.ts';
+import { acceptIgnoredProps, targetRun } from '../printers.ts';
+import { runtimeImportLines, addFlowRuntime } from '../runtime-files.ts';
 import { tagResolver } from '../tags.ts';
 import { portTsxSites } from '../vue-tsx/sites.ts';
 import type { ITagOfFor } from '../vue-tsx/sites.ts';
-import { portComponent } from './component.ts';
-import { VUE_TYPE_APIS } from './hooks.ts';
-import type { IPortRuntime, IVueApi } from './hooks.ts';
-import { TYPE_ONLY, relativeSpecifier, sfcImportLines } from './sfc-imports.ts';
+import {
+  lowerJsxHelper,
+  lowerKeptClass,
+  retypeInstances,
+} from '../kept-classes.ts';
+import { VUE_RUNTIME, VUE_TYPE_APIS, hookInputTypes } from './hooks.ts';
+import type { IPortRuntime } from './hooks.ts';
+import { TS_EXTENSION, portSites } from './sites.ts';
+import type { IFileScope, ISfcOutput } from './sites.ts';
+import {
+  RUNE_EXTENSION,
+  TYPE_ONLY,
+  alignStaticImports,
+  isListedExport,
+  sfcFileName,
+  typeDeclarationOf,
+  unreadTypes,
+} from './sfc-imports.ts';
 import type { IFileExports, IPackageState } from './sfc-imports.ts';
 import {
   declaredName,
   guarded,
+  hoistReactForms,
   portStatement,
   programOf,
   reactBindings,
+  retypeComponent,
 } from './statements.ts';
-import type { IComponentSite, IFileRun } from './statements.ts';
+import type { IFileRun } from './statements.ts';
 
-// The module each copied helper lands in at the port's root; its extension is the target's own
-export const RUNTIME_FILE: Readonly<Record<IPortRuntime, string>> = {
-  createContextBridge: 'context-bridge',
-  runEffect: 'effect',
-  NativeView: 'native-view',
-  mergeProps: 'merge-props',
-  createState: 'create-state',
-  PortedElement: 'ported-element',
-};
-const VUE_RUNTIME = '@vue/runtime-core';
-const TS_EXTENSION = '.ts';
 const TSX_EXTENSION = '.tsx';
+// How a re-export names a rune module, which also ends with the extension of a component
+const RUNE_MODULE = RUNE_EXTENSION.slice(0, -TS_EXTENSION.length);
 
-export type ISfcOutput = { name: string; outPath: string; code: string };
 export type IPortedFile = {
   outPath: string;
   moduleCode: string | null;
@@ -49,70 +63,24 @@ export type IPortedFile = {
   runtime: Set<IPortRuntime>;
 };
 
-type IFileScope = {
-  run: IFileRun;
-  state: IPackageState;
-  outPath: string;
-  localComponents: ReadonlySet<string>;
-  internals: Set<string>;
-  sfcRuntime: Set<IPortRuntime>;
-};
-
-function runtimeImportLines(runtime: ReadonlySet<IPortRuntime>, fromOut: string): string[] {
-  return [...runtime].sort().map((name) => {
-    return `import { ${name} } from '${relativeSpecifier(fromOut, RUNTIME_FILE[name])}';`;
-  });
-}
-
-function sfcFor(site: IComponentSite, scope: IFileScope): ISfcOutput {
-  const { run, state } = scope;
-  const nativeLocals = new Set<string>();
-  const tagNames = new Set<string>();
-  const vueApis = new Set<IVueApi>();
-  const dialect = sfcDialect(state.target);
-  const rules = { react: run.react, vueApis, runtime: new Set<IPortRuntime>(), reactivity: dialect.reactivity(vueApis) };
-  const tagOf = tagResolver({ file: run.file, program: run.program, state }, nativeLocals, tagNames);
-  const port = portComponent({ fn: site.fn, program: run.program, rules, tagOf }, dialect);
-  const names = new Set([...port.programNames, ...tagNames]);
-  names.delete(site.name);
-  const reactLeft = [...names].find((name) => run.react.has(name));
-  if (reactLeft !== undefined) refuse(`React API ${reactLeft} has no rule in a component`);
-  const moduleSpecifier = `./${basename(scope.outPath, TS_EXTENSION)}`;
-  const others = new Set([...scope.localComponents].filter((name) => name !== site.name));
-  const sfcScope = { file: run.file, program: run.program, state, nativeLocals, moduleSpecifier };
-  const imports = sfcImportLines(names, { ...sfcScope, localComponents: others });
-  for (const name of imports.fromModule) scope.internals.add(name);
-  const outPath = `${dirnameOf(scope.outPath)}${site.name}${dialect.extension}`;
-  for (const name of rules.runtime) scope.sfcRuntime.add(name);
-  const lines = [
-    ...dialect.importLines(rules.vueApis),
-    ...runtimeImportLines(rules.runtime, outPath),
-    ...imports.lines,
-  ];
-  const script = `${dialect.scriptTag}\n${lines.join('\n')}\n\n${port.setup}</script>\n`;
-  run.entries.push({ file: run.file, name: site.name, status: PORT_STATUS.ported, notes: port.notes });
-  return { name: site.name, outPath, code: `${script}\n${port.template}` };
-}
-
-function portSites(scope: IFileScope): ISfcOutput[] {
-  return scope.run.components.flatMap((site) => {
-    try {
-      return [sfcFor(site, scope)];
-    } catch (error) {
-      if (!(error instanceof PortRefusal)) throw error;
-      const entry = { file: scope.run.file, name: site.name, status: PORT_STATUS.refused };
-      scope.run.entries.push({ ...entry, reason: error.message, notes: [] });
-      return [];
-    }
-  });
-}
-
 // A name a component imports from the module is exported for it, and kept out of the package API
-function exportInternals(program: NodePath<Program>, internals: Set<string>): void {
+function exportInternals(
+  program: NodePath<Program>,
+  internals: Set<string>,
+): void {
+  // A type only a component named has no reader left, and tsc refuses an unused one
+  for (const name of unreadTypes(program.node)) internals.add(name);
   for (const name of internals) {
-    const declaration = program.scope.getBinding(name)?.path;
-    const statement = declaration?.isVariableDeclarator() ? declaration.parentPath : declaration;
-    if (!statement?.isDeclaration() || statement.parentPath?.isExportNamedDeclaration()) {
+    const declaration =
+      program.scope.getBinding(name)?.path ?? typeDeclarationOf(program, name);
+    const statement = declaration?.isVariableDeclarator()
+      ? declaration.parentPath
+      : declaration;
+    const isExported =
+      statement?.isExportNamedDeclaration() ||
+      statement?.parentPath?.isExportNamedDeclaration() ||
+      isListedExport(program.node, name);
+    if (!statement?.isDeclaration() || isExported) {
       internals.delete(name);
       continue;
     }
@@ -120,99 +88,267 @@ function exportInternals(program: NodePath<Program>, internals: Set<string>): vo
   }
 }
 
-function addModuleImports(scope: IFileScope): void {
+// A component the module still reads, as `Object.assign(Box, statics)` does, comes back by import
+function addModuleImports(scope: IFileScope, sfcs: ISfcOutput[]): void {
   const { run, outPath } = scope;
-  const lines = [
-    ...runtimeImportLines(run.runtime, outPath),
+  const { body } = run.program.node;
+  const own = body.filter(
+    each => !t.isExportNamedDeclaration(each) || !each.source,
+  );
+  const read = sfcs.filter(({ name }) =>
+    own.some(each => someNode(each, node => t.isIdentifier(node, { name }))),
+  );
+  prependImports(run.program, [
+    ...read.map(
+      ({ name }) =>
+        `import ${name} from './${sfcFileName(name, outPath, scope.state.sfcExtension)}';`,
+    ),
+    ...runtimeImportLines(run.runtime, outPath, scope.state.target),
     ...frameworkImportLines(run.moduleApis, VUE_TYPE_APIS, VUE_RUNTIME),
     ...run.importLines(),
-  ];
-  if (lines.length === 0) return;
-  const parsed = parse(lines.join('\n'), { sourceType: 'module', plugins: ['typescript'] });
-  run.program.unshiftContainer('body', parsed.program.body);
+  ]);
 }
 
-function addExportedNames(statement: ExportNamedDeclaration, into: IFileExports, sfcExtension: string): void {
+function isComponentSource(
+  source: StringLiteral | null | undefined,
+  sfcExtension: string,
+): boolean {
+  const from = source?.value ?? '';
+  return from.endsWith(sfcExtension) && !from.endsWith(RUNE_MODULE);
+}
+
+function addExportedNames(
+  statement: ExportNamedDeclaration,
+  into: IFileExports,
+  sfcExtension: string,
+): void {
   const { declaration, source } = statement;
   const isTypeStatement = statement.exportKind === TYPE_ONLY;
   if (declaration) {
-    const isType = t.isTSTypeAliasDeclaration(declaration) || t.isTSInterfaceDeclaration(declaration);
-    const names = declaredName(statement).split(',').filter((name) => name !== '');
+    const isType =
+      t.isTSTypeAliasDeclaration(declaration) ||
+      t.isTSInterfaceDeclaration(declaration);
+    const names = declaredName(statement)
+      .split(',')
+      .filter(name => name !== '');
     (isType || isTypeStatement ? into.types : into.values).push(...names);
     return;
   }
-  const isComponentFile = source?.value.endsWith(sfcExtension) === true;
+  const isComponentFile = isComponentSource(source, sfcExtension);
   for (const specifier of statement.specifiers) {
-    if (!t.isExportSpecifier(specifier) || !t.isIdentifier(specifier.exported)) continue;
+    if (!t.isExportSpecifier(specifier) || !t.isIdentifier(specifier.exported))
+      continue;
     const name = specifier.exported.name;
     if (isComponentFile) into.components.push(name);
-    else if (isTypeStatement || specifier.exportKind === TYPE_ONLY) into.types.push(name);
+    else if (isTypeStatement || specifier.exportKind === TYPE_ONLY)
+      into.types.push(name);
     else into.values.push(name);
   }
 }
 
 function fileExports(scope: IFileScope): IFileExports {
   const exported: IFileExports = { values: [], types: [], components: [] };
+  if (scope.run.defaultStatics)
+    exported.defaultStatics = scope.run.defaultStatics;
   const { program } = scope.run;
   for (const statement of program.node.body) {
-    if (t.isExportNamedDeclaration(statement)) addExportedNames(statement, exported, scope.state.sfcExtension);
+    if (t.isExportNamedDeclaration(statement))
+      addExportedNames(statement, exported, scope.state.sfcExtension);
   }
-  exported.values = exported.values.filter((name) => !scope.internals.has(name));
+  exported.values = exported.values.filter(name => !scope.internals.has(name));
+  exported.types = exported.types.filter(name => !scope.internals.has(name));
+  if (scope.state.sfcExtension === '.svelte') {
+    exported.componentValues = exported.values.filter(name =>
+      scope.localComponents.has(name),
+    );
+  }
   return exported;
 }
 
-function emptyRun(file: string, program: NodePath<Program>, target: IPackageState['target']): IFileRun {
+function emptyRun(
+  file: string,
+  program: NodePath<Program>,
+  target: IPackageState['target'],
+): IFileRun {
+  hoistReactForms(program);
+  const react = reactBindings(program);
   return {
     file,
     program,
-    react: reactBindings(program),
+    hookInputTypes: hookInputTypes(program),
+    react,
     contexts: new Set(),
     components: [],
     entries: [],
     runtime: new Set(),
-    ...targetRun(target),
+    ...targetRun(target, { program, react }),
   };
 }
 
 // A component the file exported is still exported by it, from the SFC it became
-function reExportSfc(program: NodePath<Program>, name: string, sfcExtension: string): void {
-  const specifier = t.exportSpecifier(t.identifier('default'), t.identifier(name));
-  const statement = t.exportNamedDeclaration(null, [specifier], t.stringLiteral(`./${name}${sfcExtension}`));
-  program.pushContainer('body', statement);
+function reExportSfc(
+  scope: IFileScope,
+  sfc: { name: string; exportedAs: string },
+): void {
+  const { program } = scope.run;
+  const file = sfcFileName(sfc.name, scope.outPath, scope.state.sfcExtension);
+  const source = t.stringLiteral(`./${file}`);
+  if (
+    scope.state.sfcExtension === '.svelte' &&
+    typeDeclarationOf(program, sfc.exportedAs)
+  ) {
+    const local = program.scope.generateUidIdentifier(sfc.name);
+    const declaration = t.variableDeclarator(
+      t.identifier(sfc.exportedAs),
+      t.cloneNode(local),
+    );
+    program.unshiftContainer(
+      'body',
+      t.importDeclaration([t.importDefaultSpecifier(local)], source),
+    );
+    program.pushContainer(
+      'body',
+      t.exportNamedDeclaration(t.variableDeclaration('const', [declaration])),
+    );
+    return;
+  }
+  const specifier = t.exportSpecifier(
+    t.identifier('default'),
+    t.identifier(sfc.exportedAs),
+  );
+  program.pushContainer(
+    'body',
+    t.exportNamedDeclaration(null, [specifier], source),
+  );
+}
+
+// A later `export default Box;` or `export { Box as Other }` names a component that is now an
+// SFC, so it goes, handed back as the re-export to write instead
+function takeLaterExports(run: IFileRun, ported: ReadonlySet<string>) {
+  const taken: { name: string; exportedAs: string }[] = [];
+  for (const statement of run.program.get('body')) {
+    if (statement.isExportDefaultDeclaration()) {
+      const { declaration } = statement.node;
+      if (!t.isIdentifier(declaration) || !ported.has(declaration.name))
+        continue;
+      taken.push({ name: declaration.name, exportedAs: 'default' });
+      statement.remove();
+    } else if (
+      statement.isExportNamedDeclaration() &&
+      statement.node.specifiers.length > 0
+    ) {
+      if (statement.node.source) continue;
+      statement.node.specifiers = statement.node.specifiers.filter(each => {
+        if (!t.isExportSpecifier(each) || !t.isIdentifier(each.exported))
+          return true;
+        if (!ported.has(each.local.name)) return true;
+        taken.push({ name: each.local.name, exportedAs: each.exported.name });
+        return false;
+      });
+      if (statement.node.specifiers.length === 0) statement.remove();
+    }
+  }
+  return taken;
+}
+
+// Для AOT локальные классы из `imports` должны быть доступны из модуля
+function exposeLocalClasses({ run, internals }: IFileScope): void {
+  for (const site of run.components) {
+    if (site.isDefault || site.isExported) continue;
+    if (run.program.scope.getBinding(site.name)?.path.isClassDeclaration())
+      internals.add(site.name);
+  }
 }
 
 // An SFC target gives each component its own file, a JSX target a constant where it stood
-function placeComponents(scope: IFileScope): { sfcs: ISfcOutput[]; isTsx: boolean } {
+function placeComponents(scope: IFileScope): {
+  sfcs: ISfcOutput[];
+  isTsx: boolean;
+} {
   const { run, state } = scope;
   const { print } = run;
   if (print !== null) {
     const source = { file: run.file, program: run.program, state };
-    const tagOfFor: ITagOfFor = (nativeLocals) => tagResolver(source, nativeLocals, new Set());
-    return { sfcs: [], isTsx: portTsxSites(run, { tagOfFor, state, outPath: scope.outPath, print }) };
+    const tagOfFor: ITagOfFor = nativeLocals =>
+      tagResolver(source, nativeLocals, new Set());
+    const isTsx = portTsxSites(run, {
+      tagOfFor,
+      state,
+      outPath: scope.outPath,
+      print,
+    });
+    exposeLocalClasses(scope);
+    return { sfcs: [], isTsx };
   }
   const sfcs = portSites(scope);
-  const exportedSfcs = new Set(sfcs.map((sfc) => sfc.name));
+  const exportedSfcs = new Set(sfcs.map(sfc => sfc.name));
   for (const site of run.components) {
     if (!site.statement.removed) site.statement.remove();
-    if (site.isExported && exportedSfcs.has(site.name)) reExportSfc(run.program, site.name, state.sfcExtension);
+    if (site.isExported && exportedSfcs.has(site.name))
+      reExportSfc(scope, { name: site.name, exportedAs: site.name });
+    if (site.isDefault && exportedSfcs.has(site.name))
+      reExportSfc(scope, { name: site.name, exportedAs: 'default' });
   }
+  for (const later of takeLaterExports(run, exportedSfcs))
+    reExportSfc(scope, later);
   return { sfcs, isTsx: false };
 }
 
 const hasCode = (program: Program): boolean =>
-  program.body.some((statement) => !t.isImportDeclaration(statement));
+  program.body.some(statement => !t.isImportDeclaration(statement));
 
-export function portFile(file: string, state: IPackageState): IPortedFile {
-  const ast = parseFile(file);
+function portDeclarations(file: string, state: IPackageState, run: IFileRun) {
+  alignStaticImports(run.program, file, state.readFile);
+  for (const statement of run.program.get('body')) {
+    const isReExport =
+      statement.isExportNamedDeclaration() && statement.node.source;
+    if (
+      statement.isImportDeclaration() ||
+      statement.isExportAllDeclaration() ||
+      isReExport
+    )
+      continue;
+    guarded(run, statement, () => {
+      const tagOf = tagResolver(
+        { file, program: run.program, state },
+        new Set(),
+        new Set(),
+      );
+      const kept = {
+        ...run,
+        target: state.target,
+        tagOf,
+        readFile: state.readFile,
+      };
+      retypeInstances(statement, kept);
+      const keepsJsx = lowerJsxHelper(statement, kept);
+      const place = lowerKeptClass(statement, kept);
+      const notes = portStatement(statement, run, keepsJsx, {
+        file,
+        tagOf,
+        readFile: state.readFile,
+      });
+      place?.();
+      return notes;
+    });
+  }
+}
+
+export function portFile(
+  file: string,
+  state: IPackageState,
+  ast = parseFile(file),
+): IPortedFile {
   ast.program.directives = [];
   const run = emptyRun(file, programOf(ast), state.target);
-  for (const statement of run.program.get('body')) {
-    const isReExport = statement.isExportNamedDeclaration() && statement.node.source;
-    if (statement.isImportDeclaration() || statement.isExportAllDeclaration() || isReExport) continue;
-    guarded(run, statement, () => portStatement(statement, run));
-  }
+  portDeclarations(file, state, run);
+  // A `.vue` or `.svelte` script is a module of its own, and is retyped where it is printed
+  acceptIgnoredProps(run, state.target);
+  if (run.print !== null)
+    for (const site of run.components) retypeComponent(run, site);
+  if (run.hasRunes?.()) state.runeModules.add(file);
   const outPath = state.outPathOf(file);
-  const localComponents = new Set(run.components.map((site) => site.name));
+  const localComponents = new Set(run.components.map(site => site.name));
   const scope: IFileScope = {
     run,
     state,
@@ -221,15 +357,31 @@ export function portFile(file: string, state: IPackageState): IPortedFile {
     internals: new Set(),
     sfcRuntime: new Set(),
   };
+  const module = { file, program: run.program, state, outPath };
+  twinNativeTypes(module);
   const { sfcs, isTsx } = placeComponents(scope);
-  run.renameHooks?.(run.program);
   exportInternals(run.program, scope.internals);
-  rewriteImports({ file, program: run.program, state, outPath });
+  rewriteImports(module);
+  // After the imports move, so a hook borrowed from the library is renamed as an own one is
+  run.renameHooks?.(run.program);
+  addFlowRuntime(file, ast.program, run.runtime);
+  addModuleImports(scope, sfcs);
+  // A framework import stays only where the module itself reads the name
   pruneUnusedImports(run.program);
-  addModuleImports(scope);
-  const moduleCode = hasCode(ast.program) ? `${printCode(ast)}\n` : null;
+  const moduleCode = hasCode(ast.program) ? `${printModule(ast)}\n` : null;
   const exports = fileExports(scope);
   const runtime = new Set([...run.runtime, ...scope.sfcRuntime]);
-  const modulePath = isTsx ? outPath.replace(/\.ts$/, TSX_EXTENSION) : outPath;
-  return { outPath: modulePath, moduleCode, sfcs, exports, entries: run.entries, runtime };
+  // A render helper may keep its JSX in a module that draws no component
+  const holdsJsx = isTsx || someNode(ast.program, node => t.isJSXElement(node));
+  const modulePath = holdsJsx
+    ? outPath.replace(/\.ts$/, TSX_EXTENSION)
+    : outPath;
+  return {
+    outPath: modulePath,
+    moduleCode,
+    sfcs,
+    exports,
+    entries: run.entries,
+    runtime,
+  };
 }
