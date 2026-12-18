@@ -175,6 +175,46 @@ export const MENU_SECTIONS: readonly IMenuSection[] = [
     code: 'PK',
     items: [
       {
+        label: 'Safe Area Context',
+        route: ROUTE_NAME.SafeAreaContext,
+        hint: 'mechanical vue-tsx port — edges, modes, hooks and listener',
+      },
+      {
+        label: 'Pager View',
+        route: ROUTE_NAME.PagerView,
+        hint: 'Swipe, jump and track lazy pages',
+      },
+      {
+        label: 'Date and time',
+        route: ROUTE_NAME.DateTimePicker,
+        hint: 'Select a date or time and reset the value',
+      },
+      {
+        label: 'Picker',
+        route: ROUTE_NAME.Picker,
+        hint: 'Choose a size and check its row index',
+      },
+      {
+        label: 'Lottie',
+        route: ROUTE_NAME.Lottie,
+        hint: 'Replay an animation and count completions',
+      },
+      {
+        label: 'WebView',
+        route: ROUTE_NAME.WebView,
+        hint: 'Receive messages from local pages',
+      },
+      {
+        label: 'SVG',
+        route: ROUTE_NAME.Svg,
+        hint: 'Tap a shape to change its fill',
+      },
+      {
+        label: 'Vector Icons',
+        route: ROUTE_NAME.VectorIcons,
+        hint: 'Switch glyph, size and color',
+      },
+      {
         label: 'Reanimated',
         route: ROUTE_NAME.Reanimated,
         hint: 'spring, derived values, entering and exiting, layout, scroll offset',

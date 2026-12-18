@@ -13,10 +13,16 @@ const CORPUS: {
   rules: IPair[];
   properties: ITriple[];
   names: IPair[];
-} = JSON.parse(readFileSync(new URL('./wpt-container-queries.json', import.meta.url), 'utf8'));
+} = JSON.parse(
+  readFileSync(
+    new URL('./wpt-container-queries.json', import.meta.url),
+    'utf8',
+  ),
+);
 
 // Skipped until lightningcss parses a comma list of containers
-const isCommaList = (query: string) => query.includes(',') && !query.startsWith('container');
+const isCommaList = (query: string) =>
+  query.includes(',') && !query.startsWith('container');
 
 // A rule with only names has no condition, so the compiler drops it like a broken one
 const isNameOnly = (query: string) => !query.includes('(');
@@ -29,7 +35,9 @@ function compile(css: string) {
 }
 
 function keepsRule(prelude: string): boolean {
-  return compile(`@container ${prelude} { .a { color: red } }`).rules.length === 1;
+  return (
+    compile(`@container ${prelude} { .a { color: red } }`).rules.length === 1
+  );
 }
 
 function keepsDeclaration(property: string, value: string): boolean {
@@ -82,7 +90,9 @@ const WINDOW = {
 } as const;
 
 function holdsInContainer(query: string): boolean {
-  const { rules, conditions } = compile(`@container ${query} { .a { color: red } }`);
+  const { rules, conditions } = compile(
+    `@container ${query} { .a { color: red } }`,
+  );
   const cond = rules[0]?.cond;
   const condition = cond === undefined ? undefined : conditions[cond];
   if (condition === undefined) throw new Error(`${query} did not compile`);
@@ -94,7 +104,8 @@ describe('wpt css-conditional container-queries parsing', () => {
 
   it('keeps a known condition and drops an unknown or invalid one', () => {
     const failing = CORPUS.conditions.filter(
-      ([kind, condition]) => keepsRule(`name ${condition}`) !== (kind === 'known'),
+      ([kind, condition]) =>
+        keepsRule(`name ${condition}`) !== (kind === 'known'),
     );
 
     expect(CORPUS.conditions.length).toBeGreaterThan(70);
@@ -110,8 +121,12 @@ describe('wpt css-conditional container-queries parsing', () => {
   });
 
   it('drops a malformed prelude and keeps a valid one with a condition', () => {
-    const checked = CORPUS.rules.filter(([, query]) => !isCommaList(query) && !isNameOnly(query));
-    const failing = checked.filter(([kind, query]) => keepsRule(query) !== (kind === 'valid'));
+    const checked = CORPUS.rules.filter(
+      ([, query]) => !isCommaList(query) && !isNameOnly(query),
+    );
+    const failing = checked.filter(
+      ([kind, query]) => keepsRule(query) !== (kind === 'valid'),
+    );
 
     expect(checked.length).toBeGreaterThan(1);
     expect(failing).toEqual([]);
@@ -120,22 +135,27 @@ describe('wpt css-conditional container-queries parsing', () => {
   it('keeps a valid container property value and drops an invalid one', () => {
     const checked = CORPUS.properties.filter(row => !isParentKeyword(row[2]));
     const failing = checked.filter(
-      ([kind, property, value]) => keepsDeclaration(property, value) !== (kind === 'valid'),
+      ([kind, property, value]) =>
+        keepsDeclaration(property, value) !== (kind === 'valid'),
     );
 
     expect(checked.length).toBeGreaterThan(80);
     expect(failing).toEqual([]);
   });
 
-  it.each(SIZE_EVALUATION)('evaluates %s against a 100 x 200 container as %s', (query, expected) => {
-    expect(holdsInContainer(query)).toBe(expected);
-  });
-
-  // container-selection-unknown-features.html: an unknown part never makes the rule apply
-  it.each(['(width > 0px) or (foo: bar)', '(width > 0px) or foo(bar)', 'style(--foo: bar) or (foo: bar)'])(
-    'leaves a rule with the unknown part in `%s` unapplied',
-    query => {
-      expect(keepsRule(query)).toBe(false);
+  it.each(SIZE_EVALUATION)(
+    'evaluates %s against a 100 x 200 container as %s',
+    (query, expected) => {
+      expect(holdsInContainer(query)).toBe(expected);
     },
   );
+
+  // container-selection-unknown-features.html: an unknown part never makes the rule apply
+  it.each([
+    '(width > 0px) or (foo: bar)',
+    '(width > 0px) or foo(bar)',
+    'style(--foo: bar) or (foo: bar)',
+  ])('leaves a rule with the unknown part in `%s` unapplied', query => {
+    expect(keepsRule(query)).toBe(false);
+  });
 });

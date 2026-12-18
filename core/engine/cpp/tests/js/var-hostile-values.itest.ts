@@ -144,7 +144,14 @@ describe('a hostile var() in the real engine', () => {
     const syntax = `${'<length>+ | '.repeat(100_000)}<color>`;
 
     const spent = elapsedMs(() => {
-      messageOf(() => registerProperty({ name: '--h', syntax, inherits: false, initialValue: '0px' }));
+      messageOf(() =>
+        registerProperty({
+          name: '--h',
+          syntax,
+          inherits: false,
+          initialValue: '0px',
+        }),
+      );
     });
 
     expect(spent).toBeLessThan(SLOW_MS);
@@ -155,12 +162,16 @@ describe('the variable API with hostile arguments', () => {
   it('writes to a surface nobody created, with a huge or missing value, without a throw', () => {
     clearGlobalStyles();
 
-    expect(messageOf(() => setVariable(987_654, '--x', 'a'.repeat(1_000_000)))).toBe('');
+    expect(
+      messageOf(() => setVariable(987_654, '--x', 'a'.repeat(1_000_000))),
+    ).toBe('');
     expect(messageOf(() => setVariable(987_654, '--x', undefined))).toBe('');
   });
 
   it('refuses a name without the custom property prefix', () => {
-    expect(messageOf(() => setVariable(ROOT_TAG, 'width', '1px'))).toContain('not a custom property');
+    expect(messageOf(() => setVariable(ROOT_TAG, 'width', '1px'))).toContain(
+      'not a custom property',
+    );
   });
 
   it('reads an empty answer for a node that was never mounted or is gone', () => {
@@ -187,7 +198,11 @@ describe('the variable API with hostile arguments', () => {
     it(`refuses to register a name with ${label}`, () => {
       clearRegisteredProperties();
 
-      expect(isRefused(() => registerProperty({ name, syntax: '*', inherits: true }))).toBe(true);
+      expect(
+        isRefused(() =>
+          registerProperty({ name, syntax: '*', inherits: true }),
+        ),
+      ).toBe(true);
     });
   }
 
@@ -201,7 +216,14 @@ describe('the variable API with hostile arguments', () => {
       clearRegisteredProperties();
 
       expect(
-        isRefused(() => registerProperty({ name: '--s', syntax, inherits: true, initialValue: '0px' })),
+        isRefused(() =>
+          registerProperty({
+            name: '--s',
+            syntax,
+            inherits: true,
+            initialValue: '0px',
+          }),
+        ),
       ).toBe(true);
     });
   }
@@ -210,7 +232,15 @@ describe('the variable API with hostile arguments', () => {
     clearGlobalStyles();
     clearRegisteredProperties();
     registerProperties(
-      [{ name: '--late', syntax: '<length>', inherits: true, initialValue: '1px', cond: 9 }],
+      [
+        {
+          name: '--late',
+          syntax: '<length>',
+          inherits: true,
+          initialValue: '1px',
+          cond: 9,
+        },
+      ],
       [],
     );
 
@@ -221,7 +251,15 @@ describe('the variable API with hostile arguments', () => {
     clearGlobalStyles();
     clearRegisteredProperties();
     registerProperties(
-      [{ name: '--boxed', syntax: '<length>', inherits: true, initialValue: '1px', cond: 0 }],
+      [
+        {
+          name: '--boxed',
+          syntax: '<length>',
+          inherits: true,
+          initialValue: '1px',
+          cond: 0,
+        },
+      ],
       [['@', null, ['>=', 'width', 0]]],
     );
 
@@ -231,10 +269,19 @@ describe('the variable API with hostile arguments', () => {
   it('refuses a typed property without an initial value and one whose initial value holds var()', () => {
     clearRegisteredProperties();
 
-    expect(isRefused(() => registerProperty({ name: '--i', syntax: '<length>', inherits: true }))).toBe(true);
     expect(
       isRefused(() =>
-        registerProperty({ name: '--j', syntax: '*', inherits: true, initialValue: 'var(--x)' }),
+        registerProperty({ name: '--i', syntax: '<length>', inherits: true }),
+      ),
+    ).toBe(true);
+    expect(
+      isRefused(() =>
+        registerProperty({
+          name: '--j',
+          syntax: '*',
+          inherits: true,
+          initialValue: 'var(--x)',
+        }),
       ),
     ).toBe(true);
   });
@@ -253,7 +300,8 @@ describe('a storm of variable writes', () => {
 
     for (let write = 1; write <= 300; write += 1) {
       setVariable(ROOT_TAG, '--storm', `${write}px`);
-      if (write % 3 === 0) setVariable(ROOT_TAG, '--storm', `${write + BUMP}px`);
+      if (write % 3 === 0)
+        setVariable(ROOT_TAG, '--storm', `${write + BUMP}px`);
       surface.commit();
       mounted();
       const expected = write % 3 === 0 ? write + BUMP : write;
@@ -290,7 +338,11 @@ describe('a registered name that is no identifier', () => {
     it(`refuses ${JSON.stringify(name)}`, () => {
       clearRegisteredProperties();
 
-      expect(isRefused(() => registerProperty({ name, syntax: '*', inherits: true }))).toBe(true);
+      expect(
+        isRefused(() =>
+          registerProperty({ name, syntax: '*', inherits: true }),
+        ),
+      ).toBe(true);
     });
   }
 });
@@ -310,7 +362,9 @@ describe('a transform text carrying a control character', () => {
     const plain = committedPayloadOf(commit({ transform: text }))?.transform;
     registerRootVariables([{ name: '--t', value: text }]);
 
-    expect(committedPayloadOf(commit({ transform: 'var(--t)' }))?.transform).toEqual(plain);
+    expect(
+      committedPayloadOf(commit({ transform: 'var(--t)' }))?.transform,
+    ).toEqual(plain);
   });
 });
 

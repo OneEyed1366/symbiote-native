@@ -32,7 +32,11 @@ const COMPUTED: readonly ICase[] = [
   ['<color>', 'purple', 'rgb(128, 0, 128)'],
   ['<transform-function>', 'rotate(42deg)', 'rotate(42deg)'],
   ['<transform-list>', 'scale(calc(2 + 2))', 'scale(4)'],
-  ['<transform-list>', 'scale(calc(2 + 1)) translateX(calc(3px + 1px))', 'scale(3) translateX(4px)'],
+  [
+    '<transform-list>',
+    'scale(calc(2 + 1)) translateX(calc(3px + 1px))',
+    'scale(3) translateX(4px)',
+  ],
 ];
 
 // A registered name read through an untyped one substitutes as its computed value
@@ -48,7 +52,11 @@ const SUBSTITUTED: readonly ICase[] = [
   ['<percentage>', 'calc(13% + 37%)', '50%'],
   ['<time>', '2000ms', '2s'],
   ['<transform-function>', 'scale(calc(2 + 2))', 'scale(4)'],
-  ['<transform-list>', 'scale(calc(2 + 2)) translateX(calc(3px + 1px))', 'scale(4) translateX(4px)'],
+  [
+    '<transform-list>',
+    'scale(calc(2 + 2)) translateX(calc(3px + 1px))',
+    'scale(4) translateX(4px)',
+  ],
 ];
 
 let counter = 0;
@@ -71,7 +79,11 @@ function mount(root: ISymbioteNode): void {
   mounted();
 }
 
-function registered(syntax: string, initialValue: string, inherits: boolean): string {
+function registered(
+  syntax: string,
+  initialValue: string,
+  inherits: boolean,
+): string {
   counter += 1;
   const name = `--q${counter}`;
   registerProperty({ name, syntax, inherits, initialValue });

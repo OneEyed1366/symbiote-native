@@ -28,11 +28,15 @@ describe('which styles declare a variable', () => {
   });
 
   it('finds a --x key inside a style array, however deep', () => {
-    expect(declaresVariables([{ margin: 1 }, [null, { '--gap': '4px' }]])).toBe(true);
+    expect(declaresVariables([{ margin: 1 }, [null, { '--gap': '4px' }]])).toBe(
+      true,
+    );
   });
 
   it('is false for a style with no custom property', () => {
-    expect(declaresVariables([{ margin: 1 }, undefined, { color: 'var(--c)' }])).toBe(false);
+    expect(
+      declaresVariables([{ margin: 1 }, undefined, { color: 'var(--c)' }]),
+    ).toBe(false);
   });
 
   it('is false for a value that is not a style', () => {

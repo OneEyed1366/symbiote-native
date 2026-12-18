@@ -44,7 +44,13 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['>=', 'width', 600], ['<=', 'width', 900]]],
+      [
+        '&',
+        [
+          ['>=', 'width', 600],
+          ['<=', 'width', 900],
+        ],
+      ],
     ]);
   });
 
@@ -54,7 +60,13 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['|', [['=', 'orientation', 'landscape'], ['!', ['=', 'prefers-color-scheme', 'dark']]]],
+      [
+        '|',
+        [
+          ['=', 'orientation', 'landscape'],
+          ['!', ['=', 'prefers-color-scheme', 'dark']],
+        ],
+      ],
     ]);
   });
 
@@ -64,7 +76,13 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['>=', 'width', 600], ['=', 'orientation', 'portrait']]],
+      [
+        '&',
+        [
+          ['>=', 'width', 600],
+          ['=', 'orientation', 'portrait'],
+        ],
+      ],
     ]);
     expect(rules.map(rule => rule.cond)).toEqual([0]);
   });
@@ -94,7 +112,14 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['>=', 'resolution', 2], ['<=', 'resolution', 3], ['=', 'resolution', 2.54]]],
+      [
+        '&',
+        [
+          ['>=', 'resolution', 2],
+          ['<=', 'resolution', 3],
+          ['=', 'resolution', 2.54],
+        ],
+      ],
     ]);
   });
 
@@ -105,25 +130,43 @@ describe('compileCssToRules - @media', () => {
 
     expect(rules).toEqual([]);
     expect(conditions).toEqual([]);
-    expect(warn.mock.calls.map(call => String(call[0])).join('\n')).toContain('hover');
+    expect(warn.mock.calls.map(call => String(call[0])).join('\n')).toContain(
+      'hover',
+    );
   });
 
   it('reads a numeric feature on its own as "not zero"', () => {
-    const { conditions } = compile('@media (width) and (height) { .a { color: red; } }');
+    const { conditions } = compile(
+      '@media (width) and (height) { .a { color: red; } }',
+    );
 
-    expect(conditions).toEqual([['&', [['>', 'width', 0], ['>', 'height', 0]]]]);
+    expect(conditions).toEqual([
+      [
+        '&',
+        [
+          ['>', 'width', 0],
+          ['>', 'height', 0],
+        ],
+      ],
+    ]);
   });
 
   it('reads `orientation` on its own as always true', () => {
-    const { conditions } = compile('@media (orientation) { .a { color: red; } }');
+    const { conditions } = compile(
+      '@media (orientation) { .a { color: red; } }',
+    );
 
     expect(conditions).toEqual([['&', []]]);
   });
 
   it('reads a preference on its own as "not no-preference"', () => {
-    const { conditions } = compile('@media (prefers-reduced-motion) { .a { color: red; } }');
+    const { conditions } = compile(
+      '@media (prefers-reduced-motion) { .a { color: red; } }',
+    );
 
-    expect(conditions).toEqual([['!', ['=', 'prefers-reduced-motion', 'no-preference']]]);
+    expect(conditions).toEqual([
+      ['!', ['=', 'prefers-reduced-motion', 'no-preference']],
+    ]);
   });
 
   it('reads a feature RN cannot answer on its own as unknown', () => {
@@ -137,7 +180,15 @@ describe('compileCssToRules - @media', () => {
       '@media (min-width: calc(10px + 10em)) and (width < max(10px, 10em)) { .a { color: red; } }',
     );
 
-    expect(conditions).toEqual([['&', [['>=', 'width', 170], ['<', 'width', 160]]]]);
+    expect(conditions).toEqual([
+      [
+        '&',
+        [
+          ['>=', 'width', 170],
+          ['<', 'width', 160],
+        ],
+      ],
+    ]);
   });
 
   it('computes clamp() and an interval of math values', () => {
@@ -147,18 +198,31 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['>=', 'width', 100], ['&', [['>', 'width', 170], ['<', 'width', 480]]]]],
+      [
+        '&',
+        [
+          ['>=', 'width', 100],
+          [
+            '&',
+            [
+              ['>', 'width', 170],
+              ['<', 'width', 480],
+            ],
+          ],
+        ],
+      ],
     ]);
   });
 
-  it.each(['(min-width: calc(10px + 5vw))', '(min-width: max(10px, 5vw))', '(min-width: calc(1em + 5%))'])(
-    'drops a rule whose math value has a unit it cannot read, `%s`',
-    query => {
-      const { rules } = compile(`@media ${query} { .a { color: red; } }`);
+  it.each([
+    '(min-width: calc(10px + 5vw))',
+    '(min-width: max(10px, 5vw))',
+    '(min-width: calc(1em + 5%))',
+  ])('drops a rule whose math value has a unit it cannot read, `%s`', query => {
+    const { rules } = compile(`@media ${query} { .a { color: red; } }`);
 
-      expect(rules).toEqual([]);
-    },
-  );
+    expect(rules).toEqual([]);
+  });
 
   it('reads a ratio over zero as the largest number, and 0/0 as zero', () => {
     const { conditions } = compile(
@@ -166,18 +230,25 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['<=', 'aspect-ratio', Number.MAX_VALUE], ['>=', 'aspect-ratio', 0]]],
+      [
+        '&',
+        [
+          ['<=', 'aspect-ratio', Number.MAX_VALUE],
+          ['>=', 'aspect-ratio', 0],
+        ],
+      ],
     ]);
   });
 
-  it.each(['(aspect-ratio: -1/1)', '(aspect-ratio: 1/-1)', '(resolution: -3dpi)'])(
-    'drops a rule whose feature has a negative value, `%s`',
-    query => {
-      const { rules } = compile(`@media ${query} { .a { color: red; } }`);
+  it.each([
+    '(aspect-ratio: -1/1)',
+    '(aspect-ratio: 1/-1)',
+    '(resolution: -3dpi)',
+  ])('drops a rule whose feature has a negative value, `%s`', query => {
+    const { rules } = compile(`@media ${query} { .a { color: red; } }`);
 
-      expect(rules).toEqual([]);
-    },
-  );
+    expect(rules).toEqual([]);
+  });
 
   it('answers `aspect-ratio` against the window as a quotient', () => {
     const { conditions } = compile(
@@ -185,7 +256,13 @@ describe('compileCssToRules - @media', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['=', 'aspect-ratio', 59 / 80], ['>=', 'aspect-ratio', 0.5]]],
+      [
+        '&',
+        [
+          ['=', 'aspect-ratio', 59 / 80],
+          ['>=', 'aspect-ratio', 0.5],
+        ],
+      ],
     ]);
   });
 });

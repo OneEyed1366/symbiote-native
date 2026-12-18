@@ -65,11 +65,17 @@ function compiledCondition(query: string): unknown {
 
 describe('a media query reads the same at build time and at run time', () => {
   it('compiles a known query to a tree and an unknown one to nothing', () => {
-    expect(compiledCondition('(min-width: 600px)')).toEqual(['>=', 'width', 600]);
+    expect(compiledCondition('(min-width: 600px)')).toEqual([
+      '>=',
+      'width',
+      600,
+    ]);
     expect(compiledCondition('print')).toBeUndefined();
   });
 
   it.each(QUERIES)('%s', query => {
-    expect(parseMediaQueryList(query).condition).toEqual(compiledCondition(query));
+    expect(parseMediaQueryList(query).condition).toEqual(
+      compiledCondition(query),
+    );
   });
 });

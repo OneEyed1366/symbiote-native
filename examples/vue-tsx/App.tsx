@@ -7,6 +7,7 @@
 
 import './App.css';
 import './navigation.css';
+import './package-screens.css';
 import { defineComponent, onMounted, onScopeDispose, ref } from 'vue';
 import { BackHandler } from '@symbiote-native/vue';
 import { Stack, useLinkingIntegration } from '@symbiote-native/navigation/vue';

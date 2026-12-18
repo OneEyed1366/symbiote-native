@@ -1,0 +1,21 @@
+import { PortedComponent } from '../../ported-component';
+import { keptElement } from '../../kept-element';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeMergeNodeProps {
+  in?: string;
+  parent?: PortedComponent;
+}
+export class FeMergeNodeElement extends FilterPrimitive<FeMergeNodeProps> {
+  static displayName = 'FeMergeNode';
+  setNativeProps = () => {
+    const { parent } = this.props;
+    if (parent) {
+      parent.forceUpdate();
+    }
+  };
+  render() {
+    return null;
+  }
+}
+const FeMergeNode = keptElement(FeMergeNodeElement);
+export default FeMergeNode;

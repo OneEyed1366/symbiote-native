@@ -29,7 +29,9 @@ function warnings(): string[] {
 
 describe('a declaration that reads a custom property', () => {
   it('ships the authored text under the RN name', () => {
-    expect(styleOf('.a { color: var(--ink) }')).toEqual([{ color: 'var(--ink)' }]);
+    expect(styleOf('.a { color: var(--ink) }')).toEqual([
+      { color: 'var(--ink)' },
+    ]);
   });
 
   it('keeps a shorthand whole, to be expanded on the device', () => {
@@ -56,7 +58,12 @@ describe('a declaration that reads a custom property', () => {
         '.a { border-radius: var(--r); border-color: var(--c); gap: var(--g); inset: var(--i) }',
       ),
     ).toEqual([
-      { borderRadius: 'var(--r)', borderColor: 'var(--c)', gap: 'var(--g)', inset: 'var(--i)' },
+      {
+        borderRadius: 'var(--r)',
+        borderColor: 'var(--c)',
+        gap: 'var(--g)',
+        inset: 'var(--i)',
+      },
     ]);
   });
 
@@ -84,18 +91,28 @@ describe('a declaration that reads a custom property', () => {
 });
 
 describe('a CSS-wide keyword on a container property', () => {
-  it.each(['initial', 'unset'])('resets with `%s`, so a later rule can cancel an earlier one', word => {
-    expect(styleOf(`.a { container-type: ${word} }`)).toEqual([{ containerType: 'normal' }]);
-    expect(styleOf(`.a { container-name: ${word} }`)).toEqual([{ containerName: 'none' }]);
-    expect(styleOf(`.a { container: ${word} }`)).toEqual([
-      { containerName: 'none', containerType: 'normal' },
-    ]);
-  });
+  it.each(['initial', 'unset'])(
+    'resets with `%s`, so a later rule can cancel an earlier one',
+    word => {
+      expect(styleOf(`.a { container-type: ${word} }`)).toEqual([
+        { containerType: 'normal' },
+      ]);
+      expect(styleOf(`.a { container-name: ${word} }`)).toEqual([
+        { containerName: 'none' },
+      ]);
+      expect(styleOf(`.a { container: ${word} }`)).toEqual([
+        { containerName: 'none', containerType: 'normal' },
+      ]);
+    },
+  );
 
-  it.each(['inherit', 'revert'])('drops `%s` with a warning, as no parent style is read', word => {
-    expect(styleOf(`.a { container-type: ${word} }`)).toEqual([]);
-    expect(warnings().join('\n')).toContain(word);
-  });
+  it.each(['inherit', 'revert'])(
+    'drops `%s` with a warning, as no parent style is read',
+    word => {
+      expect(styleOf(`.a { container-type: ${word} }`)).toEqual([]);
+      expect(warnings().join('\n')).toContain(word);
+    },
+  );
 });
 
 describe('a custom property declared in a class rule', () => {
@@ -106,7 +123,9 @@ describe('a custom property declared in a class rule', () => {
   });
 
   it('keeps a chain to another variable as text', () => {
-    expect(styleOf('.a { --b: var(--a, 8px) }')).toEqual([{ '--b': 'var(--a, 8px)' }]);
+    expect(styleOf('.a { --b: var(--a, 8px) }')).toEqual([
+      { '--b': 'var(--a, 8px)' },
+    ]);
   });
 
   it('keeps a multi-token value intact', () => {
@@ -116,7 +135,9 @@ describe('a custom property declared in a class rule', () => {
   });
 
   it('keeps the condition of an enclosing @media on the rule', () => {
-    const { rules } = compile('@media (min-width: 600px) { .wide { --m: 4px } }');
+    const { rules } = compile(
+      '@media (min-width: 600px) { .wide { --m: 4px } }',
+    );
     expect(rules.map(rule => rule.style)).toEqual([{ '--m': '4px' }]);
     expect(rules[0]?.cond).toBeDefined();
   });
@@ -128,7 +149,9 @@ describe('a custom property declared in a class rule', () => {
 
 describe('a custom property declared on :root', () => {
   it('goes to `rootVariables` in source order, with no rule', () => {
-    const { rules, rootVariables } = compile(':root { --lime: #a3d94f; --gap: 8px }');
+    const { rules, rootVariables } = compile(
+      ':root { --lime: #a3d94f; --gap: 8px }',
+    );
     expect(rules).toEqual([]);
     expect(rootVariables).toEqual([
       { name: '--lime', value: '#a3d94f' },
@@ -138,7 +161,9 @@ describe('a custom property declared on :root', () => {
   });
 
   it('keeps the read in the class rule unresolved', () => {
-    const { rules } = compile(':root { --lime: #a3d94f }\n.tile { color: var(--lime) }');
+    const { rules } = compile(
+      ':root { --lime: #a3d94f }\n.tile { color: var(--lime) }',
+    );
     expect(rules.map(rule => rule.style)).toEqual([{ color: 'var(--lime)' }]);
   });
 
@@ -150,7 +175,11 @@ describe('a custom property declared on :root', () => {
     expect(rootVariables[0]).toMatchObject({ name: '--bg', value: '#000' });
     const cond = rootVariables[0]?.cond;
     expect(cond).toBeDefined();
-    expect(conditions[cond ?? -1]).toEqual(['=', 'prefers-color-scheme', 'dark']);
+    expect(conditions[cond ?? -1]).toEqual([
+      '=',
+      'prefers-color-scheme',
+      'dark',
+    ]);
   });
 
   it('still warns when the block also paints', () => {
@@ -180,7 +209,9 @@ describe('the values a custom property may hold', () => {
   ];
 
   it.each(allowed)('keeps `%s` as written', value => {
-    expect(styleOf(`.a { --test: green; --test: ${value} }`)).toEqual([{ '--test': value }]);
+    expect(styleOf(`.a { --test: green; --test: ${value} }`)).toEqual([
+      { '--test': value },
+    ]);
   });
 
   it('keeps a percentage, printed with a decimal point by lightningcss', () => {
@@ -189,9 +220,14 @@ describe('the values a custom property may hold', () => {
 
   const unbalanced = [']', ')', '(])', '[)]', '(})'];
 
-  it.each(unbalanced)('ignores the unbalanced `%s` and keeps the earlier value', value => {
-    expect(styleOf(`.a { --test: green; --test: ${value} }`)).toEqual([{ '--test': 'green' }]);
-  });
+  it.each(unbalanced)(
+    'ignores the unbalanced `%s` and keeps the earlier value',
+    value => {
+      expect(styleOf(`.a { --test: green; --test: ${value} }`)).toEqual([
+        { '--test': 'green' },
+      ]);
+    },
+  );
 
   it('keeps the declarations on both sides of an unbalanced one', () => {
     expect(styleOf('.a { width: 2px; color: ]; height: 3px }')).toEqual([

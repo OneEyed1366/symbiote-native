@@ -34,7 +34,10 @@ describe('compileCssFile with @media', () => {
   });
 
   it('passes no table when the file has no @media', async () => {
-    const { code } = await compileCssFile('.card { padding: 4px }', 'plain.css');
+    const { code } = await compileCssFile(
+      '.card { padding: 4px }',
+      'plain.css',
+    );
 
     expect(registrationOf(code).conditions).toBeUndefined();
   });
@@ -42,8 +45,8 @@ describe('compileCssFile with @media', () => {
   it('keeps the condition table in a .module.css file too', async () => {
     const { code } = await compileCssFile(WIDE_CARD, 'Card.module.css');
 
-    expect(registrationOf(code.replace(/^export default .*$/m, '')).conditions).toEqual([
-      ['>=', 'width', 600],
-    ]);
+    expect(
+      registrationOf(code.replace(/^export default .*$/m, '')).conditions,
+    ).toEqual([['>=', 'width', 600]]);
   });
 });

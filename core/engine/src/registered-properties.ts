@@ -61,11 +61,15 @@ function failureOf(outcome: number, descriptor: IPropertyDescriptor): string {
   if (outcome === OUTCOME_NO_BINDING) {
     return 'registerProperty: this native build predates typed properties';
   }
-  return FAILURES[outcome]?.(descriptor) ?? `registerProperty: unknown outcome ${outcome}`;
+  return (
+    FAILURES[outcome]?.(descriptor) ??
+    `registerProperty: unknown outcome ${outcome}`
+  );
 }
 
 function outcomeOf(descriptor: IPropertyDescriptor): number {
-  if (!descriptor.name.startsWith(CUSTOM_PROPERTY_PREFIX)) return OUTCOME_BAD_NAME;
+  if (!descriptor.name.startsWith(CUSTOM_PROPERTY_PREFIX))
+    return OUTCOME_BAD_NAME;
   flushOps();
   const register = nativeEngine()?.registerProperty;
   if (register === undefined) return OUTCOME_NO_BINDING;

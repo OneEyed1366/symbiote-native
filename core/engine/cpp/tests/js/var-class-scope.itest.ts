@@ -45,7 +45,12 @@ function paintOf(node: ISymbioteNode): unknown {
   return committedPayloadOf(node)?.backgroundColor;
 }
 
-function rule(tokens: string[], style: Record<string, unknown>, order: number, cond?: number) {
+function rule(
+  tokens: string[],
+  style: Record<string, unknown>,
+  order: number,
+  cond?: number,
+) {
   return { tokens, specificity: [0, 1, 0] as const, order, style, cond };
 }
 

@@ -5,7 +5,11 @@ import { dirname, resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import solidPlugin from 'vite-plugin-solid';
 import {
+  babelStep,
+  compileVueSfc,
   EXAMPLE_IMPORTS,
+  symbioteVueJsx,
+  TSX_SYNTAX,
   REANIMATED_ALIAS,
   REANIMATED_SOLID_ALIAS,
   REANIMATED_SOLID_TESTS,
@@ -18,6 +22,8 @@ import {
   SVELTE_MODULES,
   WORKLETS_NATIVE_SIBLINGS,
 } from './vitest.reanimated';
+import { MIGRATOR_IMPORTS, MIGRATOR_INLINE } from './vitest.migrator';
+// `SVELTE_MODULES` also compiles the `.svelte` files react-migrator writes
 
 // Root unit/integration runner, tests are co-located with what they exercise
 // `@symbiote-native/*` resolve to raw `src/*.ts`, so they are inlined. `examples/*` is out of scope
@@ -42,8 +48,18 @@ const BENCH_ALL = [
 ];
 const SVELTE_BENCH = ['adapters/svelte/**/*.bench.ts'];
 
+// Tests react-migrator derives into its scratch ports run only when its oracle asks for them
+const ORACLE_SCRATCH = process.env.MIGRATOR_ORACLE
+  ? []
+  : ['**/.ports/*/oracle/**'];
+
 // `**/e2e/**` keeps the Detox on-device suite (jest-based) out of the run
-const EXCLUDE_ALL = ['**/node_modules/**', '**/build/**', '**/e2e/**'];
+const EXCLUDE_ALL = [
+  '**/node_modules/**',
+  '**/build/**',
+  '**/e2e/**',
+  ...ORACLE_SCRATCH,
+];
 
 // Everything that mounts Svelte, including each package's `src/svelte/**` smokes
 // Find new ones with `grep -rl --include='*.test.ts' svelte core packages adapters`
@@ -51,12 +67,19 @@ const SVELTE_TESTS = [
   'adapters/svelte/**/*.test.{ts,tsx}',
   'packages/**/src/svelte/**/*.test.{ts,tsx}',
 ];
+// The migrator imports the `.svelte` files it wrote, so they compile on import, not by a harness
+const MIGRATOR_SVELTE_TESTS = [
+  'packages/react-migrator/src/svelte/**/*.test.ts',
+  'packages/react-migrator/.ports/*/oracle/svelte/**/*.test.ts',
+];
 
 // Everything that compiles Solid JSX, which tsc leaves as `preserve` for the app's Metro to compile
 // The plugin pins the same two options as adapters/solid/babel-preset.cjs, they must not drift
 const SOLID_TESTS = [
   'adapters/solid/**/*.test.{ts,tsx}',
   'packages/**/src/solid/**/*.test.{ts,tsx}',
+  // The migrator's one scenario for all targets sits under `src/core`, and mounts Solid there too
+  'packages/react-migrator/.ports/*/oracle/solid/**/*.test.ts',
 ];
 
 // Without `dev: false` two solid-js builds load and signals never reach the renderer's effects
@@ -249,14 +272,46 @@ const REACT_NATIVE_PLATFORM = {
   },
 };
 
+// A Vue SFC the react-migrator wrote goes through the compile Metro runs, as an app would load it
+const MIGRATOR_PORT_SFC = /\/packages\/react-migrator\/\.ports\/.*\.vue$/;
+const MIGRATOR_VUE_SFC = {
+  name: 'vue-sfc-for-react-migrator-ports',
+  enforce: 'pre' as const,
+  async transform(code: string, id: string) {
+    const file = id.split('?')[0];
+    return MIGRATOR_PORT_SFC.test(file)
+      ? { code: await compileVueSfc(code, file) }
+      : null;
+  },
+};
+
+// A Vue TSX module it wrote gets the JSX pair a vue-tsx app's babel.config.js lists
+const MIGRATOR_PORT_TSX =
+  /\/packages\/react-migrator\/\.ports\/.*\/vue-tsx\/.*\.tsx$/;
+const MIGRATOR_VUE_TSX = babelStep({
+  name: 'vue-jsx-for-react-migrator-ports',
+  enforce: 'pre',
+  matches: file => MIGRATOR_PORT_TSX.test(file),
+  syntax: TSX_SYNTAX,
+  plugins: [...symbioteVueJsx()],
+});
+
 const SHARED = {
   oxc: { decorator: { legacy: true } },
-  plugins: [REACT_NATIVE_FLOW, REACT_NATIVE_PLATFORM],
+  plugins: [
+    REACT_NATIVE_FLOW,
+    REACT_NATIVE_PLATFORM,
+    MIGRATOR_VUE_SFC,
+    MIGRATOR_VUE_TSX,
+    ...MIGRATOR_IMPORTS,
+  ],
   test: {
     environment: 'node' as const,
     // `vitest.setup.ts` defines `__DEV__`, which react-native's own source reads bare
     setupFiles: ['./vitest.setup.ts', './vitest.rn-host.setup.ts'],
-    server: { deps: { inline: [/@symbiote-native\//, /react-native/] } },
+    server: {
+      deps: { inline: [/@symbiote-native\//, /react-native/, MIGRATOR_INLINE] },
+    },
   },
 };
 
@@ -357,15 +412,37 @@ export default defineConfig({
           setupFiles: [...SHARED.test.setupFiles, './vitest.svelte.setup.ts'],
           name: 'svelte',
           include: SVELTE_TESTS,
-          exclude: [...EXCLUDE_ALL, ...REANIMATED_SVELTE_TESTS],
+          exclude: [
+            ...EXCLUDE_ALL,
+            ...REANIMATED_SVELTE_TESTS,
+            ...MIGRATOR_SVELTE_TESTS,
+          ],
           benchmark: { include: SVELTE_BENCH, exclude: EXCLUDE_ALL },
+        },
+      },
+      {
+        ...SHARED,
+        ...SVELTE_CONDITIONS,
+        plugins: [...SHARED.plugins, SVELTE_MODULES],
+        test: {
+          ...SHARED.test,
+          // The oracle's derived tests compile a probe component themselves
+          setupFiles: [...SHARED.test.setupFiles, './vitest.svelte.setup.ts'],
+          name: 'migrator-svelte',
+          include: MIGRATOR_SVELTE_TESTS,
+          exclude: EXCLUDE_ALL,
         },
       },
       {
         ...SHARED,
         ...BROWSER_CONDITIONS,
         // `plugins` is replaced, not merged, so every react-native plugin is restated here
-        plugins: [REACT_NATIVE_FLOW, REACT_NATIVE_PLATFORM, SOLID_TRANSFORM],
+        plugins: [
+          REACT_NATIVE_FLOW,
+          REACT_NATIVE_PLATFORM,
+          SOLID_TRANSFORM,
+          ...MIGRATOR_IMPORTS,
+        ],
         test: {
           ...SHARED.test,
           name: 'solid',

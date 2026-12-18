@@ -10,7 +10,9 @@ const SERIALIZER_DECODER = new TextDecoder();
 
 // The Rust side rejects `null` in an optional field such as a `var()` fallback, so it is left out
 function withoutNulls(declaration: Declaration): Declaration {
-  return JSON.parse(JSON.stringify(declaration, (_key, value) => value ?? undefined));
+  return JSON.parse(
+    JSON.stringify(declaration, (_key, value) => value ?? undefined),
+  );
 }
 
 /**

@@ -36,9 +36,9 @@ function mergeReadoutFor(hasClass: boolean, hasInline: boolean): string {
       </text>
       <text class="sc-panel-note">
         The engine keeps the two halves apart in a WeakMap and always writes
-        them as [classStyle, explicitStyle] in that fixed order, so the
-        explicit half wins whichever prop the framework happened to set last.
-        Flip either half to see the other alone.
+        them as [classStyle, explicitStyle] in that fixed order, so the explicit
+        half wins whichever prop the framework happened to set last. Flip either
+        half to see the other alone.
       </text>
       <view
         [class]="mergeClass()"
@@ -159,9 +159,9 @@ export class ShowcaseAnimationPanel implements OnInit, OnDestroy {
       <text class="sc-panel-title">6 · CSS Modules</text>
       <text class="sc-panel-note">
         Every class in StyleShowcase.module.css is renamed per file, so none of
-        it can collide with App.css. The default export maps the AUTHORED name
-        — kebab and all — to the renamed one, and css-dts generates the
-        sibling .d.ts so a typo is a type error rather than the literal string
+        it can collide with App.css. The default export maps the AUTHORED name —
+        kebab and all — to the renamed one, and css-dts generates the sibling
+        .d.ts so a typo is a type error rather than the literal string
         "undefined" reaching the class prop.
       </text>
       <view class="sc-chip-row">
@@ -178,8 +178,8 @@ export class ShowcaseAnimationPanel implements OnInit, OnDestroy {
       <text class="sc-tile-caption">
         Two hops of composes. Each hop restates only background-color, so the
         three fills read left to right in the emitted token order —
-        composed-first, which is what lets a composer override what it
-        composes. The pill shape comes from the base and survives both.
+        composed-first, which is what lets a composer override what it composes.
+        The pill shape comes from the base and survives both.
       </text>
       <view class="sc-chip-row">
         <view [class]="chipGlobalClass" testID="sc-chip-global">
@@ -189,8 +189,8 @@ export class ShowcaseAnimationPanel implements OnInit, OnDestroy {
       <text class="sc-tile-caption">
         :global(.sc-global-mark) opts out of the rename, so it registers under
         its bare name and squares off two corners of the pill. We export it
-        keyed as itself — upstream CSS Modules omits a global, which would
-        force the author back to a bare string literal.
+        keyed as itself — upstream CSS Modules omits a global, which would force
+        the author back to a bare string literal.
       </text>
       <text class="sc-readout" testID="sc-chip-readout">
         {{ chipLoudClass }}

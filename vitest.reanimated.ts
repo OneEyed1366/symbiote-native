@@ -25,7 +25,7 @@ export const REANIMATED_SOLID_TESTS = [
 const REANIMATED_SOURCE =
   /\/(packages\/reanimated\/src|examples\/(react|solid|angular\/src)\/screens\/(reanimated|ReanimatedScreen))[/.].*\.?tsx?$/;
 const WORKLETS_PLUGIN = require_.resolve('react-native-worklets/plugin');
-const symbioteVueJsx = require_('./adapters/vue/babel-jsx.cjs');
+export const symbioteVueJsx = require_('./adapters/vue/babel-jsx.cjs');
 
 type IParserPlugin = NonNullable<
   NonNullable<babel.TransformOptions['parserOpts']>['plugins']
@@ -37,7 +37,7 @@ const TS_SYNTAX = [
   'jsx',
   'decorators-legacy',
 ] as const satisfies readonly IParserPlugin[];
-const TSX_SYNTAX = [
+export const TSX_SYNTAX = [
   'typescript',
   'jsx',
 ] as const satisfies readonly IParserPlugin[];
@@ -53,7 +53,7 @@ type IBabelStep = {
 };
 
 // One pass of babel over a source file, with the steps an app's Metro runs on it
-function babelStep({
+export function babelStep({
   name,
   enforce,
   matches,
@@ -120,7 +120,7 @@ export const REANIMATED_VUE_TSX = babelStep({
 const VUE_SFC_DEMO =
   /\/examples\/vue-sfc\/(screens\/(ReanimatedScreen|reanimated\/\w+)|components\/ActionButton)\.vue$/;
 
-async function compileVueSfc(code: string, file: string): Promise<string> {
+export async function compileVueSfc(code: string, file: string): Promise<string> {
   const { compileSfc } = require_('./adapters/vue/metro-vue-transformer.cjs');
   const compiled: string = await compileSfc(code, file);
   return ts.transpileModule(compiled, {
@@ -144,8 +144,8 @@ export const REANIMATED_VUE_SFC = babelStep({
 // A second copy of a framework splits its reactive graph, so a bare import is read from the package
 const EXAMPLE_TREE = /\/examples\/(angular|svelte|solid|vue-tsx|vue-sfc)\//;
 // The Vue JSX output imports `vue`, which an app's metro.config.js points at the runtime package
-const VUE_ENTRY = 'vue';
-const VUE_RUNTIME = '@vue/runtime-core';
+export const VUE_ENTRY = 'vue';
+export const VUE_RUNTIME = '@vue/runtime-core';
 const PACKAGE_ANCHOR = join(
   import.meta.dirname,
   'packages/reanimated/package.json',

@@ -145,6 +145,7 @@ export type {
   INativeViewConfig,
   INativeViewConfigSource,
   IPixelRatioStatic,
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,
@@ -152,6 +153,7 @@ export type {
   IPanResponderCallbacks,
   IGestureResponderHandlers,
   IPanResponderInstance,
+  IStyleProp,
   IViewStyle,
   ITextStyle,
   IFlexAlign,
@@ -162,6 +164,7 @@ export type {
   IPlatformConstantsAndroid,
   IPlatformSelectSpec,
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
 } from '@symbiote-native/engine';
@@ -268,6 +271,7 @@ export type {
 // `hostInstance` is the typed `measure` and `setNativeProps` accessor off an element ref
 export { findNodeHandle, hostInstance } from './host-instance';
 export type { IHostInstance } from './host-instance';
+export { flushScheduledCommits } from '@symbiote-native/engine';
 
 // Type-only, and the re-export is the POINT rather than the `ISymbioteIntrinsicTag` name: it is
 // what makes the checker load `intrinsic-elements.ts`, whose `declare global` is the tag alphabet

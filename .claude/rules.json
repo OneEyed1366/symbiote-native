@@ -34,6 +34,31 @@
       "path": "examples/svelte/screens/CanaryScrollHeader.svelte",
       "id": "js-now-in-loop",
       "why": "the busy-wait freezes the JS thread on purpose, so the clock is read on every pass"
+    },
+    {
+      "path": "examples/*/scratch/**",
+      "id": "ts-interface",
+      "why": "mechanical migrator output keeps upstream declarations and is regenerated, not hand-maintained app code"
+    },
+    {
+      "path": "examples/*/scratch/**",
+      "id": "ts-type-prefix",
+      "why": "mechanical migrator output keeps upstream public type names verbatim for API parity"
+    },
+    {
+      "path": "examples/*/scratch/**",
+      "id": "js-name-version-suffix",
+      "why": "mechanical migrator output keeps upstream local names verbatim so regeneration stays deterministic"
+    },
+    {
+      "path": "examples/*/scratch/**",
+      "id": "js-compound-condition",
+      "why": "mechanical migrator output keeps upstream control flow for behavioral parity and is not hand-maintained"
+    },
+    {
+      "path": "packages/react-migrator/src/port/vue-sfc/hooks.ts",
+      "id": "js-double-loop",
+      "why": "every state read is rewritten before the first setter call is replaced, one loop crashes babel"
     }
   ]
 }

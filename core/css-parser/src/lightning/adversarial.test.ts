@@ -21,12 +21,19 @@ function nestedMedia(depth: number): string {
 describe('a hostile stylesheet', () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-  it.each([10, 100])('compiles %i levels of nested `@media` in bounded time', depth => {
-    expect(elapsedMs(() => compile(nestedMedia(depth)))).toBeLessThan(SLOW_MS);
-  });
+  it.each([10, 100])(
+    'compiles %i levels of nested `@media` in bounded time',
+    depth => {
+      expect(elapsedMs(() => compile(nestedMedia(depth)))).toBeLessThan(
+        SLOW_MS,
+      );
+    },
+  );
 
   it('names the file when nesting overflows the stack of `lightningcss`', () => {
-    expect(() => compile(nestedMedia(500))).toThrow(/adversarial\.css: .*nest too deeply/);
+    expect(() => compile(nestedMedia(500))).toThrow(
+      /adversarial\.css: .*nest too deeply/,
+    );
   });
 
   it('keeps a nested `@media` as one condition per level of `and`', () => {
@@ -37,15 +44,24 @@ describe('a hostile stylesheet', () => {
   });
 
   it('compiles a long `and` chain in one query in bounded time', () => {
-    const query = Array.from({ length: 2_000 }, () => '(min-width: 1px)').join(' and ');
+    const query = Array.from({ length: 2_000 }, () => '(min-width: 1px)').join(
+      ' and ',
+    );
 
-    expect(elapsedMs(() => compile(`@media ${query} { .a { color: red } }`))).toBeLessThan(SLOW_MS);
+    expect(
+      elapsedMs(() => compile(`@media ${query} { .a { color: red } }`)),
+    ).toBeLessThan(SLOW_MS);
   });
 
   it('compiles a long comma list in one query in bounded time', () => {
-    const query = Array.from({ length: 2_000 }, (_, at) => `(min-width: ${at}px)`).join(', ');
+    const query = Array.from(
+      { length: 2_000 },
+      (_, at) => `(min-width: ${at}px)`,
+    ).join(', ');
 
-    expect(elapsedMs(() => compile(`@media ${query} { .a { color: red } }`))).toBeLessThan(SLOW_MS);
+    expect(
+      elapsedMs(() => compile(`@media ${query} { .a { color: red } }`)),
+    ).toBeLessThan(SLOW_MS);
   });
 
   it('compiles ten thousand distinct `@media` rules in bounded time', () => {
@@ -89,7 +105,8 @@ describe('a hostile stylesheet', () => {
   it('compiles three thousand `@property` rules in bounded time', () => {
     const css = Array.from(
       { length: 3_000 },
-      (_, at) => `@property --p${at} {\n  syntax: '<length>';\n  inherits: true;\n  initial-value: 0px;\n}`,
+      (_, at) =>
+        `@property --p${at} {\n  syntax: '<length>';\n  inherits: true;\n  initial-value: 0px;\n}`,
     ).join('\n');
 
     const spent = elapsedMs(() => {
@@ -99,18 +116,28 @@ describe('a hostile stylesheet', () => {
     expect(spent).toBeLessThan(SLOW_MS);
   });
 
-  it.each(['a}b', 'a;b', 'a/*b'])('keeps the string %s whole in an initial value', text => {
-    const { properties } = compile(
-      `@property --s {\n  syntax: '<string>';\n  inherits: true;\n  initial-value: "${text}";\n}`,
-    );
+  it.each(['a}b', 'a;b', 'a/*b'])(
+    'keeps the string %s whole in an initial value',
+    text => {
+      const { properties } = compile(
+        `@property --s {\n  syntax: '<string>';\n  inherits: true;\n  initial-value: "${text}";\n}`,
+      );
 
-    expect(properties).toEqual([
-      { name: '--s', syntax: '<string>', inherits: true, initialValue: `"${text}"` },
-    ]);
-  });
+      expect(properties).toEqual([
+        {
+          name: '--s',
+          syntax: '<string>',
+          inherits: true,
+          initialValue: `"${text}"`,
+        },
+      ]);
+    },
+  );
 
   it('survives an unterminated block, string and comment', () => {
-    expect(() => compile('@media (min-width: 1px) { .a { color: red')).not.toThrow();
+    expect(() =>
+      compile('@media (min-width: 1px) { .a { color: red'),
+    ).not.toThrow();
     expect(() => compile('.a { content: "abc')).not.toThrow();
     expect(() => compile('/* never closed .a { color: red }')).not.toThrow();
   });

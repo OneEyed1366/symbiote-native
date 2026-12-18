@@ -65,6 +65,18 @@ describe('root menu sections', () => {
     expect(sectionOf(ROUTE_NAME.HeaderOptions)).toBe('navigation');
     expect(sectionOf(ROUTE_NAME.StatePersistence)).toBe('navigation');
     expect(sectionOf(ROUTE_NAME.Reanimated)).toBe('packages');
+    for (const route of [
+      'SafeAreaContext',
+      'PagerView',
+      'DateTimePicker',
+      'Picker',
+      'Lottie',
+      'WebView',
+      'Svg',
+      'VectorIcons',
+    ]) {
+      expect(sectionOf(route)).toBe('packages');
+    }
     expect(sectionOf(ROUTE_NAME.Benchmark)).toBe('benchmarks');
   });
 

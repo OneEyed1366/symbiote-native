@@ -37,7 +37,9 @@ describe('a calc() or math function in a style value, with no var()', () => {
   });
 
   it('evaluates a math function nested in a sum', () => {
-    expect(payloadOf({ marginLeft: 'calc(1px + min(1rem, 2px))' }).marginLeft).toBe(3);
+    expect(
+      payloadOf({ marginLeft: 'calc(1px + min(1rem, 2px))' }).marginLeft,
+    ).toBe(3);
   });
 
   it('leaves the property unset for a length mixed with a percentage', () => {

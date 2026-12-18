@@ -1,0 +1,153 @@
+import { ANDROID_DISPLAY, ANDROID_MODE } from './constants';
+import defaultPickers from './picker';
+import type { AndroidNativeProps, DateTimePickerResult } from './types';
+import { sharedPropsValidation } from './utils';
+import invariant from 'invariant';
+import { type processColor } from 'react-native';
+import MaterialDatePickerAndroid from './materialdatepicker';
+import MaterialTimePickerAndroid from './materialtimepicker';
+type Timestamp = number;
+type ProcessedButton = {
+  title: string;
+  textColor: ReturnType<typeof processColor>;
+};
+type OpenParams = {
+  value: Timestamp;
+  display: AndroidNativeProps['display'];
+  is24Hour: AndroidNativeProps['is24Hour'];
+  minimumDate: AndroidNativeProps['minimumDate'];
+  maximumDate: AndroidNativeProps['maximumDate'];
+  minuteInterval: AndroidNativeProps['minuteInterval'];
+  timeZoneOffsetInMinutes: AndroidNativeProps['timeZoneOffsetInMinutes'];
+  timeZoneName: AndroidNativeProps['timeZoneName'];
+  testID: AndroidNativeProps['testID'];
+  firstDayOfWeek: AndroidNativeProps['firstDayOfWeek'];
+  dialogButtons:
+    | {
+        positive: ProcessedButton;
+        negative: ProcessedButton;
+        neutral: ProcessedButton;
+      }
+    | {
+        positive: Omit<
+          NonNullable<AndroidNativeProps['positiveButton']>,
+          'textColor'
+        > & {
+          textColor: import('@symbiote-native/engine').IProcessedColorValue;
+        };
+        neutral: Omit<
+          NonNullable<AndroidNativeProps['neutralButton']>,
+          'textColor'
+        > & {
+          textColor: import('@symbiote-native/engine').IProcessedColorValue;
+        };
+        negative: Omit<
+          NonNullable<AndroidNativeProps['negativeButton']>,
+          'textColor'
+        > & {
+          textColor: import('@symbiote-native/engine').IProcessedColorValue;
+        };
+      };
+  initialInputMode: AndroidNativeProps['initialInputMode'];
+  title: AndroidNativeProps['title'];
+  design?: AndroidNativeProps['design'];
+  fullscreen: AndroidNativeProps['fullscreen'];
+  startOnYearSelection: AndroidNativeProps['startOnYearSelection'];
+};
+export type PresentPickerCallback = (
+  arg0: OpenParams,
+) => Promise<DateTimePickerResult>;
+function getOpenPicker(
+  mode: AndroidNativeProps['mode'],
+  design: AndroidNativeProps['design'],
+): PresentPickerCallback {
+  const pickers = design === 'material' ? materialPickers : defaultPickers;
+  switch (mode) {
+    case ANDROID_MODE.time:
+      return ({
+        value,
+        display,
+        is24Hour,
+        minuteInterval,
+        timeZoneOffsetInMinutes,
+        timeZoneName,
+        dialogButtons,
+        title,
+        initialInputMode,
+      }: OpenParams) =>
+        pickers[mode].open({
+          value,
+          display,
+          minuteInterval,
+          is24Hour,
+          timeZoneOffsetInMinutes,
+          timeZoneName,
+          dialogButtons,
+          title,
+          initialInputMode,
+        });
+    default:
+      return ({
+        value,
+        display,
+        minimumDate,
+        maximumDate,
+        timeZoneOffsetInMinutes,
+        timeZoneName,
+        dialogButtons,
+        testID,
+        firstDayOfWeek,
+        title,
+        initialInputMode,
+        fullscreen,
+        startOnYearSelection,
+      }: OpenParams) =>
+        pickers[ANDROID_MODE.date].open({
+          value,
+          display,
+          minimumDate,
+          maximumDate,
+          timeZoneOffsetInMinutes,
+          timeZoneName,
+          dialogButtons,
+          testID,
+          firstDayOfWeek,
+          title,
+          initialInputMode,
+          fullscreen,
+          startOnYearSelection,
+        });
+  }
+}
+function validateAndroidProps(props: AndroidNativeProps) {
+  sharedPropsValidation({
+    value: props?.value,
+    timeZoneName: props?.timeZoneName,
+    timeZoneOffsetInMinutes: props?.timeZoneOffsetInMinutes,
+    minimumDate: props?.minimumDate,
+    maximumDate: props?.maximumDate,
+  });
+  if (props.design !== 'material') validateMaterial3PropsNotUsed(props);
+  const { mode, display } = props;
+  invariant(
+    !(display === ANDROID_DISPLAY.calendar && mode === ANDROID_MODE.time) &&
+      !(display === ANDROID_DISPLAY.clock && mode === ANDROID_MODE.date),
+    `display: ${display} and mode: ${mode} cannot be used together.`,
+  );
+}
+function validateMaterial3PropsNotUsed(props: AndroidNativeProps) {
+  if (props.initialInputMode)
+    console.warn('initialInputMode prop is not supported in default pickers.');
+  if (props.title !== undefined)
+    console.warn('title prop is not supported in default pickers.');
+  if (props.fullscreen !== undefined)
+    console.warn('fullscreen prop is not supported in default pickers.');
+}
+const materialPickers: {
+  date: typeof MaterialDatePickerAndroid;
+  time: typeof MaterialTimePickerAndroid;
+} = {
+  [ANDROID_MODE.date]: MaterialDatePickerAndroid,
+  [ANDROID_MODE.time]: MaterialTimePickerAndroid,
+};
+export { getOpenPicker, validateAndroidProps, materialPickers };

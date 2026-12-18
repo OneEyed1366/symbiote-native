@@ -9,7 +9,10 @@ function closerWarning(css: string, closer: string): IWarning {
   const before = css.slice(0, offset).split('\n');
   const line = before.length;
   const column = (before[line - 1]?.length ?? 0) + 1;
-  return { message: 'Unexpected token CloseSquareBracket', loc: { line, column } };
+  return {
+    message: 'Unexpected token CloseSquareBracket',
+    loc: { line, column },
+  };
 }
 
 describe('cssWithoutBrokenDeclarations', () => {
@@ -39,7 +42,10 @@ describe('cssWithoutBrokenDeclarations', () => {
 
   it('ignores a warning that is not an unbalanced closer', () => {
     const css = '.a { color: red }';
-    const other: IWarning = { message: 'Unexpected token Semicolon', loc: { line: 1, column: 6 } };
+    const other: IWarning = {
+      message: 'Unexpected token Semicolon',
+      loc: { line: 1, column: 6 },
+    };
 
     expect(cssWithoutBrokenDeclarations(css, [other])).toBeNull();
   });

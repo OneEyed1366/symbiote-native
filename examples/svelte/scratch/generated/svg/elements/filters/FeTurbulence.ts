@@ -1,0 +1,23 @@
+import { keptElement } from '../../kept-element';
+import { type NumberArray, type NumberProp } from '../../lib/extract/types';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeTurbulenceProps {
+  baseFrequency?: NumberArray;
+  numOctaves?: NumberProp;
+  seed?: NumberProp;
+  stitchTiles?: 'stitch' | 'noStitch';
+  type?: 'fractalNoise' | 'turbulence';
+}
+export class FeTurbulenceElement extends FilterPrimitive<FeTurbulenceProps> {
+  static displayName = 'FeTurbulence';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeTurbulence = keptElement(FeTurbulenceElement);
+export default FeTurbulence;

@@ -16,7 +16,12 @@ import type {
 } from 'lightningcss';
 import { mediaLengthPx } from './media-length.ts';
 
-const MEDIA_NUMERIC = ['width', 'height', 'resolution', 'aspect-ratio'] as const;
+const MEDIA_NUMERIC = [
+  'width',
+  'height',
+  'resolution',
+  'aspect-ratio',
+] as const;
 const CONTAINER_NUMERIC = ['width', 'height', 'aspect-ratio'] as const;
 const KEYWORD_FEATURES = [
   'orientation',
@@ -39,8 +44,7 @@ const NO_PREFERENCE = 'no-preference';
 const SCREEN_TYPES = ['all', 'screen'] as const;
 
 type INumericFeature =
-  | (typeof MEDIA_NUMERIC)[number]
-  | (typeof CONTAINER_NUMERIC)[number];
+  (typeof MEDIA_NUMERIC)[number] | (typeof CONTAINER_NUMERIC)[number];
 type IKeywordFeature = (typeof KEYWORD_FEATURES)[number];
 type IScreenType = (typeof SCREEN_TYPES)[number];
 type IMediaComparison = '=' | '>' | '>=' | '<' | '<=';
@@ -79,13 +83,14 @@ const LENGTH = 'length';
 const DPI_PER_DPPX = 96;
 const CM_PER_INCH = 2.54;
 
-const COMPARISONS: Readonly<Record<MediaFeatureComparison, IMediaComparison>> = {
-  equal: '=',
-  'greater-than': '>',
-  'greater-than-equal': '>=',
-  'less-than': '<',
-  'less-than-equal': '<=',
-};
+const COMPARISONS: Readonly<Record<MediaFeatureComparison, IMediaComparison>> =
+  {
+    equal: '=',
+    'greater-than': '>',
+    'greater-than-equal': '>=',
+    'less-than': '<',
+    'less-than-equal': '<=',
+  };
 
 // `400px <= width` reads as `width >= 400px`: the operand sits on the left, so the operator flips
 const FLIPPED: Readonly<Record<IMediaComparison, IMediaComparison>> = {
@@ -115,7 +120,8 @@ function dotsPerPixel(resolution: Resolution): number {
 
 // Kept apart so `scalarOf` stays one branch per value type
 // Infinity does not survive the JSON the conditions ship as, so the largest number stands in
-function quotientOf([top, bottom]: readonly [number, number]): number | undefined {
+function quotientOf([top, bottom]: readonly [number, number]):
+  number | undefined {
   if (top < 0 || bottom < 0) return undefined;
   if (bottom === 0) return top === 0 ? 0 : Number.MAX_VALUE;
   return top / bottom;
@@ -155,19 +161,30 @@ function comparison(
       : scalarOf(value, context);
   const numeric = context.numeric.find(feature => feature === name);
   const keyword = context.keyword.find(feature => feature === name);
-  if (typeof scalar === 'number' && numeric !== undefined) return [operator, numeric, scalar];
-  if (typeof scalar === 'string' && keyword !== undefined) return [operator, keyword, scalar];
-  context.onUnsupported(`${context.atRule} feature \`${name}\``, context.atRule);
+  if (typeof scalar === 'number' && numeric !== undefined)
+    return [operator, numeric, scalar];
+  if (typeof scalar === 'string' && keyword !== undefined)
+    return [operator, keyword, scalar];
+  context.onUnsupported(
+    `${context.atRule} feature \`${name}\``,
+    context.atRule,
+  );
   return undefined;
 }
 
 // A feature on its own is true unless its value is zero or its "off" keyword
-function booleanFeature(name: string, context: IQueryContext): IMediaCondition | undefined {
+function booleanFeature(
+  name: string,
+  context: IQueryContext,
+): IMediaCondition | undefined {
   const numeric = context.numeric.find(feature => feature === name);
   if (numeric !== undefined) return ['>', numeric, 0];
   const keyword = context.keyword.find(feature => feature === name);
   if (keyword === undefined) {
-    context.onUnsupported(`${context.atRule} feature \`${name}\``, context.atRule);
+    context.onUnsupported(
+      `${context.atRule} feature \`${name}\``,
+      context.atRule,
+    );
     return undefined;
   }
   return OFF_KEYWORD_FEATURES.has(keyword)
@@ -176,18 +193,27 @@ function booleanFeature(name: string, context: IQueryContext): IMediaCondition |
 }
 
 function featureToCondition(
-  feature: QueryFeatureFor_MediaFeatureId | QueryFeatureFor_ContainerSizeFeatureId,
+  feature:
+    QueryFeatureFor_MediaFeatureId | QueryFeatureFor_ContainerSizeFeatureId,
   context: IQueryContext,
 ): IMediaCondition | undefined {
   const written = String(feature.name);
-  const name = context.atRule === 'container' ? (CONTAINER_ALIASES[written] ?? written) : written;
+  const name =
+    context.atRule === 'container'
+      ? (CONTAINER_ALIASES[written] ?? written)
+      : written;
   switch (feature.type) {
     case 'boolean':
       return booleanFeature(name, context);
     case 'plain':
       return comparison('=', name, feature.value, context);
     case 'range':
-      return comparison(COMPARISONS[feature.operator], name, feature.value, context);
+      return comparison(
+        COMPARISONS[feature.operator],
+        name,
+        feature.value,
+        context,
+      );
     case 'interval': {
       const start = comparison(
         FLIPPED[COMPARISONS[feature.startOperator]],
@@ -195,11 +221,21 @@ function featureToCondition(
         feature.start,
         context,
       );
-      const end = comparison(COMPARISONS[feature.endOperator], name, feature.end, context);
-      return start === undefined || end === undefined ? undefined : ['&', [start, end]];
+      const end = comparison(
+        COMPARISONS[feature.endOperator],
+        name,
+        feature.end,
+        context,
+      );
+      return start === undefined || end === undefined
+        ? undefined
+        : ['&', [start, end]];
     }
     default:
-      context.onUnsupported(`${context.atRule} feature \`${name}\``, context.atRule);
+      context.onUnsupported(
+        `${context.atRule} feature \`${name}\``,
+        context.atRule,
+      );
       return undefined;
   }
 }
@@ -216,13 +252,18 @@ function conditionToTuple(
       return inner === undefined ? undefined : ['!', inner];
     }
     case 'operation': {
-      const parts = condition.conditions.map(part => conditionToTuple(part, context));
+      const parts = condition.conditions.map(part =>
+        conditionToTuple(part, context),
+      );
       const known = parts.flatMap(part => (part === undefined ? [] : [part]));
       if (known.length < parts.length) return undefined;
       return [condition.operator === 'or' ? '|' : '&', known];
     }
     default:
-      context.onUnsupported(`a ${context.atRule} condition it could not read`, context.atRule);
+      context.onUnsupported(
+        `a ${context.atRule} condition it could not read`,
+        context.atRule,
+      );
       return undefined;
   }
 }
@@ -236,7 +277,9 @@ function queryToCondition(
     return undefined;
   }
   const condition =
-    query.condition == null ? ALWAYS : conditionToTuple(query.condition, context);
+    query.condition == null
+      ? ALWAYS
+      : conditionToTuple(query.condition, context);
   if (condition === undefined) return undefined;
   return query.qualifier === 'not' ? ['!', condition] : condition;
 }
@@ -289,7 +332,8 @@ export function createMediaTracker(context: IMediaContext): IMediaTracker {
   const table: IMediaCondition[] = [];
   const idByCondition = new Map<string, number>();
   const enclosing = new Map<string, IMediaCondition>();
-  const keyOf = (loc: Location2) => `${loc.source_index}:${loc.line}:${loc.column}`;
+  const keyOf = (loc: Location2) =>
+    `${loc.source_index}:${loc.line}:${loc.column}`;
 
   const idOf = (condition: IMediaCondition): number => {
     const key = JSON.stringify(condition);
@@ -306,7 +350,8 @@ export function createMediaTracker(context: IMediaContext): IMediaTracker {
   ): [] | undefined => {
     if (own === undefined) return [];
     const outer = enclosing.get(keyOf(rule.loc));
-    const combined: IMediaCondition = outer === undefined ? own : ['&', [outer, own]];
+    const combined: IMediaCondition =
+      outer === undefined ? own : ['&', [outer, own]];
     for (const child of rule.rules) {
       if ('value' in child && child.value != null && 'loc' in child.value) {
         enclosing.set(keyOf(child.value.loc), combined);

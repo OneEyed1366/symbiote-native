@@ -95,7 +95,15 @@ describe('registerRootVariables', () => {
 
   it('shares a condition id with registerRules, so one flip covers both', () => {
     registerRules(
-      [{ tokens: ['card'], specificity: [0, 1, 0], order: 0, style: { padding: 16 }, cond: 0 }],
+      [
+        {
+          tokens: ['card'],
+          specificity: [0, 1, 0],
+          order: 0,
+          style: { padding: 16 },
+          cond: 0,
+        },
+      ],
       [WIDE],
     );
     registerRootVariables([{ name: '--cols', value: '3', cond: 0 }], [WIDE]);

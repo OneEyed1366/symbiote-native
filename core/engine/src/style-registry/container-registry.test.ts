@@ -31,8 +31,19 @@ const PHONE: IMediaEnvironment = {
 const WIDE_CARD: IMediaCondition = ['@', null, ['>=', 'width', 400]];
 const DARK: IMediaCondition = ['=', 'prefers-color-scheme', 'dark'];
 
-function rule(token: string, style: Record<string, unknown>, cond?: number, order = 0) {
-  return { tokens: [token], specificity: [0, 1, 0] as const, order, style, cond };
+function rule(
+  token: string,
+  style: Record<string, unknown>,
+  cond?: number,
+  order = 0,
+) {
+  return {
+    tokens: [token],
+    specificity: [0, 1, 0] as const,
+    order,
+    style,
+    cond,
+  };
 }
 
 function containerOf(width: number): IContainerLookup {
@@ -68,7 +79,9 @@ describe('resolveClassName - container conditions', () => {
   });
 
   it('hands back the plain object when every container condition is false', () => {
-    expect(resolveClassName('card', containerOf(300))).toBe(resolveClassName('card'));
+    expect(resolveClassName('card', containerOf(300))).toBe(
+      resolveClassName('card'),
+    );
   });
 
   it('merges the answers of a class list per item', () => {
@@ -113,7 +126,9 @@ describe('setMediaEnvironment - container conditions', () => {
       [['&', [WIDE_CARD, DARK]]],
     );
 
-    expect(setMediaEnvironment({ ...PHONE, 'prefers-color-scheme': 'dark' })).toEqual([0]);
+    expect(
+      setMediaEnvironment({ ...PHONE, 'prefers-color-scheme': 'dark' }),
+    ).toEqual([0]);
     expect(resolveClassName('card', containerOf(500))).toEqual({ padding: 16 });
     expect(resolveClassName('card', containerOf(300))).toEqual({});
   });

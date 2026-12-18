@@ -1,0 +1,20 @@
+import { keptElement } from '../../kept-element';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+export interface FeImageProps {
+  href?: string;
+  preserveAspectRatio?: string;
+  crossOrigin?: 'anonymous' | 'use-credentials' | '';
+}
+export class FeImageElement extends FilterPrimitive<FeImageProps> {
+  static displayName = 'FeImage';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeImage = keptElement(FeImageElement);
+export default FeImage;

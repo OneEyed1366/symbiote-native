@@ -1,0 +1,13 @@
+import { PortedComponent } from '../ported-component';
+import type { IColorValue as ColorValue } from '@symbiote-native/svelte';
+import type { NumberProp } from '../lib/extract/types';
+export interface StopProps {
+  stopColor?: ColorValue;
+  stopOpacity?: NumberProp;
+  offset?: NumberProp;
+  parent?: PortedComponent;
+}
+export type IStopHandle = {
+  setNativeProps: () => void;
+};
+export { default } from './Stop.svelte';

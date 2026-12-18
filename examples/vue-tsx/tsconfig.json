@@ -6,6 +6,7 @@
     // real check never saw, because tsconfig.typecheck.json restored it. Same value svelte's and
     // solid's app tsconfigs carry.
     "types": ["node"],
+    "moduleSuffixes": [".android", ""],
     // Vue's JSX is compiled by @vue/babel-plugin-jsx, never by tsc — `preserve` leaves it alone and
     // `jsxImportSource` only tells tsc whose JSX namespace to type-check against. Both override
     // @react-native/typescript-config's React defaults, which would otherwise type every element

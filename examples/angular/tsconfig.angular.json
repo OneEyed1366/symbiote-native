@@ -5,10 +5,15 @@
     // source — declaration files are exempt from TS's rootDir check, so rootDir stays scoped
     // to this directory like every other `examples/*` app.
     "rootDir": ".",
+    "allowJs": true,
     "outDir": "build/angular",
     "baseUrl": "."
   },
   "files": ["src/App.ts", "src/css.d.ts"],
+  "include": [
+    "scratch/generated/svg/lib/extract/*.js",
+    "scratch/generated/svg/fabric/Native*Module.ts"
+  ],
   "exclude": ["build", "e2e", "**/node_modules", "**/Pods"],
   // `ngc --watch` chokidar-watches `angularCompilerOptions.basePath` recursively; left at its
   // default (this file's directory) it also recurses into sibling ios/ and android/ and hits

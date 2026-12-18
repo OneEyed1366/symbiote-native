@@ -51,10 +51,30 @@ const SCROLL_TO_COMMAND = 'scrollTo';
 const SCROLL_TO_END_COMMAND = 'scrollToEnd';
 const FLASH_SCROLL_INDICATORS_COMMAND = 'flashScrollIndicators';
 
-// A class, so the imperative methods share a prototype instead of being allocated per node, and
-// both factories below mint the same hidden class. Fields are `declare`d and assigned in the
-// constructor, the shape V8 and Hermes handle best
-class SymbioteNode implements ISymbioteNode {
+// Методы прокрутки возвращают сам узел или его содержимое без отдельного объекта на каждую ссылку
+abstract class ScrollNodeRefs {
+  getScrollResponder(this: ISymbioteNode): ISymbioteNode {
+    return this;
+  }
+
+  getScrollableNode(this: ISymbioteNode): ISymbioteNode {
+    return this;
+  }
+
+  getNativeScrollRef(this: ISymbioteNode): ISymbioteNode {
+    return this;
+  }
+
+  getInnerViewRef(this: ISymbioteNode): ISymbioteNode | undefined {
+    return this.childHost;
+  }
+
+  getInnerViewNode(this: ISymbioteNode): ISymbioteNode | undefined {
+    return this.childHost;
+  }
+}
+
+class SymbioteNode extends ScrollNodeRefs implements ISymbioteNode {
   declare readonly [BRAND]: true;
   declare component: string;
   declare readonly isText: boolean;
@@ -75,6 +95,7 @@ class SymbioteNode implements ISymbioteNode {
   declare createdBatch: number;
 
   constructor(component: string, isText: boolean) {
+    super();
     // Every field is assigned here, not lazily: present from the constructor, they all keep ONE
     // hidden class for every node
     this[BRAND] = true;
@@ -119,7 +140,7 @@ class SymbioteNode implements ISymbioteNode {
     engineMeasureLayout(this, relativeToNativeNode, onSuccess, onFail);
   }
 
-  setNativeProps(nativeProps: Record<string, unknown>): void {
+  setNativeProps(nativeProps: object): void {
     engineSetNativeProps(this, nativeProps);
   }
 
@@ -151,26 +172,6 @@ class SymbioteNode implements ISymbioteNode {
   flashScrollIndicators(): void {
     dlog('ScrollView.flashScrollIndicators');
     dispatchViewCommand(this, FLASH_SCROLL_INDICATORS_COMMAND, []);
-  }
-
-  getScrollResponder(): ISymbioteNode {
-    return this;
-  }
-
-  getScrollableNode(): ISymbioteNode {
-    return this;
-  }
-
-  getNativeScrollRef(): ISymbioteNode {
-    return this;
-  }
-
-  getInnerViewRef(): ISymbioteNode | undefined {
-    return this.childHost;
-  }
-
-  getInnerViewNode(): ISymbioteNode | undefined {
-    return this.childHost;
   }
 
   scrollResponderZoomTo(rect: IZoomRect, animated?: boolean): void {

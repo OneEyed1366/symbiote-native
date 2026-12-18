@@ -50,12 +50,13 @@ export const PX_PER_LENGTH_UNIT: Readonly<Record<string, number>> = {
   em: ROOT_FONT_PX,
   rem: ROOT_FONT_PX,
 };
-const DPPX_OF_RESOLUTION: Readonly<Record<string, (amount: number) => number>> = {
-  dppx: amount => amount,
-  x: amount => amount,
-  dpi: amount => amount / DPI_PER_DPPX,
-  dpcm: amount => (amount * CM_PER_INCH) / DPI_PER_DPPX,
-};
+const DPPX_OF_RESOLUTION: Readonly<Record<string, (amount: number) => number>> =
+  {
+    dppx: amount => amount,
+    x: amount => amount,
+    dpi: amount => amount / DPI_PER_DPPX,
+    dpcm: amount => (amount * CM_PER_INCH) / DPI_PER_DPPX,
+  };
 
 // `400px <= width` reads as `width >= 400px`, so the operator flips with the sides
 const FLIPPED: Readonly<Record<IMediaComparison, IMediaComparison>> = {
@@ -66,7 +67,11 @@ const FLIPPED: Readonly<Record<IMediaComparison, IMediaComparison>> = {
   '<=': '>=',
 };
 
-function convertUnit(feature: string, amount: number, unit: string): number | undefined {
+function convertUnit(
+  feature: string,
+  amount: number,
+  unit: string,
+): number | undefined {
   if (feature === RESOLUTION) {
     const dots = DPPX_OF_RESOLUTION[unit]?.(amount);
     return dots !== undefined && dots < 0 ? undefined : dots;
@@ -91,13 +96,19 @@ function bareNumberOf(feature: string, value: number): number | undefined {
 // Kept apart so `bareNumberOf` carries the number rules and this one the token kinds
 function numberOf(feature: string, token: IToken): number | undefined {
   if (isRatioToken(token)) {
-    return feature === ASPECT_RATIO ? quotientOf(token.top, token.bottom) : undefined;
+    return feature === ASPECT_RATIO
+      ? quotientOf(token.top, token.bottom)
+      : undefined;
   }
   if (isMathToken(token)) {
-    return feature === RESOLUTION || feature === ASPECT_RATIO ? undefined : token.px;
+    return feature === RESOLUTION || feature === ASPECT_RATIO
+      ? undefined
+      : token.px;
   }
   if (isNumberToken(token)) return bareNumberOf(feature, token.value);
-  return isDimension(token) ? convertUnit(feature, token.value, token.unit) : undefined;
+  return isDimension(token)
+    ? convertUnit(feature, token.value, token.unit)
+    : undefined;
 }
 
 function comparison(
@@ -116,21 +127,33 @@ function comparison(
 }
 
 // `min-width` is `width >=` and `max-width` is `width <=`, which only a numeric feature has
-function plainCondition(name: string, value: IToken): IMediaCondition | undefined {
-  if (name.startsWith(MIN_PREFIX)) return comparison('>=', name.slice(MIN_PREFIX.length), value);
-  if (name.startsWith(MAX_PREFIX)) return comparison('<=', name.slice(MAX_PREFIX.length), value);
+function plainCondition(
+  name: string,
+  value: IToken,
+): IMediaCondition | undefined {
+  if (name.startsWith(MIN_PREFIX))
+    return comparison('>=', name.slice(MIN_PREFIX.length), value);
+  if (name.startsWith(MAX_PREFIX))
+    return comparison('<=', name.slice(MAX_PREFIX.length), value);
   return comparison('=', name, value);
 }
 
 function isOperand(token: IToken | undefined): token is IToken {
-  return isNumberToken(token) || isDimension(token) || isRatioToken(token) || isMathToken(token);
+  return (
+    isNumberToken(token) ||
+    isDimension(token) ||
+    isRatioToken(token) ||
+    isMathToken(token)
+  );
 }
 
 // A feature on its own is true unless its value is zero or its "off" keyword
 function booleanCondition(name: string): IMediaCondition | undefined {
   if (isNumericFeature(name) || name === ASPECT_RATIO) return ['>', name, 0];
   if (!isKeywordFeature(name)) return undefined;
-  return OFF_KEYWORD_FEATURES.has(name) ? ['!', ['=', name, NO_PREFERENCE]] : ['&', []];
+  return OFF_KEYWORD_FEATURES.has(name)
+    ? ['!', ['=', name, NO_PREFERENCE]]
+    : ['&', []];
 }
 
 function operatorOf(token: IToken | undefined): IMediaComparison | undefined {
@@ -143,17 +166,22 @@ function sideCondition(
   operator: IMediaComparison | undefined,
   value: IToken | undefined,
 ): IMediaCondition | undefined {
-  if (!isIdent(name) || operator === undefined || !isOperand(value)) return undefined;
+  if (!isIdent(name) || operator === undefined || !isOperand(value))
+    return undefined;
   return comparison(operator, name.text, value);
 }
 
-function flippedOperatorOf(token: IToken | undefined): IMediaComparison | undefined {
+function flippedOperatorOf(
+  token: IToken | undefined,
+): IMediaComparison | undefined {
   const operator = operatorOf(token);
   return operator === undefined ? undefined : FLIPPED[operator];
 }
 
 // `name op value`, `value op name` or an interval `value op name op value`
-function rangeCondition(tokens: readonly IToken[]): IMediaCondition | undefined {
+function rangeCondition(
+  tokens: readonly IToken[],
+): IMediaCondition | undefined {
   const [first, firstOp, second, secondOp, third] = tokens;
   if (tokens.length === RANGE_LENGTH && isIdent(first)) {
     return sideCondition(first, operatorOf(firstOp), second);
@@ -161,7 +189,9 @@ function rangeCondition(tokens: readonly IToken[]): IMediaCondition | undefined 
   const start = sideCondition(second, flippedOperatorOf(firstOp), first);
   if (tokens.length === RANGE_LENGTH) return start;
   const end = sideCondition(second, operatorOf(secondOp), third);
-  return start === undefined || end === undefined ? undefined : ['&', [start, end]];
+  return start === undefined || end === undefined
+    ? undefined
+    : ['&', [start, end]];
 }
 
 function isEdge(token: IToken | undefined): boolean {
@@ -175,7 +205,8 @@ function isFeatureShape(tokens: readonly IToken[]): boolean {
   if (tokens.length === RANGE_LENGTH && isPunct(second, COLON)) {
     return isIdent(first) && third !== undefined;
   }
-  if (tokens.length !== RANGE_LENGTH && tokens.length !== INTERVAL_LENGTH) return false;
+  if (tokens.length !== RANGE_LENGTH && tokens.length !== INTERVAL_LENGTH)
+    return false;
   return tokens.every((token, at) =>
     at % 2 === 0 ? isEdge(token) : operatorOf(token) !== undefined,
   );
@@ -194,5 +225,8 @@ export function parseFeature(tokens: readonly IToken[]): IPart | undefined {
       condition: plainCondition(first.text, third),
     };
   }
-  return { text: `(${tokens.map(tokenText).join(' ')})`, condition: rangeCondition(tokens) };
+  return {
+    text: `(${tokens.map(tokenText).join(' ')})`,
+    condition: rangeCondition(tokens),
+  };
 }

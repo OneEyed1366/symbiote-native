@@ -56,8 +56,16 @@ describe('evaluateMedia - container leaf', () => {
   });
 
   it('calls a square container portrait', () => {
-    const portrait: IMediaCondition = ['@', null, ['=', 'orientation', 'portrait']];
-    const landscape: IMediaCondition = ['@', null, ['=', 'orientation', 'landscape']];
+    const portrait: IMediaCondition = [
+      '@',
+      null,
+      ['=', 'orientation', 'portrait'],
+    ];
+    const landscape: IMediaCondition = [
+      '@',
+      null,
+      ['=', 'orientation', 'landscape'],
+    ];
 
     expect(holds(portrait, { width: 100, height: 100 })).toBe(true);
     expect(holds(landscape, { width: 100, height: 100 })).toBe(false);
@@ -93,7 +101,10 @@ describe('evaluateMedia - container leaf', () => {
   it('joins with a media leaf', () => {
     const both: IMediaCondition = [
       '&',
-      [['@', null, ['>=', 'width', 400]], ['<=', 'width', 400]],
+      [
+        ['@', null, ['>=', 'width', 400]],
+        ['<=', 'width', 400],
+      ],
     ];
 
     expect(holds(both, { width: 500, height: 100 })).toBe(true);

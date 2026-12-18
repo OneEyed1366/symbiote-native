@@ -24,8 +24,9 @@ import './register';
 
 export { mount, unmount } from './render';
 export { RootTagContext } from './root-tag-context';
-export { findNodeHandle } from './host-instance';
+export { findNodeHandle, hostInstance } from './host-instance';
 export type { IHostInstance } from './host-instance';
+export { flushScheduledCommits } from '@symbiote-native/engine';
 
 export * from './components';
 
@@ -148,16 +149,19 @@ export {
 // the engine does, never a bare console.log.
 export { dlog, isDebug } from '@symbiote-native/engine';
 export type {
+  IStyleProp,
   IViewStyle,
   ITextStyle,
   IFlexAlign,
   IFlexJustify,
+  INativeSyntheticEvent,
   ISymbioteEvent,
   ISymbioteNode,
   IRootTag,
   INativeViewConfig,
   INativeViewConfigSource,
   IColorValue,
+  IProcessedColorValue,
   IOpaqueColorValue,
   IDynamicColorIOSTuple,
   IPixelRatioStatic,

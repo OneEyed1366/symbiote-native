@@ -48,7 +48,10 @@ function negate(part: IPart): IPart {
   };
 }
 
-function joinParts(parts: readonly IPart[], word: typeof AND | typeof OR): IPart {
+function joinParts(
+  parts: readonly IPart[],
+  word: typeof AND | typeof OR,
+): IPart {
   const conditions = parts.flatMap(part =>
     part.condition === undefined ? [] : [part.condition],
   );
@@ -89,13 +92,20 @@ function parseInParens(cursor: ICursor): IPart | undefined {
   cursor.at += 1;
   const next = peek(cursor);
   const isNested = isPunct(next, OPEN) || isIdent(next, NOT);
-  const part = isNested ? parseCondition(cursor, true) : parseFeature(takeBalanced(cursor));
+  const part = isNested
+    ? parseCondition(cursor, true)
+    : parseFeature(takeBalanced(cursor));
   if (part === undefined) return undefined;
   closeParen(cursor);
-  return isNested ? { text: `(${part.text})`, condition: part.condition } : part;
+  return isNested
+    ? { text: `(${part.text})`, condition: part.condition }
+    : part;
 }
 
-function chainWord(cursor: ICursor, allowOr: boolean): typeof AND | typeof OR | undefined {
+function chainWord(
+  cursor: ICursor,
+  allowOr: boolean,
+): typeof AND | typeof OR | undefined {
   if (isIdent(peek(cursor), AND)) return AND;
   return allowOr && isIdent(peek(cursor), OR) ? OR : undefined;
 }
@@ -135,7 +145,8 @@ function typedText(
 // `[not | only] type [and condition]`
 function parseTyped(cursor: ICursor): IPart | undefined {
   const lead = peek(cursor);
-  const qualifier = isIdent(lead, NOT) || isIdent(lead, ONLY) ? lead.text : undefined;
+  const qualifier =
+    isIdent(lead, NOT) || isIdent(lead, ONLY) ? lead.text : undefined;
   if (qualifier !== undefined) cursor.at += 1;
   const type = peek(cursor);
   if (!isIdent(type) || RESERVED_TYPES.includes(type.text)) return undefined;
@@ -156,7 +167,10 @@ function parseTyped(cursor: ICursor): IPart | undefined {
 
 function startsWithCondition(cursor: ICursor): boolean {
   const first = peek(cursor);
-  return isPunct(first, OPEN) || (isIdent(first, NOT) && isPunct(peek(cursor, 1), OPEN));
+  return (
+    isPunct(first, OPEN) ||
+    (isIdent(first, NOT) && isPunct(peek(cursor, 1), OPEN))
+  );
 }
 
 function parseQuery(tokens: readonly IToken[]): IPart {
@@ -191,5 +205,8 @@ export function parseMediaQueryList(source: string): IParsedMediaList {
   if (conditions.length < queries.length) return { text, condition: undefined };
   const answered = conditions.filter(condition => condition !== NEVER);
   if (answered.length === 0) return { text, condition: NEVER };
-  return { text, condition: answered.length === 1 ? answered[0] : ['|', answered] };
+  return {
+    text,
+    condition: answered.length === 1 ? answered[0] : ['|', answered],
+  };
 }

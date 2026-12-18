@@ -11,10 +11,7 @@
 // linked output as a plain `.mjs` — pure `ɵɵdefineComponent`, no decorators, the shape Metro hands
 // Hermes — imports it, and MOUNTS it on the real engine.
 //
-// The unmatched arm is the positive control and it is what makes the matched one mean anything: the
-// same callback through `[style]` must reach the styling engine and DIE there, with Angular's own
-// "Unsupported styling type: function". Without it, a clean matched arm is equally produced by a
-// harness that compiled nothing.
+// Angular must reject the same callback through `[style]` or an empty build could pass
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import {
@@ -55,7 +52,7 @@ const babel: {
 } = require_('@babel/core');
 const linker: unknown = require_('../babel-linker.cjs');
 
-const ROOT_TAG = 9483;
+const ROOT_TAG = 9_483;
 const fabric = installRecordingFabric();
 const live = createLiveTree(fabric);
 const tick = (): Promise<void> =>
@@ -181,11 +178,7 @@ beforeAll(() => {
       skipLibCheck: true,
       compilationMode: 'partial',
       strictTemplates: true,
-      // The adapter reads `process.env`, and `performCompilation` stops at the first unhappy STAGE:
-      // one stray TS error means the template checker never runs and nothing is emitted, which
-      // reads as "the compiler had nothing to say" (`test-harness-false-greens.md` §30). typeRoots
-      // is explicit because the fixtures sit under `build/`, where the default upward walk finds
-      // the package's own `node_modules/@types` only by luck of depth.
+      // Without Node types under `build/`, `process.env` stops `ngc` before template checks
       types: ['node'],
       typeRoots: [join(here, '../node_modules/@types')],
       outDir: OUT_DIR,
@@ -213,7 +206,7 @@ beforeAll(() => {
     writeFileSync(file, out?.code ?? '');
     linkedModulePath.set(name, file);
   }
-});
+}, 30_000);
 
 afterAll(() => {
   unmount(ROOT_TAG);

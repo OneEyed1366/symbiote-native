@@ -24,7 +24,10 @@ import {
 import { setTreeHost, treeHost, type ITreeHost } from '../tree-host';
 
 const fabric = installRecordingFabric();
-let nextRootTag = 9500;
+let nextRootTag = 9_500;
+// The two flags of `setIsJSResponder` on a grant
+const IS_RESPONDER = true;
+const BLOCKS_NATIVE_RESPONDER = true;
 
 function mounted() {
   const surface = createSurface((nextRootTag += 1));
@@ -85,11 +88,8 @@ describe('an imperative call is routed to the tree host', () => {
     });
   });
 
-  // Driven by a real touch rather than by calling the wrapper, because the defect was at the CALL
-  // SITE: the handover read `committedRecordOf(node).handle` and handed that to the Fabric slot. On
-  // a device that is the placeholder, so the first scroll of the session redboxed with `Value state
-  // is nullptr` — while every responder test here stayed green, the applier's handle being a real
-  // fake-Fabric node.
+  // A real touch, т.к. the defect was at the call site: it handed the Fabric slot the record's
+  // handle, which is a placeholder on a device and a real fake-Fabric node headlessly
   it('claims the gesture through the host, from a real grant', () => {
     const node = mounted();
     setEventListener(node, 'startShouldSetResponder', () => true);
@@ -97,7 +97,11 @@ describe('an imperative call is routed to the tree host', () => {
 
     withSpiedHost(spies => {
       fabric.fireEvent(node, 'topTouchStart');
-      expect(spies.setIsJSResponder).toHaveBeenCalledWith(node, true, true);
+      expect(spies.setIsJSResponder).toHaveBeenCalledWith(
+        node,
+        IS_RESPONDER,
+        BLOCKS_NATIVE_RESPONDER,
+      );
     });
 
     // The responder is a module singleton: end the gesture or the next test starts owned.

@@ -49,7 +49,10 @@ describe('a var() against declarations on the node chain, in the real engine', (
 
   it('reads a declaration the node made itself', () => {
     clearGlobalStyles();
-    const node = view({ '--accent': '#0000ff', backgroundColor: 'var(--accent)' });
+    const node = view({
+      '--accent': '#0000ff',
+      backgroundColor: 'var(--accent)',
+    });
     mount(node);
 
     expect(paintOf(node)).toBe(0xff_00_00_ff);

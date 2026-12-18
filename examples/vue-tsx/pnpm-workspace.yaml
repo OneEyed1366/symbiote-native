@@ -1,0 +1,9 @@
+allowBuilds:
+  '@parcel/watcher': set this to true or false
+  detox: set this to true or false
+  dtrace-provider: set this to true or false
+minimumReleaseAgeExclude:
+  - '@symbiote-native/components@3.3.1'
+  - '@symbiote-native/css-parser@0.6.1'
+  - '@symbiote-native/engine@1.9.0'
+  - '@symbiote-native/vue@3.6.1'

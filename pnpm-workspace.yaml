@@ -123,6 +123,8 @@ catalog:
   esbuild: 0.28.1
   typescript: ~6.0.0
   vitest: ^4.1.9
+  # Pinned to the installed `vitest`: the provider refuses another version of it
+  '@vitest/coverage-v8': 4.1.10
   eslint: ^10.6.0
   prettier: ^3.9.1
   # Root reads `examples/svelte/.prettierrc.js`; prettier loads its `plugins` for every covered file
@@ -223,7 +225,9 @@ catalog:
   # Exact pin: `@symbiote-native/navigation` vendors its codegen specs, so a newer consumer install
   # would use native types our snapshot never generated (rule `native-proxy-package-files`)
   react-native-screens: 4.30.0
-  react-native-safe-area-context: ^5.5.2
+  # Exact pins: `packages/react-migrator` asserts hook counts and an upstream render against them
+  react-native-safe-area-context: 5.11.1
+  react-native-keyboard-controller: 1.24.0
   # Exact pins: packages/reanimated imports hook helpers that Reanimated does not publish
   # (`src/hook/*Common`), so a caret range could resolve a release where they moved
   react-native-reanimated: 4.7.2
@@ -384,8 +388,12 @@ catalog:
   # react-native's own dependency (its asset registry) — pinned as a direct dependency of
   # packages/asset for the same "explicit over transitive" reason as the invariant pin below.
   '@react-native/assets-registry': 0.86.0
+  # Types of `@react-native/assets`, which upstream expo-asset declares against
+  '@types/react-native__assets': 1.0.3
   # Full `FontSource` parity comes via `packages/asset`
   expo-font: 57.0.4
+  # Upstream for the migrator oracle only, `packages/auth-session` ships its own port
+  expo-auth-session: 57.0.17
   # Version matches the npm `latest`
   expo-age-range: 57.0.5
   # Same exact-pin reasoning: packages/app-integrity depends on @expo/app-integrity ONLY for its
@@ -412,6 +420,17 @@ catalog:
   invariant: ^2.2.4
   '@types/invariant': ^2.2.37
   '@babel/core': ^7.25.2
+  '@babel/parser': ^7.29.0
+  '@babel/types': ^7.29.0
+  '@babel/traverse': ^7.29.0
+  '@babel/generator': ^7.29.0
+  '@types/babel__traverse': ^7.28.0
+  '@types/babel__generator': ^7.27.0
+  # What `vue-tsc` is built on, for the migrator's type check of a generated `.vue` file
+  '@vue/language-core': 3.3.14
+  '@volar/typescript': 2.4.30
+  # Exact pin: a beta whose compile output `packages/react-migrator` reads helper by helper
+  '@vidact/compiler': 0.2.0-beta.11
   # The pair that lets Vitest read react-native's own Flow source (vitest.config.ts). The parser
   # swap is NOT optional: @babel/preset-flow is behind Flow's syntax and dies on the conditional
   # type in flattenStyle.js, so RN compiles itself with Hermes' parser and so do we.

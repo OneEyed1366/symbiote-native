@@ -6,6 +6,8 @@
 
 import { dlog, isDebug } from '../debug';
 import { setIsJSResponder } from '../imperative';
+import { recordSetReleaseMark } from '../mutation-buffer';
+import { noteNodeBinding } from '../node-binding-gate';
 import { hasListenerFor, type ISymbioteNode } from '../node';
 import { callOwnListener, lowestCommonAncestor, pathToRoot } from './delivery';
 import {
@@ -20,6 +22,16 @@ import {
 // The node that claimed the responder for the in-flight touch, or undefined when nobody did.
 // Receives move and release/terminate
 let currentResponder: ISymbioteNode | undefined;
+
+// Без метки обход при удалении пропускает вложенные узлы без тега
+const markedOwners = new WeakSet<ISymbioteNode>();
+
+export function markGestureOwner(node: ISymbioteNode): void {
+  if (markedOwners.has(node)) return;
+  markedOwners.add(node);
+  noteNodeBinding();
+  recordSetReleaseMark(node);
+}
 
 export function heldResponder(): ISymbioteNode | undefined {
   return currentResponder;
@@ -84,9 +96,7 @@ export function releaseResponderToNative(node: ISymbioteNode): void {
 
 // The slice of the target's ancestry the negotiation may ask, plus the node it must not ask
 
-// ONE WALK, and the common case never needs a second: while a finger stays inside the view that
-// claimed it, the responder IS an ancestor of the target, so the scope RN computes as a lowest
-// common ancestor is already in the target's own path and an index lookup answers it
+// Пока палец внутри владельца жеста, общий предок уже есть в `targetPath`
 function scopeFor(target: ISymbioteNode): {
   path: ISymbioteNode[];
   skip: ISymbioteNode | undefined;
@@ -167,6 +177,7 @@ export function negotiateResponder(
       dlog(`responder ${phase}: ${wants.component} already holds it`);
     return;
   }
+  markGestureOwner(wants);
   if (currentResponder === undefined) grantTo(wants, nativeEvent);
   else transferTo(currentResponder, wants, nativeEvent);
 }

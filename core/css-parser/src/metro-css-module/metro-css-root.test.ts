@@ -46,7 +46,10 @@ describe('compileCssFile with :root variables', () => {
   });
 
   it('emits no call and no import for a file without :root variables', async () => {
-    const { code } = await compileCssFile('.card { padding: 4px }', 'plain.css');
+    const { code } = await compileCssFile(
+      '.card { padding: 4px }',
+      'plain.css',
+    );
 
     expect(rootCallOf(code)).toBeUndefined();
     expect(code).not.toContain('registerRootVariables');
@@ -55,6 +58,8 @@ describe('compileCssFile with :root variables', () => {
   it('keeps the call in a .module.css file too', async () => {
     const { code } = await compileCssFile(TOKENS, 'Tokens.module.css');
 
-    expect(rootCallOf(code.replace(/^export default .*$/m, ''))?.variables).toHaveLength(3);
+    expect(
+      rootCallOf(code.replace(/^export default .*$/m, ''))?.variables,
+    ).toHaveLength(3);
   });
 });

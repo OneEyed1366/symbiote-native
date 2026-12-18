@@ -13,7 +13,8 @@ type IRegistration = { rules: unknown; conditions: unknown };
 // Runs the emitted `registerRules(...)` statement with a recorder, the way the bundle calls it
 function registrationOf(code: string): IRegistration {
   const call = /^registerRules\(.*\);$/m.exec(code)?.[0];
-  if (call === undefined) throw new Error('no registerRules(...) statement emitted');
+  if (call === undefined)
+    throw new Error('no registerRules(...) statement emitted');
   const seen: IRegistration = { rules: undefined, conditions: undefined };
   new Function('registerRules', call)((rules: unknown, conditions: unknown) => {
     seen.rules = rules;

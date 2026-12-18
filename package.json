@@ -60,6 +60,7 @@
     "@changesets/cli": "catalog:",
     "@eslint/js": "catalog:",
     "@eslint/json": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "babel-plugin-syntax-hermes-parser": "catalog:",
     "esbuild": "catalog:",
     "eslint": "catalog:",

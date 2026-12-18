@@ -4,7 +4,10 @@ import { resolveStructuredStyle } from './structured-style';
 
 describe('resolveStructuredStyle', () => {
   it('leaves a text holding a var() raw, for the engine to parse after substituting', () => {
-    const style = { transform: 'translateX(var(--d))', filter: 'blur(var(--b))' };
+    const style = {
+      transform: 'translateX(var(--d))',
+      filter: 'blur(var(--b))',
+    };
     expect(resolveStructuredStyle(style)).toBe(style);
   });
 

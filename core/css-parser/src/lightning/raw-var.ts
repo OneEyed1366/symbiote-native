@@ -9,7 +9,10 @@ import type { IDeclarationContext, IStyleObject } from './style-types.ts';
 
 const PROPERTY = { custom: 'custom', unparsed: 'unparsed' } as const;
 
-type ICustomDeclaration = Extract<Declaration, { property: typeof PROPERTY.custom }>;
+type ICustomDeclaration = Extract<
+  Declaration,
+  { property: typeof PROPERTY.custom }
+>;
 type IUnparsedDeclaration = Extract<
   Declaration,
   { property: typeof PROPERTY.unparsed }
@@ -24,7 +27,11 @@ const EXTRA_RN_KEYS: Record<string, string> = {
 };
 
 function rnKeyFor(cssProperty: string): string | null {
-  return PROPERTY_TABLE[cssProperty]?.rnProperty ?? EXTRA_RN_KEYS[cssProperty] ?? null;
+  return (
+    PROPERTY_TABLE[cssProperty]?.rnProperty ??
+    EXTRA_RN_KEYS[cssProperty] ??
+    null
+  );
 }
 
 export function isCustomDeclaration(
@@ -86,12 +93,19 @@ function containerKeywordToStyle(
   const cssProperty = declaration.value.propertyId.property;
   const reset = CONTAINER_RESET[cssProperty];
   const [first, ...rest] = declaration.value.value;
-  if (reset === undefined || first === undefined || rest.length > 0) return undefined;
-  if (first.type !== TOKEN_KIND.token || first.value.type !== TOKEN_KIND.ident) return undefined;
+  if (reset === undefined || first === undefined || rest.length > 0)
+    return undefined;
+  if (first.type !== TOKEN_KIND.token || first.value.type !== TOKEN_KIND.ident)
+    return undefined;
 
   const keyword = first.value.value.toLowerCase();
-  if (keyword === RESET_KEYWORD.initial || keyword === RESET_KEYWORD.unset) return reset;
-  warnDrop(context, cssProperty, `"${keyword}" needs the style of a parent, which a class rule lacks`);
+  if (keyword === RESET_KEYWORD.initial || keyword === RESET_KEYWORD.unset)
+    return reset;
+  warnDrop(
+    context,
+    cssProperty,
+    `"${keyword}" needs the style of a parent, which a class rule lacks`,
+  );
   return {};
 }
 

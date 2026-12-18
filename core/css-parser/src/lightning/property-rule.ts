@@ -8,7 +8,11 @@ const SYNTAX = /(?:^|[\s;])syntax\s*:\s*(?:"([^"]*)"|'([^']*)')/;
 const INITIAL = /(?:^|[\s;])initial-value\s*:\s*/;
 
 // The first of `stops` outside a string, or -1, so a `}` or `;` inside a string ends nothing
-function indexOutsideStrings(text: string, stops: string, from: number): number {
+function indexOutsideStrings(
+  text: string,
+  stops: string,
+  from: number,
+): number {
   let quote: string | undefined;
   for (let at = from; at < text.length; at += 1) {
     const char = text.charAt(at);
@@ -43,7 +47,10 @@ export function propertyRuleOf(
   const initialAt = INITIAL.exec(body);
   const from = initialAt === null ? -1 : initialAt.index + initialAt[0].length;
   const end = from === -1 ? -1 : indexOutsideStrings(body, ';', from);
-  const initial = from === -1 ? undefined : body.slice(from, end === -1 ? undefined : end).trim();
+  const initial =
+    from === -1
+      ? undefined
+      : body.slice(from, end === -1 ? undefined : end).trim();
   return {
     name: rule.name,
     syntax: syntax[1] ?? syntax[2] ?? '',

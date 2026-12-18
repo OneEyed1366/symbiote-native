@@ -4,6 +4,17 @@ import type {
   IScreenOptionsResolver,
 } from '@symbiote-native/navigation/react';
 import { ROUTE_NAME } from '../routes';
+import { LINE_COLOR } from '../navigation-lines';
+import { SafeAreaContextScreen } from './SafeAreaContextScreen';
+import {
+  PickerScreen,
+  LottieScreen,
+  WebViewScreen,
+  SvgScreen,
+  VectorIconsScreen,
+} from './PackageViews';
+import { DateTimePickerScreen } from './DateTimePickerScreen';
+import { PagerViewScreen } from './PagerViewScreen';
 import type { IRouteName } from '../routes';
 import {
   DeepLinkingScreen,
@@ -55,6 +66,78 @@ type IDemoScreen = {
 
 // The recipe screens, App.tsx registers each one on the stack beside the older demos
 export const DEMO_SCREENS: readonly IDemoScreen[] = [
+  {
+    name: ROUTE_NAME.Picker,
+    component: PickerScreen,
+    options: {
+      title: 'Picker',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.Lottie,
+    component: LottieScreen,
+    options: {
+      title: 'Lottie',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.WebView,
+    component: WebViewScreen,
+    options: {
+      title: 'WebView',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.Svg,
+    component: SvgScreen,
+    options: {
+      title: 'SVG',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.VectorIcons,
+    component: VectorIconsScreen,
+    options: {
+      title: 'Vector Icons',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.DateTimePicker,
+    component: DateTimePickerScreen,
+    options: {
+      title: 'Date and time',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.PagerView,
+    component: PagerViewScreen,
+    options: {
+      title: 'Pager View',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.presentation,
+    },
+  },
+  {
+    name: ROUTE_NAME.SafeAreaContext,
+    component: SafeAreaContextScreen,
+    options: {
+      title: 'Safe Area Context',
+      headerShown: true,
+      headerTintColor: LINE_COLOR.structure,
+    },
+  },
   {
     name: ROUTE_NAME.NativeTabs,
     component: NativeTabsScreen,

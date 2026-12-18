@@ -5,18 +5,26 @@ import { scopedStyles } from './scoped-styles';
 
 const preprocess = scopedStyles();
 const FILENAME = '/repo/src/Card.svelte';
-const GAP = '@property --gap { syntax: "<length>"; inherits: false; initial-value: 8px; }';
+const GAP =
+  '@property --gap { syntax: "<length>"; inherits: false; initial-value: 8px; }';
 
 async function run(source: string): Promise<string> {
-  const { code } = await preprocess.markup({ content: source, filename: FILENAME });
+  const { code } = await preprocess.markup({
+    content: source,
+    filename: FILENAME,
+  });
   return code;
 }
 
 describe('scopedStyles with @property rules', () => {
   it('imports and calls the registration next to the rules', async () => {
-    const code = await run(`<View class="card" />\n<style>${GAP} .card { padding: var(--gap); }</style>\n`);
+    const code = await run(
+      `<View class="card" />\n<style>${GAP} .card { padding: var(--gap); }</style>\n`,
+    );
 
-    expect(code).toContain('registerProperties as __symbioteRegisterProperties');
+    expect(code).toContain(
+      'registerProperties as __symbioteRegisterProperties',
+    );
     expect(code).toContain(
       '__symbioteRegisterProperties([{"name":"--gap","syntax":"<length>","inherits":false,"initialValue":"8px"}]);',
     );
@@ -39,7 +47,9 @@ describe('scopedStyles with @property rules', () => {
   });
 
   it('emits nothing for a file without @property', async () => {
-    const code = await run('<View class="card" />\n<style>.card { padding: 4px; }</style>\n');
+    const code = await run(
+      '<View class="card" />\n<style>.card { padding: 4px; }</style>\n',
+    );
 
     expect(code).not.toContain('RegisterProperties');
   });

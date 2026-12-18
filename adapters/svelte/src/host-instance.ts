@@ -5,19 +5,14 @@ import {
   componentOf,
   getNativeTag,
   isSymbioteNode,
-  toPublicInstance,
   dlog,
-  type IHostInstance,
 } from '@symbiote-native/engine';
 
 export type { IHostInstance } from '@symbiote-native/engine';
 
-// The typed handle (`measure`, `setNativeProps`, `focus`) of an element ref
-// The parameter is `unknown` and the guard narrows it, as the ref type svelte2tsx emits comes
-// from `lib.dom` tag maps that cannot be augmented, so app code would need an `as` cast
-export function hostInstance(ref: unknown): IHostInstance | undefined {
-  return isSymbioteNode(ref) ? toPublicInstance(ref) : undefined;
-}
+// The ref type svelte2tsx emits comes from `lib.dom` tag maps that cannot be augmented,
+// so app code reaches the node through this guard instead of an `as` cast
+export { hostInstance } from '@symbiote-native/engine';
 
 export function findNodeHandle(componentOrHandle: unknown): number | null {
   if (componentOrHandle === null || componentOrHandle === undefined)

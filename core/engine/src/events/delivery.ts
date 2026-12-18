@@ -89,6 +89,22 @@ export function hasListenerInPath(
   return false;
 }
 
+// One per dispatch, so what one listener prevents every later one reads
+function eventFlags() {
+  let isPrevented = false;
+  let persisted = false;
+  return {
+    persist: (): void => {
+      persisted = true;
+    },
+    isPersistent: (): boolean => persisted,
+    preventDefault: (): void => {
+      isPrevented = true;
+    },
+    isDefaultPrevented: (): boolean => isPrevented,
+  };
+}
+
 // Invoke one node's own listener (no bubbling) and hand back its return value, so the responder
 // negotiation can read the boolean from `onStartShouldSetResponder`
 export function callOwnListener(
@@ -104,6 +120,7 @@ export function callOwnListener(
     currentTarget: node,
     nativeEvent,
     stopPropagation: () => {},
+    ...eventFlags(),
   });
 }
 
@@ -129,12 +146,14 @@ export function bubble(
   const stopPropagation = (): void => {
     stopped = true;
   };
+  const flag = eventFlags();
   const eventAt = (node: ISymbioteNode): ISymbioteEvent => ({
     type: listenerName,
     target,
     currentTarget: node,
     nativeEvent,
     stopPropagation,
+    ...flag,
   });
 
   // Built target -> root once, then read in reverse for capture and forward for bubble. Re-walking
@@ -149,7 +168,9 @@ export function bubble(
     listener(eventAt(node));
   };
   const bubbleAt = (node: ISymbioteNode): void => {
-    const listener = isAnchor(node) ? undefined : listenerFor(node, listenerName);
+    const listener = isAnchor(node)
+      ? undefined
+      : listenerFor(node, listenerName);
     listener?.(eventAt(node));
   };
 
@@ -178,5 +199,6 @@ export function deliverDirect(
     currentTarget: target,
     nativeEvent,
     stopPropagation: () => {},
+    ...eventFlags(),
   });
 }

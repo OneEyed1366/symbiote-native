@@ -1,15 +1,6 @@
-// Exercises the Platform API without a simulator. A fake PlatformConstants
-// native module sits behind BOTH bridge paths getNativeModule reads (__turboModuleProxy the
-// function, and nativeModuleProxy[name] the HostObject); Platform must mirror RN's iOS/Android
-// shapes: OS is the static literal, select follows the platform's documented precedence, and
-// every derived getter reflects the faked getConstants() payload. `./index` (the base,
-// tsc/tsx/web target) resolves to the iOS build, so the main describe below exercises iOS;
-// Android's divergent branches are exercised directly against `./index.android`.
-//
-// Platform never throws — every getter degrades to a neutral default when the native module or
-// its constants shape is unresolvable (documented explicitly: "a Platform read must never
-// crash a render") — so there is no Negative group; "unresolvable constants" is its own
-// describe instead.
+// Fake `PlatformConstants` sits behind both bridge paths `getNativeModule` reads
+// `./index` resolves to the iOS build, Android runs against `./index.android`
+// A getter never throws, it falls back to a default, so there is no Negative group
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Platform, type IPlatformConstantsIOS } from './index';
@@ -73,6 +64,21 @@ describe('Platform (iOS)', () => {
       expect(Platform.select({ native: 'N', default: 'D' })).toBe('N');
     });
 
+    // RN types a spec with a `default`, or with every OS, as the value itself
+    it('types the result as the value when the spec has a default', () => {
+      const label: string = Platform.select({ android: 'B', default: 'D' });
+      const every: string = Platform.select({
+        ios: 'I',
+        android: 'A',
+        macos: 'M',
+        windows: 'W',
+        web: 'E',
+        native: 'N',
+      });
+
+      expect([label, every]).toEqual(['D', 'I']);
+    });
+
     // why: RN's exact iOS precedence is ios -> native -> default; a spec with none of the
     // three keys must resolve to undefined, not throw or silently pick android's value.
     it('resolves to undefined when nothing matches and there is no default', () => {
@@ -82,6 +88,13 @@ describe('Platform (iOS)', () => {
 
   it('Version reflects the faked osVersion', () => {
     expect(Platform.Version).toBe(FAKE_OS_VERSION);
+  });
+
+  // A numeric API-level check reads like react-native's own typing, with no `typeof` guard
+  it('narrows Version to a number once OS is android', () => {
+    const isNewApi = Platform.OS === 'android' && Platform.Version >= 34;
+
+    expect(isNewApi).toBe(false);
   });
 
   it('constants exposes the whole resolved getConstants() payload', () => {
@@ -97,10 +110,7 @@ describe('Platform (iOS)', () => {
   });
 });
 
-// Isolated-instance tests below use vi.resetModules() + a fresh dynamic import so each test
-// gets its OWN uncached createConstantsResolver — the shared `Platform` above resolves and
-// caches its constants on first read, so varying the fake payload per-scenario needs a fresh
-// module, not a global mutation that would leak across tests.
+// Fresh module per test, since the shared `Platform` caches its constants on first read
 describe('Platform (iOS) — derived getters, each proven against its own fresh module instance', () => {
   afterEach(() => {
     // Restore the shared fake module the main describe above depends on.

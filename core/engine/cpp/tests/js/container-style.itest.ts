@@ -26,11 +26,23 @@ describe('a container node on the real engine', () => {
   it('commits its layout props and asks for the layout event', () => {
     clearGlobalStyles();
     registerRules(
-      [{ tokens: ['card'], specificity: [0, 1, 0], order: 0, style: { padding: 16 }, cond: 0 }],
+      [
+        {
+          tokens: ['card'],
+          specificity: [0, 1, 0],
+          order: 0,
+          style: { padding: 16 },
+          cond: 0,
+        },
+      ],
       [['@', null, ['>=', 'width', 400]]],
     );
     const container = createElement('RCTView', false);
-    routeProp(container, 'style', { width: 320, containerType: 'size', containerName: 'card' });
+    routeProp(container, 'style', {
+      width: 320,
+      containerType: 'size',
+      containerName: 'card',
+    });
     mount(container);
 
     const payload = committedPayloadOf(container);

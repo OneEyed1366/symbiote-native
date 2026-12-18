@@ -15,10 +15,12 @@ const CORPUS: { checks: ICheck[] } = JSON.parse(
 const isDeviceFeature = ([, query]: ICheck) => query.includes('device-');
 
 // Absolute units make a query unknown by decision 58
-const isAbsoluteUnit = ([, query]: ICheck) => /[0-9.](cm|mm|in|pt|pc|q)\b/i.test(query);
+const isAbsoluteUnit = ([, query]: ICheck) =>
+  /[0-9.](cm|mm|in|pt|pc|q)\b/i.test(query);
 
 // An unknown query drops the rule like a broken one, so "parseable but unknown" cannot be seen
-const isParseableOnly = ([check]: ICheck) => check === 'expression_should_be_parseable';
+const isParseableOnly = ([check]: ICheck) =>
+  check === 'expression_should_be_parseable';
 
 // Features RN cannot answer drop the rule (decision 16)
 const isUnanswerable = ([, query]: ICheck) =>
@@ -27,7 +29,8 @@ const isUnanswerable = ([, query]: ICheck) =>
   );
 
 // One unknown part drops the whole rule (decision 58), and `calc()` in a feature is unsupported
-const isUnknownPart = ([, query]: ICheck) => /unknown|badmedium|badexpression|badsyntax|calc\(/.test(query);
+const isUnknownPart = ([, query]: ICheck) =>
+  /unknown|badmedium|badexpression|badsyntax|calc\(/.test(query);
 
 // lightningcss reads `(min-width)` as `(width)` and `> =` as `>=`, which the web calls unknown
 const isLooselyParsed = ([, query]: ICheck) =>
@@ -38,7 +41,8 @@ const isProbedResolution = ([check, query]: ICheck) =>
   /resolution/.test(query) && check.startsWith('should_');
 
 // Web error recovery inside a malformed comma list, which this compiler does not attempt
-const isMalformedList = ([, query]: ICheck) => /^,|,$|,,|\(\(\(|\($|[:(]$|\(grid$|\(orientation$/.test(query);
+const isMalformedList = ([, query]: ICheck) =>
+  /^,|,$|,,|\(\(\(|\($|[:(]$|\(grid$|\(orientation$/.test(query);
 
 const LEFT_OUT = [
   isDeviceFeature,
@@ -52,9 +56,12 @@ const LEFT_OUT = [
 ];
 
 function conditionOf(query: string) {
-  const { rules, conditions } = compileCssToRules(`@media ${query} { .a { color: red } }`, {
-    filename: 'wpt-media.css',
-  });
+  const { rules, conditions } = compileCssToRules(
+    `@media ${query} { .a { color: red } }`,
+    {
+      filename: 'wpt-media.css',
+    },
+  );
   const cond = rules[0]?.cond;
   return cond === undefined ? undefined : conditions[cond];
 }
@@ -94,8 +101,12 @@ function holds([check, query, width, height]: ICheck): boolean {
 describe('wpt css/mediaqueries test_media_queries', () => {
   it('holds for every check the ledger does not leave out', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const kept = CORPUS.checks.filter(check => LEFT_OUT.every(isLeftOut => !isLeftOut(check)));
-    const failing = kept.filter(check => !holds(check)).map(check => check.join(' | '));
+    const kept = CORPUS.checks.filter(check =>
+      LEFT_OUT.every(isLeftOut => !isLeftOut(check)),
+    );
+    const failing = kept
+      .filter(check => !holds(check))
+      .map(check => check.join(' | '));
 
     expect(kept.length).toBeGreaterThan(400);
     expect(failing).toEqual([]);

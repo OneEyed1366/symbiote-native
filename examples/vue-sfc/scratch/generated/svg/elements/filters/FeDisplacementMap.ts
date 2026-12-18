@@ -1,0 +1,24 @@
+import { keptElement } from '../../kept-element';
+import { type NumberProp } from '../../lib/extract/types';
+import { warnUnimplementedFilter } from '../../lib/util';
+import FilterPrimitive from './FilterPrimitive';
+import { type ChannelSelector } from './types';
+export interface FeDisplacementMapProps {
+  in?: string;
+  in2?: string;
+  scale?: NumberProp;
+  xChannelSelector?: ChannelSelector;
+  yChannelSelector?: ChannelSelector;
+}
+export class FeDisplacementMapElement extends FilterPrimitive<FeDisplacementMapProps> {
+  static displayName = 'FeDisplacementMap';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeDisplacementMap = keptElement(FeDisplacementMapElement);
+export default FeDisplacementMap;

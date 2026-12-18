@@ -202,6 +202,8 @@ add_react_common_subdir(cxxreact)
 add_react_common_subdir(jsinspector-modern)
 add_react_common_subdir(jsinspector-modern/cdp)
 add_react_common_subdir(jsinspector-modern/network)
+# `CdpNetwork.h` uses `std::map` without including `<map>` in RN 0.86
+target_compile_options(jsinspector_network PUBLIC "SHELL:-include map")
 add_react_common_subdir(jsinspector-modern/tracing)
 add_react_common_subdir(react/performance/timeline)
 add_react_common_subdir(react/renderer/attributedstring)
@@ -221,6 +223,8 @@ add_react_common_subdir(react/renderer/viewtransition)
 add_react_common_subdir(react/renderer/animationbackend)
 add_react_common_subdir(react/renderer/scheduler)
 add_react_common_subdir(react/renderer/animated)
+# `AnimatedNode.h` relies on Folly to include `<unordered_set>` in RN 0.86
+target_compile_options(react_renderer_animated PUBLIC "SHELL:-include unordered_set")
 
 # Yoga's own CMakeLists names the target `yogacore`; ReactCommon links it as `yoga`.
 if(TARGET yogacore AND NOT TARGET yoga)

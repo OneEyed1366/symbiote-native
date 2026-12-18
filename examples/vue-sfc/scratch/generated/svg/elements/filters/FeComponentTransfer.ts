@@ -1,0 +1,20 @@
+import { keptElement } from '../../kept-element';
+import type { VNode } from '@vue/runtime-core';
+import FilterPrimitive from './FilterPrimitive';
+import { warnUnimplementedFilter } from '../../lib/util';
+export interface FeComponentTransferProps {
+  in?: string;
+  children?: VNode | Array<VNode>;
+}
+export class FeComponentTransferElement extends FilterPrimitive<FeComponentTransferProps> {
+  static displayName = 'FeComponentTransfer';
+  static defaultProps = {
+    ...this.defaultPrimitiveProps,
+  };
+  render() {
+    warnUnimplementedFilter();
+    return null;
+  }
+}
+const FeComponentTransfer = keptElement(FeComponentTransferElement);
+export default FeComponentTransfer;
