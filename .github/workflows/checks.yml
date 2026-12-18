@@ -367,6 +367,8 @@ jobs:
       - run: node scripts/fetch-hermes.mjs
 
       - run: pnpm run test:itest
+        env:
+          SYMBIOTE_ITEST_JOBS: '2'
 
       # The Android arm in the SAME job, deliberately, and the sharing is the whole argument: it
       # recompiles exactly one translation unit (`SymbioteFabricProps.cpp`, with `-DANDROID`) and
