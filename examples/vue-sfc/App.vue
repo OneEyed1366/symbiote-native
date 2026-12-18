@@ -12,6 +12,7 @@ import type { INavigatorHandle } from '@symbiote-native/navigation/vue';
 import { hide } from '@symbiote-native/splash-screen/vue';
 import './App.css';
 import './navigation.css';
+import './package-screens.css';
 
 import MenuScreen from './screens/MenuScreen.vue';
 import CanaryScreen from './screens/CanaryScreen.vue';
@@ -62,7 +63,10 @@ onMounted(() => hide());
 </script>
 
 <template>
-  <Stack ref="stackHandle" :initial-route-name="ROUTE_NAME.Menu">
+  <Stack
+    ref="stackHandle"
+    :initial-route-name="ROUTE_NAME.Menu"
+  >
     <Screen
       :name="ROUTE_NAME.Menu"
       :component="MenuScreen"

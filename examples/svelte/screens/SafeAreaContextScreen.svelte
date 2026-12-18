@@ -6,6 +6,6 @@
   import SafeAreaReadings from './SafeAreaReadings.svelte';
 </script>
 
-<SafeAreaProvider initialMetrics={initialWindowMetrics}>
+<SafeAreaProvider initialMetrics={initialWindowMetrics} style={{ flex: 1 }}>
   <SafeAreaReadings />
 </SafeAreaProvider>

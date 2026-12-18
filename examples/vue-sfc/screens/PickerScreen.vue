@@ -7,9 +7,11 @@ registerComponent('RNCPicker', {
 </script>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { LINE_COLOR } from '../navigation-lines';
+import { computed, ref } from 'vue';
 import { Picker, PickerItem } from '../scratch/generated/picker';
-import ScreenHero from '../components/ScreenHero.vue';
+import PackagePanel from './PackagePanel.vue';
+import PackageCardHeader from './PackageCardHeader.vue';
 import { ROUTE_NAME } from '../routes';
 
 const sizes = ['Small', 'Medium', 'Large'] as const;
@@ -20,24 +22,44 @@ function select(next: string | number, row: number) {
   if (size) value.value = size;
   index.value = row;
 }
-</script>
 
+const boxes = {
+  Small: { width: 84, height: 36 },
+  Medium: { width: 136, height: 48 },
+  Large: { width: 204, height: 60 },
+};
+const box = computed(() => boxes[value.value]);
+</script>
 <template>
-  <scroll-view
-    class="screen"
-    content-container-style="scroll-content"
-    contentInsetAdjustmentBehavior="automatic"
+  <PackagePanel
+    :route="ROUTE_NAME.Picker"
+    title="Picker"
+    body="Spin the native wheel to resize the preview. The first row reports index 0."
   >
-    <ScreenHero
-      :route="ROUTE_NAME.Picker"
-      title="Picker"
-      body="Choose a size. The first row has index zero."
+    <PackageCardHeader
+      eyebrow="LIVE PREVIEW"
+      title="Selected size"
+      :pill-text="`${value} (${index})`"
+      :pill-color="LINE_COLOR.presentation"
+      pillTestID="picker-result"
     />
-    <view class="log-card">
-      <text class="hero-title" testID="picker-result"
-        >{{ value }} ({{ index }})</text
+    <view class="pkg-size-stage">
+      <view
+        class="pkg-size-box"
+        :style="box"
       >
-      <Picker :selectedValue="value" :onValueChange="select">
+        <text class="pkg-size-box-text">
+          {{ box.width }} × {{ box.height }} pt
+        </text>
+      </view>
+    </view>
+    <view class="pkg-stage-flush">
+      <Picker
+        :selectedValue="value"
+        :onValueChange="select"
+        themeVariant="dark"
+        :itemStyle="{ color: '#ffffff' }"
+      >
         <PickerItem
           v-for="size in sizes"
           :key="size"
@@ -46,5 +68,5 @@ function select(next: string | number, row: number) {
         />
       </Picker>
     </view>
-  </scroll-view>
+  </PackagePanel>
 </template>

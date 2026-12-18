@@ -7,11 +7,21 @@
     title,
     body,
     children,
-  }: { route: ITourRouteName; title: string; body: string; children: Snippet } =
-    $props();
+    testID,
+  }: {
+    route: ITourRouteName;
+    title: string;
+    body: string;
+    children: Snippet;
+    testID?: string;
+  } = $props();
 </script>
 
-<scroll-view class="screen" p={{ contentInsetAdjustmentBehavior: 'automatic' }}>
+<scroll-view
+  {testID}
+  class="screen"
+  p={{ contentInsetAdjustmentBehavior: 'automatic' }}
+>
   <view class="scroll-content">
     <ScreenHero {route} {title} {body} />
     {@render children()}

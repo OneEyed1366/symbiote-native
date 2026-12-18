@@ -1,0 +1,417 @@
+/* Shared visual language for the wave-1 companion package screens.
+   Stays inside the app's dark wayfinding palette (--ink / --paper / --chalk / --line-*),
+   adding hairline borders, recessed interactive stages, readable muted labels, and clean
+   telemetry rows so every package demo reads as a finished showcase rather than raw debug output. */
+:root {
+  --pkg-ink: #0b1622;
+  --pkg-well: #09131f;
+  --pkg-paper: #13243a;
+  --pkg-border: #1e3552;
+  --pkg-divider: #1a2f4a;
+  --pkg-muted: #8da4bf;
+  --pkg-chalk: #cbd5e1;
+  --pkg-bright: #ffffff;
+  --pkg-presentation: #5ec8f2;
+  --pkg-structure: #4fd1a5;
+  --pkg-styling: #a3d94f;
+  --pkg-routing: #f2789a;
+  --pkg-framework: #f6ad55;
+}
+
+.pkg-card {
+  gap: 0.875rem;
+  padding: 1.125rem;
+  border-radius: 16px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-paper);
+}
+
+.pkg-card-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pkg-card-header-copy {
+  flex: 1;
+  gap: 0.125rem;
+}
+
+.pkg-eyebrow {
+  color: var(--pkg-muted);
+  font-size: 0.6875rem;
+  font-weight: bold;
+  letter-spacing: 0.0625rem;
+}
+
+.pkg-card-title {
+  color: var(--pkg-bright);
+  font-size: 1rem;
+  font-weight: bold;
+}
+
+.pkg-card-note {
+  color: var(--pkg-muted);
+  font-size: 0.8125rem;
+}
+
+.pkg-pill {
+  padding-top: 0.3125rem;
+  padding-bottom: 0.3125rem;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  border-radius: 999px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+}
+
+.pkg-pill-text {
+  color: var(--pkg-bright);
+  font-size: 0.8125rem;
+  font-weight: bold;
+}
+
+.pkg-stage {
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  padding: 1rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-stage-flush {
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  overflow: hidden;
+}
+
+.pkg-metric-row {
+  flex-direction: row;
+  gap: 0.75rem;
+}
+
+.pkg-metric-tile {
+  flex: 1;
+  gap: 0.25rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+  border-radius: 12px;
+  border-width: 1px;
+  border-color: var(--pkg-divider);
+  background-color: var(--pkg-well);
+}
+
+.pkg-metric-value {
+  color: var(--pkg-bright);
+  font-size: 1.125rem;
+  font-weight: bold;
+}
+
+.pkg-metric-value-sm {
+  color: var(--pkg-bright);
+  font-size: 0.9375rem;
+  font-weight: bold;
+}
+
+.pkg-kv-list {
+  border-radius: 12px;
+  border-width: 1px;
+  border-color: var(--pkg-divider);
+  background-color: var(--pkg-well);
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+}
+
+.pkg-kv-row {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  gap: 0.25rem;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--pkg-divider);
+}
+
+.pkg-kv-row-last {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  gap: 0.25rem;
+}
+
+.pkg-kv-value {
+  color: var(--pkg-chalk);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pkg-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.pkg-actions-stretch {
+  flex-direction: row;
+  gap: 0.625rem;
+}
+
+.pkg-control-group {
+  gap: 0.5rem;
+}
+
+/* SafeAreaContext interactive stage */
+.pkg-safe-stage {
+  padding: 0.75rem;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+}
+
+.pkg-safe-panel {
+  padding: 0.5rem;
+  border-radius: 10px;
+  border-width: 1.5px;
+  border-color: var(--pkg-presentation);
+  background-color: #142f47;
+  gap: 0.25rem;
+}
+
+.pkg-safe-panel-title {
+  color: var(--pkg-bright);
+  font-size: 0.9375rem;
+  font-weight: bold;
+}
+
+.pkg-safe-panel-copy {
+  color: #a9d6f0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* PagerView deck & pagination dots */
+.pkg-pager {
+  height: 13.75rem;
+}
+
+.pkg-pager-slide {
+  flex: 1;
+  border-radius: 16px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-paper);
+  overflow: hidden;
+  justify-content: space-between;
+}
+
+.pkg-pager-bar {
+  height: 0.3125rem;
+}
+
+.pkg-pager-slide-body {
+  flex: 1;
+  padding: 1.25rem;
+  justify-content: space-between;
+}
+
+.pkg-pager-slide-top {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pkg-pager-num {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 11px;
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-pager-num-text {
+  color: var(--pkg-ink);
+  font-size: 0.875rem;
+  font-weight: bold;
+}
+
+.pkg-pager-title {
+  color: var(--pkg-bright);
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+.pkg-pager-caption {
+  color: var(--pkg-chalk);
+  font-size: 0.8125rem;
+}
+
+.pkg-dots {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.pkg-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.pkg-dot-current {
+  width: 1.5rem;
+}
+
+.pkg-choice {
+  border-color: var(--pkg-presentation);
+  background-color: transparent;
+}
+
+.pkg-choice-selected {
+  background-color: var(--pkg-presentation);
+}
+
+/* Picker visual preview */
+.pkg-size-stage {
+  height: 6.5rem;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-size-box {
+  border-radius: 12px;
+  border-width: 1.5px;
+  border-color: var(--pkg-presentation);
+  background-color: #142f47;
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-size-box-text {
+  color: var(--pkg-bright);
+  font-size: 0.8125rem;
+  font-weight: bold;
+}
+
+/* WebView browser chrome */
+.pkg-browser-bar {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--pkg-divider);
+  background-color: #0e1c2e;
+}
+
+.pkg-browser-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background-color: var(--pkg-structure);
+}
+
+.pkg-browser-url {
+  color: var(--pkg-muted);
+  font-size: 0.75rem;
+}
+
+.pkg-webview-frame {
+  height: 10rem;
+  background-color: var(--pkg-well);
+}
+
+/* Lottie stage */
+.pkg-lottie-stage {
+  height: 10.5rem;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+}
+
+.pkg-lottie-canvas {
+  width: 100%;
+  height: 8.5rem;
+}
+
+/* SVG & VectorIcons specimen stages */
+.pkg-svg-stage {
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-swatch-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pkg-swatch-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+}
+
+.pkg-icon-stage {
+  height: 10.5rem;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: var(--pkg-border);
+  background-color: var(--pkg-well);
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-icon-ring {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 999px;
+  border-width: 1.5px;
+  background-color: #102033;
+  align-items: center;
+  justify-content: center;
+}
+
+.pkg-meta-row {
+  flex-direction: row;
+  gap: 0.5rem;
+}
+
+.pkg-meta-cell {
+  flex: 1;
+  gap: 0.1875rem;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+  border-radius: 10px;
+  border-width: 1px;
+  border-color: var(--pkg-divider);
+  background-color: var(--pkg-well);
+  align-items: center;
+}

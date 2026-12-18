@@ -173,9 +173,6 @@
   flex: 1;
   gap: 0.25rem;
 }
-.package-preview {
-  height: 11.25rem;
-}
 .hero-title {
   color: var(--chalk-bright);
   font-size: 1.15rem;

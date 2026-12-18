@@ -1,34 +1,144 @@
 import { useState } from 'react';
 import { Platform } from '@symbiote-native/react';
 import Picker from '../scratch/generated/datetimepicker';
-import { ScreenHero } from '../components/ScreenHero';
 import { ActionButton } from '../components/ActionButton';
-import { LINE_COLOR } from '../navigation-lines';
+import { ScreenHero } from '../components/ScreenHero';
+import { LINE_COLOR, NAV_LINE } from '../navigation-lines';
 import { ROUTE_NAME } from '../routes';
 
-const initial = new Date(2026, 0, 1, 12);
-const inline = Platform.select({ios: true, default: false});
-const pad = (value: number) => String(value).padStart(2, '0');
+type IPickerMode = 'date' | 'time';
+
+const MODES: readonly IPickerMode[] = ['date', 'time'];
+const MODE_LABELS: Record<IPickerMode, string> = {
+  date: 'Date',
+  time: 'Time',
+};
+const INITIAL_DATE = new Date(2026, 0, 1, 12);
+const INLINE_PICKER = Platform.select({ ios: true, default: false });
+const ACCENT = LINE_COLOR[NAV_LINE.Presentation];
+const SELECTED_TEXT = '#0b1622';
+const IOS_WHEEL = Platform.select({
+  ios: { themeVariant: 'dark', textColor: '#ffffff', accentColor: ACCENT },
+  default: {},
+});
+const twoDigits = (value: number) => String(value).padStart(2, '0');
+
+function formatDay(date: Date): string {
+  return [
+    date.getFullYear(),
+    twoDigits(date.getMonth() + 1),
+    twoDigits(date.getDate()),
+  ].join('-');
+}
+
+function formatTime(date: Date): string {
+  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+}
 
 export function DateTimePickerScreen() {
-  const [date, select] = useState(initial);
-  const [mode, choose] = useState<'date' | 'time'>('date');
-  const [visible, show] = useState(inline);
-  const day = [date.getFullYear(), pad(date.getMonth()+1), pad(date.getDate())].join('-');
-  const options = { mode, display: 'spinner' as const };
-  return <scroll-view className="screen" contentInsetAdjustmentBehavior="automatic">
-    <view className="scroll-content">
-      <ScreenHero route={ROUTE_NAME.DateTimePicker} title="Date and time" body="Choose a date or time. Reset returns both to January 1, 2026 at noon." />
-      <view className="log-card">
-        <text className="hero-title" testID="date-value">{day}</text>
-        <text className="info-text" testID="time-value">{`${pad(date.getHours())}:${pad(date.getMinutes())}`}</text>
-        <view className="picker-actions">
-          <ActionButton color={LINE_COLOR.presentation} title="Date" testID="date-show" onPress={() => {choose('date'); show(true);}} />
-          <ActionButton color={LINE_COLOR.presentation} title="Time" testID="time-show" onPress={() => {choose('time'); show(true);}} />
-          <ActionButton color={LINE_COLOR.presentation} title="Reset" testID="date-reset" onPress={() => select(initial)} />
+  const [value, setValue] = useState(INITIAL_DATE);
+  const [mode, setMode] = useState<IPickerMode>('date');
+  const [visible, setVisible] = useState(INLINE_PICKER);
+  const dismiss = () => setVisible(INLINE_PICKER);
+  function select(_: unknown, date: Date) {
+    setValue(date);
+    dismiss();
+  }
+  function show(next: IPickerMode) {
+    setMode(next);
+    setVisible(true);
+  }
+
+  return (
+    <scroll-view
+      className="screen"
+      contentContainerStyle="scroll-content"
+      contentInsetAdjustmentBehavior="automatic"
+    >
+      <ScreenHero
+        route={ROUTE_NAME.DateTimePicker}
+        title="Date and time"
+        body="Choose a date or time on the native spinner. Reset restores January 1, 2026 at noon."
+      />
+      <view className="pkg-card">
+        <view className="pkg-card-header">
+          <view className="pkg-card-header-copy">
+            <text className="pkg-eyebrow">CONTROLLED VALUE</text>
+            <text className="pkg-card-title">Selected timestamp</text>
+          </view>
+          <view className="pkg-pill">
+            <text className="pkg-pill-text" style={{ color: ACCENT }}>
+              {mode.toUpperCase()}
+            </text>
+          </view>
         </view>
-        {visible && <Picker key={mode} {...options} value={date} onValueChange={(_, next) => {select(next); show(inline);}} onDismiss={() => show(inline)} />}
+        <view className="pkg-metric-row">
+          <view className="pkg-metric-tile">
+            <text className="pkg-eyebrow">DATE</text>
+            <text
+              className="pkg-metric-value"
+              numberOfLines={1}
+              testID="date-value"
+            >
+              {formatDay(value)}
+            </text>
+          </view>
+          <view className="pkg-metric-tile">
+            <text className="pkg-eyebrow">TIME</text>
+            <text className="pkg-metric-value" testID="time-value">
+              {formatTime(value)}
+            </text>
+          </view>
+        </view>
+        <view className="pkg-control-group">
+          <text className="pkg-eyebrow">MODE</text>
+          <view className="pkg-actions">
+            {MODES.map(item => {
+              const isSelected = mode === item;
+              return (
+                <pressable
+                  key={item}
+                  testID={`${item}-show`}
+                  className="choice-chip"
+                  onPress={() => show(item)}
+                  style={{
+                    borderColor: ACCENT,
+                    backgroundColor: isSelected ? ACCENT : 'transparent',
+                  }}
+                >
+                  <text
+                    className="choice-chip-text"
+                    style={{ color: isSelected ? SELECTED_TEXT : ACCENT }}
+                  >
+                    {MODE_LABELS[item]}
+                  </text>
+                </pressable>
+              );
+            })}
+          </view>
+        </view>
+        {visible && (
+          <view className="pkg-stage">
+            <Picker
+              key={mode}
+              value={value}
+              mode={mode}
+              display="spinner"
+              {...IOS_WHEEL}
+              onValueChange={select}
+              onDismiss={dismiss}
+            />
+          </view>
+        )}
+        <ActionButton
+          color={LINE_COLOR[NAV_LINE.Routing]}
+          title="Reset to 2026-01-01 12:00"
+          testID="date-reset"
+          onPress={() => {
+            setValue(INITIAL_DATE);
+          }}
+        />
       </view>
-    </view>
-  </scroll-view>;
+    </scroll-view>
+  );
 }

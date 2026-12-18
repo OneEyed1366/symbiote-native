@@ -47,6 +47,7 @@ import { APP_LINKING_CONFIG } from './navigation-linking';
 import { LINE_COLOR } from './navigation-lines';
 import './App.css';
 import './navigation.css';
+import './package-screens.css';
 
 const HEADER_BACKGROUND = '#0b1622';
 const DETAILS_TRANSITION_DURATION_MS = 300;

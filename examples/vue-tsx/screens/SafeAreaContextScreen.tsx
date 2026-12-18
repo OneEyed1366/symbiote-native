@@ -16,9 +16,12 @@ import type {
   Rect,
   SafeAreaListenerProps,
 } from '../scratch/generated/safe-area-context';
-import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
+import { LINE_COLOR, NAV_LINE } from '../navigation-lines';
 import { ROUTE_NAME } from '../routes';
+
+const ACCENT = LINE_COLOR[NAV_LINE.Presentation];
+const SELECTED_TEXT = '#0b1622';
 
 function formatInsets(insets: EdgeInsets): string {
   return `↑ ${insets.top}  → ${insets.right}  ↓ ${insets.bottom}  ← ${insets.left}`;
@@ -29,7 +32,8 @@ function formatFrame(frame: Rect): string {
 }
 
 type IEdgePresetName = 'all' | 'vertical' | 'top' | 'none';
-type IInsetMode = 'padding' | 'margin';
+const INSET_MODES = ['padding', 'margin'] as const;
+type IInsetMode = (typeof INSET_MODES)[number];
 
 type IEdgePreset = {
   label: string;
@@ -43,8 +47,13 @@ const EDGE_PRESETS: Record<IEdgePresetName, IEdgePreset> = {
   none: { label: 'No edges', edges: [] },
 };
 
+const INSET_MODE_LABELS: Record<IInsetMode, string> = {
+  padding: 'Padding',
+  margin: 'Margin',
+};
+
 const EDGE_PRESET_NAMES: IEdgePresetName[] = ['all', 'vertical', 'top', 'none'];
-const INSET_MODES: IInsetMode[] = ['padding', 'margin'];
+
 
 function useLiveReadings() {
   const insets = useSafeAreaInsets();
@@ -60,7 +69,7 @@ function useLiveReadings() {
 const HocInsetsReadout = withSafeAreaInsets(
   defineComponent<{ insets: EdgeInsets }>(
     props => () => (
-      <text testID="safe-area-hoc-value" class="info-text">
+      <text testID="safe-area-hoc-value" class="pkg-kv-value">
         {formatInsets(props.insets)}
       </text>
     ),
@@ -68,63 +77,98 @@ const HocInsetsReadout = withSafeAreaInsets(
   ),
 );
 
+type IChipOptions = {
+  key: string;
+  testID: string;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+};
+
+function renderChip(options: IChipOptions) {
+  return (
+    <pressable
+      key={options.key}
+      testID={options.testID}
+      class={options.selected ? 'choice-chip pkg-choice pkg-choice-selected' : 'choice-chip pkg-choice'}
+      onPress={options.onPress}
+    >
+      <text
+        class="choice-chip-text"
+        style={{ color: options.selected ? SELECTED_TEXT : ACCENT }}
+      >
+        {options.label}
+      </text>
+    </pressable>
+  );
+}
+
 const NativeViewCard = defineComponent(() => {
-  const presetName = ref<IEdgePresetName>('all');
-  const mode = ref<IInsetMode>('padding');
+  const presetName = ref<IEdgePresetName>(EDGE_PRESET_NAMES[0]);
+  const mode = ref<IInsetMode>(INSET_MODES[0]);
 
   return () => {
-    const preset = EDGE_PRESETS[presetName.value];
     return (
-      <view class="log-card">
-        <text class="hero-title">Native SafeAreaView</text>
-        <text class="note-text">
-          Base padding is 8. Padding mode adds insets inside; margin mode adds
-          them outside.
+      <view class="pkg-card">
+        <view class="pkg-card-header">
+          <view class="pkg-card-header-copy">
+            <text class="pkg-eyebrow">INTERACTIVE STAGE</text>
+            <text class="pkg-card-title">Native SafeAreaView</text>
+          </view>
+          <view class="pkg-pill">
+            <text class="pkg-pill-text" style={{ color: ACCENT }}>
+              {mode.value.toUpperCase()}
+            </text>
+          </view>
+        </view>
+        <text class="pkg-card-note">
+          Base padding is 8 pt. Padding mode adds safe-area insets inside the
+          panel; margin mode pushes it from the outer frame.
         </text>
-        <view style={styles.stage}>
+        <view class="pkg-safe-stage">
           <SafeAreaView
             testID="safe-area-native-view"
-            edges={preset.edges}
+            edges={EDGE_PRESETS[presetName.value].edges}
             mode={mode.value}
-            style={styles.safePanel}
+            class="pkg-safe-panel"
           >
-            <text style={styles.panelTitle}>Ported native content</text>
-            <text testID="safe-area-panel-mode" style={styles.panelCopy}>
-              {`${mode.value} · ${preset.label.toLowerCase()}`}
+            <text class="pkg-safe-panel-title">Ported native content</text>
+            <text testID="safe-area-panel-mode" class="pkg-safe-panel-copy">
+              {`${mode.value} · ${EDGE_PRESETS[presetName.value].label.toLowerCase()}`}
             </text>
           </SafeAreaView>
         </view>
-        <text class="section-label">Mode</text>
-        <view style={styles.actions}>
-          {INSET_MODES.map(item => (
-            <ActionButton
-              key={item}
-              testID={`safe-area-mode-${item}`}
-              title={mode.value === item ? `✓ ${item}` : item}
-              color="#5ec8f2"
-              onPress={() => {
-                mode.value = item;
-              }}
-            />
-          ))}
+        <view class="pkg-control-group">
+          <text class="pkg-eyebrow">INSET MODE</text>
+          <view class="pkg-actions">
+            {INSET_MODES.map(item =>
+              renderChip({
+                key: item,
+                testID: `safe-area-mode-${item}`,
+                label: INSET_MODE_LABELS[item],
+                selected: mode.value === item,
+                onPress: () => {
+                  mode.value = item;
+                },
+              }),
+            )}
+          </view>
         </view>
-        <text class="section-label">Edges</text>
-        <view style={styles.actions}>
-          {EDGE_PRESET_NAMES.map(name => (
-            <ActionButton
-              key={name}
-              testID={`safe-area-edges-${name}`}
-              title={
-                presetName.value === name
-                  ? `✓ ${EDGE_PRESETS[name].label}`
-                  : EDGE_PRESETS[name].label
-              }
-              color="#5ec8f2"
-              onPress={() => {
-                presetName.value = name;
-              }}
-            />
-          ))}
+        <view class="pkg-control-group">
+          <text class="pkg-eyebrow">ACTIVE EDGES</text>
+          <view class="pkg-actions">
+            {EDGE_PRESET_NAMES.map(name =>
+              renderChip({
+                key: name,
+                testID: `safe-area-edges-${name}`,
+                label: EDGE_PRESETS[name].label,
+                selected: presetName.value === name,
+                onPress: () => {
+                  presetName.value = name;
+                },
+              }),
+            )}
+          </view>
         </view>
       </view>
     );
@@ -133,7 +177,7 @@ const NativeViewCard = defineComponent(() => {
 
 function renderConsumerInsets(value: EdgeInsets | null) {
   return (
-    <text testID="safe-area-consumer-value" class="info-text">
+    <text testID="safe-area-consumer-value" class="pkg-kv-value">
       {value === null ? 'No provider value' : formatInsets(value)}
     </text>
   );
@@ -142,64 +186,96 @@ function renderConsumerInsets(value: EdgeInsets | null) {
 const ReadingsCard = defineComponent(() => {
   const readings = useLiveReadings();
   return () => (
-    <view class="log-card">
-      <text class="hero-title">Hooks and context</text>
-      <text class="note-text">
-        All rows read the same nearest provider through different APIs.
+    <view class="pkg-card">
+      <view class="pkg-card-header-copy">
+        <text class="pkg-eyebrow">LIVE TELEMETRY</text>
+        <text class="pkg-card-title">Hooks & context</text>
+      </view>
+      <text class="pkg-card-note">
+        Every row reads the nearest SafeAreaProvider through a different API.
       </text>
-      <text class="section-label">useSafeAreaInsets</text>
-      <text testID="safe-area-insets-value" class="info-text">
-        {readings.insetsText.value}
-      </text>
-      <text class="section-label">Vertical corner adaptation</text>
-      <text testID="safe-area-vertical-value" class="info-text">
-        {readings.verticalText.value}
-      </text>
-      <text class="section-label">useSafeAreaFrame</text>
-      <text testID="safe-area-frame-value" class="info-text">
-        {readings.frameText.value}
-      </text>
-      <text class="section-label">SafeAreaConsumer</text>
-      {h(SafeAreaConsumer, null, { default: renderConsumerInsets })}
-      <text class="section-label">withSafeAreaInsets</text>
-      {h(HocInsetsReadout)}
+      <view class="pkg-kv-list">
+        <view class="pkg-kv-row">
+          <text class="pkg-eyebrow">useSafeAreaInsets</text>
+          <text testID="safe-area-insets-value" class="pkg-kv-value">
+            {readings.insetsText.value}
+          </text>
+        </view>
+        <view class="pkg-kv-row">
+          <text class="pkg-eyebrow">VERTICAL CORNER ADAPTATION</text>
+          <text testID="safe-area-vertical-value" class="pkg-kv-value">
+            {readings.verticalText.value}
+          </text>
+        </view>
+        <view class="pkg-kv-row">
+          <text class="pkg-eyebrow">useSafeAreaFrame</text>
+          <text testID="safe-area-frame-value" class="pkg-kv-value">
+            {readings.frameText.value}
+          </text>
+        </view>
+        <view class="pkg-kv-row">
+          <text class="pkg-eyebrow">SafeAreaConsumer</text>
+          {h(SafeAreaConsumer, null, { default: renderConsumerInsets })}
+        </view>
+        <view class="pkg-kv-row-last">
+          <text class="pkg-eyebrow">withSafeAreaInsets</text>
+          {h(HocInsetsReadout)}
+        </view>
+      </view>
     </view>
   );
 });
 
 function InitialMetricsCard() {
   return (
-    <view class="log-card">
-      <text class="hero-title">Initial metrics</text>
-      <text class="note-text">
-        The root provider receives initialWindowMetrics, so children can paint
-        before the first native event.
+    <view class="pkg-card">
+      <view class="pkg-card-header-copy">
+        <text class="pkg-eyebrow">BOOTSTRAP</text>
+        <text class="pkg-card-title">Initial window metrics</text>
+      </view>
+      <text class="pkg-card-note">
+        Passed synchronously to SafeAreaProvider so the first frame lays out
+        without waiting for a native event.
       </text>
-      <text testID="safe-area-initial-metrics" class="info-text">
-        {initialWindowMetrics === null
-          ? 'Native initial metrics unavailable'
-          : `${formatInsets(initialWindowMetrics.insets)}\n${formatFrame(initialWindowMetrics.frame)}`}
-      </text>
+      <view class="pkg-kv-list">
+        <view class="pkg-kv-row-last">
+          <text class="pkg-eyebrow">INSETS & FRAME</text>
+          <text testID="safe-area-initial-metrics" class="pkg-kv-value">
+            {initialWindowMetrics === null
+              ? 'Native initial metrics unavailable'
+              : `${formatInsets(initialWindowMetrics.insets)}\n${formatFrame(initialWindowMetrics.frame)}`}
+          </text>
+        </view>
+      </view>
     </view>
   );
 }
 
 function ListenerCard(props: { count: number; latest: string }) {
   return (
-    <view class="log-card">
-      <text class="hero-title">SafeAreaListener</text>
-      <text class="note-text">
-        Rotate the device or resize the simulator to trigger a new native
-        reading.
+    <view class="pkg-card">
+      <view class="pkg-card-header">
+        <view class="pkg-card-header-copy">
+          <text class="pkg-eyebrow">ORIENTATION EVENTS</text>
+          <text class="pkg-card-title">SafeAreaListener</text>
+        </view>
+        <view class="pkg-pill">
+          <text testID="safe-area-listener-count" class="pkg-pill-text">
+            {`${props.count} native updates`}
+          </text>
+        </view>
+      </view>
+      <text class="pkg-card-note">
+        Rotate the device or resize the simulator to emit a new native reading.
       </text>
-      <text
-        testID="safe-area-listener-count"
-        class="info-text"
-      >{`${props.count} native updates`}</text>
-      <text class="section-label">Latest event</text>
-      <text testID="safe-area-latest-event" class="info-text">
-        {props.latest}
-      </text>
+      <view class="pkg-kv-list">
+        <view class="pkg-kv-row-last">
+          <text class="pkg-eyebrow">LATEST EVENT</text>
+          <text testID="safe-area-latest-event" class="pkg-kv-value">
+            {props.latest}
+          </text>
+        </view>
+      </view>
     </view>
   );
 }
@@ -223,7 +299,7 @@ const SafeAreaContent = defineComponent(() => {
         <ScreenHero
           route={ROUTE_NAME.SafeAreaContext}
           title="Safe Area Context"
-          body="Mechanical vue-tsx port of react-native-safe-area-context 5.11.1. Native views, hooks, context and listener are generated without hand adaptation."
+          body="Mechanical vue-tsx port of react-native-safe-area-context 5.11.1. Native views, hooks, context and listener."
         />
         <NativeViewCard />
         <ReadingsCard />
@@ -245,36 +321,5 @@ export const SafeAreaContextScreen = defineComponent(() => {
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
-  },
-  stage: {
-    marginTop: 12,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: '#09111b',
-    borderWidth: 1,
-    borderColor: '#2b3b4d',
-  },
-  safePanel: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: '#152b3d',
-    borderWidth: 1,
-    borderColor: '#5ec8f2',
-  },
-  panelTitle: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  panelCopy: {
-    marginTop: 4,
-    color: '#a9c3d6',
-    fontSize: 12,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
   },
 });

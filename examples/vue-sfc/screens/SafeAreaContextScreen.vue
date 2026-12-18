@@ -7,7 +7,10 @@ import SafeAreaReadings from './SafeAreaReadings.vue';
 </script>
 
 <template>
-  <SafeAreaProvider :initialMetrics="initialWindowMetrics">
+  <SafeAreaProvider
+    :initialMetrics="initialWindowMetrics"
+    class="flex1"
+  >
     <SafeAreaReadings />
   </SafeAreaProvider>
 </template>
