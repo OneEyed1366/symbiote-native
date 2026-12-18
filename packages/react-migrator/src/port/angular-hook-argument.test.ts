@@ -1,4 +1,5 @@
 // A prop handed to a hook of the package, which Angular reads once as `setup` runs
+import '../slow-compile.fixture';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
 import { PORT_TARGET } from './port-package';

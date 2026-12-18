@@ -167,14 +167,18 @@ describe('packed consumer bundle matrix', () => {
       path.join(REPO_ROOT, '.github/workflows/checks.yml'),
       'utf8',
     );
-    expect(workflow).toContain(
-      'arm: ${{ fromJSON(needs.gate.outputs.bundle-arms) }}',
-    );
-    expect(workflow).toContain('Object.keys(m.MATRIX_EXAMPLES)');
-    const executable = workflow
+    const jobs = workflow
       .split('\n')
       .filter(line => !line.trim().startsWith('#'))
-      .join('\n');
+      .join('\n')
+      .split(/\n(?=  [\w-]+:)/);
+    const gate = jobs.find(job => job.startsWith('  gate:'));
+    const bundle = jobs.find(job => job.startsWith('  bundle-isolation:'));
+    expect(bundle).toContain(
+      'arm: ${{ fromJSON(needs.gate.outputs.bundle-arms) }}',
+    );
+    expect(gate).toContain('Object.keys(m.MATRIX_EXAMPLES)');
+    const executable = `${gate}\n${bundle}`;
     const restated = Object.keys(MATRIX_EXAMPLES).filter(arm =>
       new RegExp(`\\b${arm}\\b`).test(executable),
     );

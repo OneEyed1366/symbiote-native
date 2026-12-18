@@ -351,6 +351,10 @@ Keep copied helpers out of the migrator's own emit. Otherwise `fix-esm-extension
 
 Run `pnpm run prepublish-build` to catch stale output and declaration failures. In a separate clean checkout with `--ignore-scripts`, run `pnpm --filter @symbiote-native/angular run ng:build` before migrator tests. `base-inputs.ts` reads the compiled input map from `element-base.js`. The parallel Typecheck job cannot supply that file to Test.
 
+Tests that call `typecheckPort` compile a whole app fixture. Import `../slow-compile.fixture` from tests under `src/port` or `src/svelte` to give the compiler 30 seconds under CI load. A focused local run can finish within Vitest's 5 second default and hide this failure.
+
+When editing `checks.yml`, run `pnpm exec vitest run tests/packed-consumer-bundle-matrix.test.ts`. Only `gate` and `bundle-isolation` derive and consume the matrix. A package filter in `test` can legitimately name a framework.
+
 ## Root scripts
 
 ```jsonc

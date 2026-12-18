@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
 import { PORT_TARGET } from './port-package';
