@@ -1,4 +1,5 @@
 // A kept class hierarchy in Svelte draws what `render` hands back, one instance for the component
+import '../slow-compile.fixture';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';

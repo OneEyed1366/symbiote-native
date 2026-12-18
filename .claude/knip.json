@@ -36,6 +36,7 @@
     "packages/cli/templates/**",
     "packages/*/templates/**",
     "core/css-parser/src/golden-corpus/**",
+    "examples/*/scratch/**",
     ".vendors/**"
   ]
 }

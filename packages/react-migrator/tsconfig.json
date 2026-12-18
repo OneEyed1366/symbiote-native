@@ -24,8 +24,6 @@
     "src/**/*.test.tsx",
     "src/port/solid/runtime",
     "src/port/svelte/runtime",
-    "src/port/angular/runtime/effect.ts",
-    "src/port/angular/runtime/native-handle.ts",
-    "src/port/angular/runtime/ported-element.ts"
+    "src/port/angular/runtime"
   ]
 }

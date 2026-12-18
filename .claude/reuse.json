@@ -19,6 +19,10 @@
     {
       "path": "{vitest.reanimated.ts,packages/react-migrator/src/port/vue-sfc/port-file.ts}",
       "why": "one VUE_RUNTIME aliases a test resolver, the other is the specifier the generator writes into a port; a package must not import a test config; approved by the user 2026-11-29"
+    },
+    {
+      "path": "packages/react-migrator/scenarios/*/core/*.scenario.ts",
+      "why": "vi.mock is hoisted and resolves ./native-module against its own file, so each package keeps its own mock and imports; only the names differ; approved by the user 2026-12-03"
     }
   ]
 }

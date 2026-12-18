@@ -161,29 +161,8 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # `--ignore-scripts` IS THE SECOND HALF OF "BUILD ONCE", AND IT WAS THE BIGGER ONE. Twenty-six
-      # workspace packages carry `prepare: ng:build` (`adapters/angular` plus the 25 Expo wrappers),
-      # and pnpm runs a WORKSPACE package's `prepare` on every `pnpm install` — so a plain install
-      # here is not an install, it is 26 Angular AOT compiles. Split from the itest job's own log:
-      # resolve+link took 21 s and the `prepare` phase took 58 s, in every one of the ten jobs this
-      # file runs. That is where the build was really happening "тучу раз".
-      #
-      # NOTHING IN THIS FILE NEEDS IT, and that is measured rather than reasoned:
-      #   - every workspace package's DEV entry point is `src/` (35 of 35; the `build*` targets live
-      #     under `publishConfig`, which only a pack sees),
-      #   - `tsc --build`, `eslint` and the whole vitest + node suite were each run against a tree
-      #     with ZERO build directories and passed,
-      #   - `scripts/run-itests.mjs` bundles with `conditions: ['browser', 'import', 'default']`, so
-      #     `@symbiote-native/angular` resolves through `default` to `./src/index.ts` — its `types`
-      #     and `react-native` conditions, the two that point into `build/angular`, never match.
-      # The Typecheck job builds everything itself through `prepublish-build`; the bundle matrix gets
-      # it as an artifact, including the 25 `build-ngc` trees a `pnpm pack` needs (pack does NOT run
-      # `prepare` — verified against a full local arm, zero `ng:build` lines).
-      #
-      # THE ONE FUTURE FOOTGUN, said out loud because it is silent: this also suppresses DEPENDENCY
-      # install scripts. Today that costs nothing — pnpm 11 blocks those by default and this repo
-      # allowlists none (no `onlyBuiltDependencies`, and no "Ignored build scripts" notice in any CI
-      # log). The day somebody allowlists one, it stops running here and nothing says so.
+      # Skip `prepare` to avoid compiling every Angular wrapper in every job
+      # `--ignore-scripts` also skips install scripts of allowlisted dependencies
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - id: scope
@@ -274,9 +253,10 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # `--ignore-scripts`: see the Lint job. The whole suite was run against a tree with no build
-      # output at all and passed.
+      # `--ignore-scripts`: see the Lint job
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # `react-migrator` reads `adapters/angular/build/angular/element-base.js`
+      - run: pnpm --filter @symbiote-native/angular run ng:build
 
       - id: scope
         run: |

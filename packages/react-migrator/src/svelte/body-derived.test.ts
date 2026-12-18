@@ -1,4 +1,5 @@
 // A Svelte port runs its script once, so what React derives each render has to follow by itself
+import '../slow-compile.fixture';
 import { join } from 'node:path';
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';

@@ -337,6 +337,20 @@ not have (`BackHandler.removeEventListener`) ships as `minor`, not `major`, so i
 `engine` went to `1.0.0` the same day (the C++ tree migration was its breaking change and had never
 been recorded as one), which retires the cascade: `^1.0.0` covers `1.1.0`.
 
+## Changesets at commit time
+
+If `commit-msg` reports missing changesets, inspect the diff for each listed package. Add the appropriate bump and release note in `.changeset/` to the same commit. Run `pnpm exec changeset status` to verify coverage. A missing entry can leave a package unpublished.
+
+Skipping a changeset is a last resort. Reserve `WIP` for genuinely unfinished work when a release note cannot yet be written. A request to commit staged files alone does not justify switching to `WIP`.
+
+## Migrator templates in CI
+
+`react-migrator` copies runtime helpers into the generated app. Check their imports in that layout. Angular helpers and `shared-runtime` become siblings there. TypeScript's `rootDirs` resolves them virtually but leaves the emitted paths unchanged.
+
+Keep copied helpers out of the migrator's own emit. Otherwise `fix-esm-extensions` reports unresolved siblings such as `./create-setter`. When moving Svelte templates, update `PORT_TEMPLATES` in `scripts/copy-svelte-sources.mjs` too. The shared `listSvelteFiles` drives copying, declaration checks and local registry builds. Every copied component still needs its declaration.
+
+Run `pnpm run prepublish-build` to catch stale output and declaration failures. In a separate clean checkout with `--ignore-scripts`, run `pnpm --filter @symbiote-native/angular run ng:build` before migrator tests. `base-inputs.ts` reads the compiled input map from `element-base.js`. The parallel Typecheck job cannot supply that file to Test.
+
 ## Root scripts
 
 ```jsonc

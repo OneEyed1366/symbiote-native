@@ -1,4 +1,5 @@
 // A React hook with state and effects, ported to a Svelte rune module and run in a component
+import '../slow-compile.fixture';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';

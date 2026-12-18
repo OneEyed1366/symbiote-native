@@ -202,6 +202,8 @@ add_react_common_subdir(cxxreact)
 add_react_common_subdir(jsinspector-modern)
 add_react_common_subdir(jsinspector-modern/cdp)
 add_react_common_subdir(jsinspector-modern/network)
+# `CdpNetwork.h` uses `std::map` without including `<map>` in RN 0.86
+target_compile_options(jsinspector_network PUBLIC -include map)
 add_react_common_subdir(jsinspector-modern/tracing)
 add_react_common_subdir(react/performance/timeline)
 add_react_common_subdir(react/renderer/attributedstring)
