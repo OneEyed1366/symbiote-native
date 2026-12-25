@@ -105,7 +105,7 @@ function getEmitter() {
 export const Keyboard = {
   addListener(
     eventType: IKeyboardEventName,
-    listener: INativeEventListener,
+    listener: INativeEventListener<IKeyboardEvent>,
   ): IEventSubscription {
     dlog(`Keyboard.addListener -> ${eventType}`);
     return getEmitter().addListener(eventType, listener);

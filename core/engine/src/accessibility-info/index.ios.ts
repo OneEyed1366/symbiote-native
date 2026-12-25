@@ -147,7 +147,8 @@ function queryState(
   });
 }
 
-class AccessibilityInfoIOS implements IAccessibilityInfoStatic {
+// State queries live apart so AccessibilityInfoIOS stays readable: one class per concern
+class AccessibilityInfoQueriesIOS {
   isScreenReaderEnabled(): Promise<boolean> {
     return queryState(m => m.getCurrentVoiceOverState, MANAGER_MISSING);
   }
@@ -199,7 +200,12 @@ class AccessibilityInfoIOS implements IAccessibilityInfoStatic {
   isAccessibilityServiceEnabled(): Promise<boolean> {
     return Promise.reject(new Error(SERVICE_ANDROID_ONLY));
   }
+}
 
+class AccessibilityInfoIOS
+  extends AccessibilityInfoQueriesIOS
+  implements IAccessibilityInfoStatic
+{
   // Post a string to be announced by the screen reader. No-op without a module.
   announceForAccessibility(announcement: string): void {
     const module = getModule();
@@ -271,6 +277,10 @@ class AccessibilityInfoIOS implements IAccessibilityInfoStatic {
   // boolean; the iOS-only `announcementFinished` carries the announcement payload. Never
   // throws: a public event with no iOS device mapping yields an inert subscription, and a
   // missing module yields a live-but-silent one (the counters are no-ops without a module).
+  addEventListener<TName extends IAccessibilityChangeEventName>(
+    eventName: TName,
+    handler: IAccessibilityChangeEventHandler<TName>,
+  ): IEventSubscription;
   addEventListener(
     eventName: IAccessibilityChangeEventName,
     handler: IAccessibilityChangeEventHandler,

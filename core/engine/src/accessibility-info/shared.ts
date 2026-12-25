@@ -48,10 +48,12 @@ export type IAccessibilityAnnouncementFinishedEvent = {
   success: boolean;
 };
 
-// A change handler receives either a boolean (most events) or the announcement
-// payload (`announcementFinished`). Callers narrow as needed.
-export type IAccessibilityChangeEventHandler = (
-  state: boolean | IAccessibilityAnnouncementFinishedEvent,
+export type IAccessibilityChangeEventHandler<
+  TName extends IAccessibilityChangeEventName = IAccessibilityChangeEventName,
+> = (
+  state: TName extends 'announcementFinished'
+    ? IAccessibilityAnnouncementFinishedEvent
+    : boolean,
 ) => void;
 
 // Options for announceForAccessibilityWithOptions. Both fields are iOS-only; on
@@ -86,9 +88,9 @@ export type IAccessibilityInfoStatic = {
     handle: IAccessibilityHandle,
     eventType: IAccessibilityEventType,
   ): void;
-  addEventListener(
-    eventName: IAccessibilityChangeEventName,
-    handler: IAccessibilityChangeEventHandler,
+  addEventListener<TName extends IAccessibilityChangeEventName>(
+    eventName: TName,
+    handler: IAccessibilityChangeEventHandler<TName>,
   ): IEventSubscription;
 };
 

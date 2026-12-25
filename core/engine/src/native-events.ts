@@ -18,9 +18,9 @@ export type IEventEmitterModule = {
   removeListeners(count: number): void;
 };
 
-// The payload native emitted, untyped here: the listener narrows it with a runtime guard
-export type INativeEventListener = (
-  payload: unknown,
+// Only the subscribing module knows the shape of its native events
+export type INativeEventListener<TPayload = unknown> = (
+  payload: TPayload,
   ...rest: unknown[]
 ) => void;
 
@@ -37,8 +37,8 @@ type IUpstreamBus = {
 };
 
 // RN rejects a non-function itself, so one is handed over untouched
-function onSyncLane(
-  listener: INativeEventListener,
+function onSyncLane<TPayload = unknown>(
+  listener: INativeEventListener<TPayload>,
   context: unknown,
 ): INativeEventListener {
   if (typeof listener !== 'function') return listener;
@@ -49,10 +49,10 @@ function onSyncLane(
   };
 }
 
-function subscribe(
+function subscribe<TPayload = unknown>(
   bus: IUpstreamBus,
   eventType: string,
-  listener: INativeEventListener,
+  listener: INativeEventListener<TPayload>,
   context: unknown,
 ): IEventSubscription {
   return bus.addListener(eventType, onSyncLane(listener, context));
@@ -60,9 +60,9 @@ function subscribe(
 
 // RN's `DeviceEventEmitter` and its alias `NativeAppEventEmitter`: the device bus itself
 export const DeviceEventEmitter = {
-  addListener(
+  addListener<TPayload = unknown>(
     eventType: string,
-    listener: INativeEventListener,
+    listener: INativeEventListener<TPayload>,
     context?: unknown,
   ): IEventSubscription {
     return subscribe(HostDeviceEventEmitter, eventType, listener, context);
@@ -97,9 +97,9 @@ export class NativeEventEmitter {
     return this.upstream.listenerCount(eventType);
   }
 
-  addListener(
+  addListener<TPayload = unknown>(
     eventType: string,
-    listener: INativeEventListener,
+    listener: INativeEventListener<TPayload>,
     context?: unknown,
   ): IEventSubscription {
     return subscribe(this.upstream, eventType, listener, context);

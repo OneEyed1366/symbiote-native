@@ -113,7 +113,8 @@ function queryState(
   });
 }
 
-class AccessibilityInfoAndroid implements IAccessibilityInfoStatic {
+// State queries live apart so AccessibilityInfoAndroid stays readable: one class per concern
+class AccessibilityInfoQueriesAndroid {
   // Screen reader on Android == touch exploration (TalkBack).
   isScreenReaderEnabled(): Promise<boolean> {
     return queryState(
@@ -172,7 +173,12 @@ class AccessibilityInfoAndroid implements IAccessibilityInfoStatic {
       'isAccessibilityServiceEnabled',
     );
   }
+}
 
+class AccessibilityInfoAndroid
+  extends AccessibilityInfoQueriesAndroid
+  implements IAccessibilityInfoStatic
+{
   // Post a string to be announced by the screen reader. No-op without a module.
   announceForAccessibility(announcement: string): void {
     const module = getModule();
@@ -217,10 +223,7 @@ class AccessibilityInfoAndroid implements IAccessibilityInfoStatic {
     });
   }
 
-  // Emit a named accessibility event at a view through the Fabric slot. The shared
-  // routing (isSymbioteNode guard + dispatch) lives in shared.ts, identical on both
-  // platforms; Android has no early-return special case, so it passes no shouldSkip
-  // hook - every event reaches the slot.
+  // Android passes no `shouldSkip` guard, so every event reaches the Fabric slot
   sendAccessibilityEvent(
     handle: IAccessibilityHandle,
     eventType: IAccessibilityEventType,
@@ -231,6 +234,10 @@ class AccessibilityInfoAndroid implements IAccessibilityInfoStatic {
   // Subscribe to an accessibility-state change. Android events all carry a bare boolean.
   // Never throws: a public event with no Android device mapping yields an inert
   // subscription; a missing module yields a live-but-silent one.
+  addEventListener<TName extends IAccessibilityChangeEventName>(
+    eventName: TName,
+    handler: IAccessibilityChangeEventHandler<TName>,
+  ): IEventSubscription;
   addEventListener(
     eventName: IAccessibilityChangeEventName,
     handler: IAccessibilityChangeEventHandler,

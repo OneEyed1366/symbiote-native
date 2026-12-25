@@ -8,10 +8,8 @@
 //
 // The SHAPE — anchor tag, `onChildInserted` adoption, a `cloneElement`-shaped `payloadFold` on the
 // child, the press machine on the CHILD reading the OWNER — is `./touchable-native-feedback`'s and
-// is documented there. Its three KNOWN LIMITS (one child only, a child removed from a live owner
-// keeps its machine, `style` is not cloned) hold here verbatim: RN's TWF declares a `style` prop
-// (:122, tagged "FIXME: not in doc") and then never puts it in `elementProps`, so it is dead
-// upstream too.
+// is documented there. Its three KNOWN LIMITS hold here verbatim: one child only, a removed child
+// keeps its machine, and `style` is not cloned (:122, dead upstream too)
 //
 // WHAT DIFFERS FROM TNF, since the two look like one primitive with a different name:
 //
@@ -39,6 +37,8 @@
 import {
   SLOT_DERIVED_ALL,
   appListenerFor,
+  isAnchor,
+  isRawTextNode,
   markPropsDirty,
   registerHostBehavior,
   requestCommitFor,
@@ -241,17 +241,15 @@ function detach(node: ISymbioteNode): void {
 }
 
 function onChildInserted(node: ISymbioteNode, child: ISymbioteNode): void {
+  // Svelte inserts an empty text anchor first; adopting it redirects the real child under it
+  if (isAnchor(child) || isRawTextNode(child)) return;
   const previous = node.childHost;
   if (previous === child) return;
   // A replaced child: release the machine still armed on the one that left. `removeChild` clears
   // `childHost` (node.ts), so this only runs when a framework inserts without removing first.
   if (previous !== undefined) detachPressMachine(previous);
   node.childHost = child;
-  // The owner's props were very likely written BEFORE this child existed (React and Solid set props
-  // at createInstance), so the CLONE owes a run even though nothing was written since. Witnessed by
-  // the MOVED-child case, not by a fresh one — `appendChild` already dirties a node it created.
-  // Still owed now that the rule is in C++: it runs on the child's commit, and a child nothing
-  // dirtied has no commit.
+  // Owner props often land before the child, so mark it dirty to trigger the C++ clone rule
   markPropsDirty(child);
   arm(node, child);
 }
