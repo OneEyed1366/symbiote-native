@@ -1,0 +1,8 @@
+{
+  "allow": [
+    {
+      "path": "adapters/svelte/src/host-range.test.ts",
+      "why": "Move existing assertions into a helper while keeping the same range behavior covered."
+    }
+  ]
+}

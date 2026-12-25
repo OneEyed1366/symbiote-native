@@ -7,6 +7,10 @@ description: "Research record (2026-11-23) on whether a React-Compiler-based mig
 
 Verdict: **no ready tool, share of automatable work NOT measured.** Do not quote "most of the port" for any number below.
 
+## JavaScript source types
+
+Keep untyped JavaScript as JavaScript when porting; do not invent parameter types. Preserve any JSDoc the source supplies. Flow is separate: it carries explicit type annotations that need a valid output representation. A `.js` extension alone does not mean the source has no Flow syntax.
+
 ## Method (the user's call, 2026-11-28)
 The goal is our own generic migrator: run it on an unseen package and get working code at 1:1 parity
 with the source. Targets: vue-sfc first, then vue-tsx, angular, svelte, solid.
@@ -228,6 +232,32 @@ On device, check the selected index too. A ref command can move the page with no
 `onInsetsChange` is the upstream event handler; `setInset` only applies a keyboard inset.
 `createContextBridge` names the generated call and its per-framework implementation. Keep the name.
 Keep every port under `scratch/generated`; a root-level port makes namesakes treat generated code as app code.
+
+## Svelte projected component factories
+
+Svelte 5.59 custom-renderer snippets carry renderer identity. A plain anchor function can pass the component type check with a cast, but `{@render}` throws `snippet_renderer_mismatch` at mount. The compiler emits `renderer_snippet(renderer, draw)` for each snippet.
+
+Use that same operation for projected factory children. A direct import from `svelte/internal/client` in `.runes.svelte.ts` triggers `import_svelte_internal_forbidden`. Put the import in a plain `.ts` runtime helper. Recheck `src/internal/client/dom/blocks/snippet.js` on a Svelte version bump.
+
+Derive the prop split and subsequent local accumulator mutations together. Inlining only the destructured initializer into a boxed hook argument loses those mutations. Read spread sources at property access, filtering to enumerable own keys as object spread does.
+
+`src/svelte/native-wrapper.test.ts` mounts a generated wrapper, updates gesture and child props, and checks effect values and the retained child handle. `src/port/svelte/merge-props.test.ts` covers replacement, removed keys and inherited keys. `src/svelte/safe-area-port.test.ts` and `kept-class.test.ts` exercise the existing context and class consumers.
+
+## Svelte kept-class ref and opaque range timing
+
+- `exposesHandle` marks only `useImperativeHandle` classes, so a `keptElement` class (`WrapElement` in gesture-handler)
+  has `tag.hasHandle === false`. `exposesKeptClass` (`package-facts.ts`) feeds `tag.isKeptClass`; `lowerSvelteComponentRef`
+  keeps its `ref` as a `ref={...}` prop because `kept-view.svelte` hands `self` to it, not a host `{@attach}`. `keptElement`'s
+  overload type must carry `ref?: unknown` so `typecheckPort` (svelte2tsx) accepts `<Wrap ref={...}>`.
+- Ported `runEffect` runs `flushScheduledCommits()` inside `$effect` before `attachHandlers` (`useIsomorphicLayoutEffect`).
+  `observeHostRange` must therefore notify synchronously inside post-commit hooks (native tags exist at `surface.ts` `runPostCommitHooks`),
+  never via `Promise.resolve().then`. `kept-view` runs `syncOpaque` directly in `notify` and guards re-sync by `node` + `opaqueResult`;
+  deferring `syncOpaque` to another `$effect` leaves `getHostInstance()` null when `attachHandlers` reads it.
+  When `roots` has 0 or >1 roots (`opaqueResult` is null), `syncOpaque` must run `stopOpaque?.()` and clear `syncedNode`/`syncedResult`:
+  returning early leaves `collapsable` and `childRef` on a removed host and blocks re-sync when a root returns.
+- Untyped Svelte `$props()` with `...rest` uses `attrsType(t.tsAnyKeyword())`, not `Record<string, unknown>`: an interface without
+  an index signature (`DrawerLayoutAndroidProps`) fails contravariance against `Record<string, unknown>` in `Component<P>` arguments.
+  Remaining GH Svelte oracle count after this: 2 `touchAction` `NativeProps` diagnostics per platform (same inherited mismatch as React without `@ts-ignore`).
 
 ## Re-run
 ```

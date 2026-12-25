@@ -19,6 +19,11 @@
       "path": "packages/react-migrator/src/oracle/run.ts",
       "symbol": "isVitestReport",
       "why": "only a type predicate narrows the parsed vitest report without a cast, approved by the user 2026-11-30"
+    },
+    {
+      "path": "packages/react-migrator/src/port/react/press-exports.ts",
+      "symbol": "declaresLocal",
+      "why": "split out so componentExportNames stays under cognitive and complexity limits (15), approved by the user 2026-12-22"
     }
   ]
 }

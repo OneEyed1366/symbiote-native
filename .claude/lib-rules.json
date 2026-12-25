@@ -6,6 +6,16 @@
       "why": "the package demo test mounts this component in JIT, which has no signal input transform"
     },
     {
+      "path": "adapters/angular/src/components/virtualized-list/list-inputs.ts",
+      "id": "decorator-input",
+      "why": "the list unit tests mount this component in JIT, which has no signal input transform"
+    },
+    {
+      "path": "adapters/angular/src/elements-layout.ts",
+      "id": "decorator-input",
+      "why": "ScrollViewElement extends SymbioteElement, which forwards claimed @Input() bindings via ngOnChanges"
+    },
+    {
       "path": "examples/svelte/screens/style-showcase/window-query.svelte.ts",
       "id": "media-query",
       "why": "svelte/reactivity MediaQuery reads window.matchMedia, absent in RN; this demos the adapter's own matchMedia"
