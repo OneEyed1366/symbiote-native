@@ -1,16 +1,23 @@
 import { createLiveTree } from '@symbiote-native/test-utils';
 import { mount, unmount } from '@symbiote-native/solid';
+import type { IViewProps } from '@symbiote-native/solid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from 'react-native-reanimated/src/common';
 import { WorkletEventHandler } from 'react-native-reanimated/src/WorkletEventHandler';
+import { updateProps } from 'react-native-reanimated/src/updateProps';
 import { installWrapperHost } from '../../test-support/wrapper-host';
 import { renderComposable } from '../../test-support/render-solid-composable';
 import { settle, workletOf } from '../../test-support/worklet';
 import { createAnimatedRef } from '../core/animated-ref';
 import { createSharedValue } from '../core/shared-value';
 import { AnimatedScrollView } from './animated-scroll-view';
+import Animated, { createAnimatedComponent } from './animated';
 import { hooks } from './primitives/hooks';
 import '../register';
+
+vi.mock('react-native-reanimated/src/updateProps', () => ({
+  updateProps: vi.fn(),
+}));
 
 type IHandler = WorkletEventHandler<object>;
 type IProps = Parameters<typeof AnimatedScrollView>[0];
@@ -55,6 +62,27 @@ async function payloadOf(props: IProps): Promise<Record<string, unknown>> {
 }
 
 describe('Animated.ScrollView', () => {
+  it('passes animated props through a platform-selectable forwarding component', async () => {
+    const Clipping = (props: IViewProps) => <view {...props} />;
+    const Wrapped = Animated.createAnimatedComponent(Clipping);
+    expect(Wrapped).toBe(Clipping);
+    expect(createAnimatedComponent).toBe(Animated.createAnimatedComponent);
+    const ref = createAnimatedRef();
+    function Screen() {
+      const Selected = ref.current === null ? Wrapped : Clipping;
+      const animatedProps = hooks.useAnimatedProps(
+        workletOf(() => ({ nativeID: 'animated' }), [], 81),
+      );
+      return <Selected ref={ref} animatedProps={animatedProps} />;
+    }
+    mount(ROOT_TAG, () => <Screen />);
+    await settle();
+    expect(ref.current).not.toBeNull();
+    if (ref.current === null) throw new Error('no wrapped host');
+    expect(live.nodeOf(ref.current).payload.nativeID).toBe('animated');
+    expect(updateProps).toHaveBeenCalled();
+  });
+
   it('asks for a scroll event every frame, as the author expects of an animation', async () => {
     const payload = await payloadOf({});
 

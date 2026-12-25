@@ -2,13 +2,12 @@ import { useState } from 'react';
 import {
   createEventHandler,
   type IEventHandler,
-  type IEventHandlerInternal,
+  type IEventHandlerResult,
 } from '../../core/event-handlers';
 
 export type { IEventHandler };
 
-// Upstream types the result as a plain function, but it is the holder a prop of an animated view
-// takes, so the type says so
+// Both callable like upstream and carries `workletEventHandler` for animated view props
 export function useEvent<
   Event extends object,
   Context extends Record<string, unknown> = never,
@@ -16,9 +15,9 @@ export function useEvent<
   handler: IEventHandler<Event, Context>,
   eventNames: readonly string[] = [],
   rebuild = false,
-): IEventHandlerInternal<Event> {
+): IEventHandlerResult<Event, Context> {
   const [controller] = useState(() =>
-    createEventHandler<Event>(handler, [...eventNames]),
+    createEventHandler<Event, Context>(handler, [...eventNames]),
   );
   return controller.refresh(handler, [...eventNames], rebuild);
 }

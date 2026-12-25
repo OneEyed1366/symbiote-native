@@ -41,6 +41,24 @@ function mounted() {
 }
 
 describe('an event handler passed as a prop', () => {
+  it('registers a callable hook result and releases it for an ordinary listener', () => {
+    const { surface, node } = mounted();
+    const callback = createEventHandler(
+      workletOf(() => undefined, []),
+      ['onScroll'],
+    );
+    const held = callback.workletEventHandler;
+    const attach = vi.spyOn(held, 'registerForEvents');
+    const detach = vi.spyOn(held, 'unregisterFromEvents');
+    routeProp(node, 'onScroll', callback);
+    surface.commit();
+    expect(attach).toHaveBeenCalledWith(getNativeTag(node), 'onScroll');
+    routeProp(node, 'onScroll', callback);
+    expect(attach).toHaveBeenCalledTimes(1);
+    routeProp(node, 'onScroll', () => undefined);
+    expect(detach).toHaveBeenCalledWith(getNativeTag(node));
+  });
+
   it('registers for the tag of the node only once the node has committed', () => {
     const { surface, node } = mounted();
     const held = handler();

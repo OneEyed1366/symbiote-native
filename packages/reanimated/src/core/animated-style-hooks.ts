@@ -51,6 +51,8 @@ export function createUseAnimatedProps(useUpdater: IUseUpdater) {
     dependencies?: DependencyList | null,
     adapters?:
       AnimatedPropsAdapterFunction | AnimatedPropsAdapterFunction[] | null,
+    // Upstream's `UseAnimatedProps` type accepts this flag while always forwarding `true`
+    _isAnimatedProps?: boolean,
   ): AnimatedStyleHandle<Partial<Props>> {
     warnAboutDependencies(dependencies, 2);
     const worklet = requireWorklet(updater, 'useAnimatedProps');

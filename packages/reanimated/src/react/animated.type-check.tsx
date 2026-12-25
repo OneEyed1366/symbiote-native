@@ -1,6 +1,12 @@
 // Compiled, not run: it fails the build if Animated.View stops taking what upstream's takes, or
 // starts taking what it should not. `@ts-expect-error` is itself an error when its line compiles
-import type { ReactElement } from 'react';
+import {
+  Component,
+  type ComponentType,
+  type ReactElement,
+  type Ref,
+} from 'react';
+import type { IHostInstance } from '@symbiote-native/react';
 import Animated from './animated';
 import { bouncingBall } from '../core/animated-host-props.type-check';
 import {
@@ -53,6 +59,63 @@ export function AnimatedViewTakesWhatUpstreamsTakes({
   );
 }
 
+declare const NativeView: ComponentType<{
+  label: string;
+  ref?: Ref<IHostInstance>;
+}>;
+const AnimatedNativeView = Animated.createAnimatedComponent(NativeView);
+
+export function AnimatedComponentRetainsItsPropsAndRef(): ReactElement {
+  const animatedProps = useAnimatedProps(() => ({ opacity: 1 }));
+  const ref = useAnimatedRef();
+  return (
+    <AnimatedNativeView label="hello" ref={ref} animatedProps={animatedProps} />
+  );
+}
+
+export function AnimatedComponentStillRequiresItsOwnProps(): ReactElement {
+  // @ts-expect-error label is required by the wrapped component
+  return <AnimatedNativeView />;
+}
+
+export function AnimatedComponentRejectsWrongRef(): ReactElement {
+  // @ts-expect-error the wrapped component accepts host refs, not strings
+  return <AnimatedNativeView label="hello" ref="wrong" />;
+}
+
+const FunctionWithStatic = Object.assign((_props: { label: string }) => null, {
+  version: 1,
+});
+const AnimatedFunction = Animated.createAnimatedComponent(FunctionWithStatic);
+export function AnimatedFunctionRetainsStatics(): ReactElement {
+  const version: number = AnimatedFunction.version;
+  const animatedProps = useAnimatedProps(() => ({ opacity: 1 }));
+  return (
+    <AnimatedFunction label={String(version)} animatedProps={animatedProps} />
+  );
+}
+
+class NativeClass extends Component<{ label: string }> {
+  static version = 1;
+  override render(): null {
+    return null;
+  }
+}
+const AnimatedClass = Animated.createAnimatedComponent(NativeClass);
+
+export function AnimatedComponentRetainsClassRef(): ReactElement {
+  const ref: Ref<NativeClass> = () => undefined;
+  const version: number = AnimatedClass.version;
+  const animatedProps = useAnimatedProps(() => ({ opacity: 1 }));
+  return (
+    <AnimatedClass
+      label={String(version)}
+      ref={ref}
+      animatedProps={animatedProps}
+    />
+  );
+}
+
 export function AnimatedRefReachesThePlatformFunctions(): void {
   const ref = useAnimatedRef();
   scrollTo(ref, 0, 0, true);
@@ -64,15 +127,24 @@ export function AnimatedScrollViewTakesAScrollHandler(): ReactElement {
     'worklet';
   });
   const offset = useSharedValue(0);
-  return <Animated.ScrollView onScroll={onScroll} scrollViewOffset={offset} />;
+  const ref = useAnimatedRef();
+  return (
+    <Animated.ScrollView
+      ref={ref}
+      onScroll={onScroll}
+      scrollViewOffset={offset}
+    />
+  );
 }
+
+const noop = (): void => undefined;
 
 export function AnimatedViewTakesCssCallbacksAndAnimationStyle(): ReactElement {
   return (
     <Animated.View
       style={bouncingBall.ball}
-      onCSSAnimationEnd={() => {}}
-      onCSSTransitionStart={() => {}}
+      onCSSAnimationEnd={noop}
+      onCSSTransitionStart={noop}
     />
   );
 }

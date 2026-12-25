@@ -122,4 +122,31 @@ describe('useAnimatedProps', () => {
       renderHook(() => useAnimatedProps(() => ({})), undefined),
     ).toThrow(/useAnimatedProps needs a worklet/);
   });
+
+  it.each([undefined, true, false])(
+    'accepts upstream fourth isAnimatedProps=%s and still writes as props',
+    async isAnimatedProps => {
+      const { shared } = createSharedValue('start');
+      const hook = renderHook(
+        () => useAnimatedProps(labelOf(shared), null, null, isAnimatedProps),
+        undefined,
+      );
+      const handle = hook.latest();
+      expect(handle.initial.value).toEqual({ accessibilityLabel: 'start' });
+      handle.viewDescriptors.add(VIEW, handle.styleUpdaterContainer);
+      await settle();
+      writes.length = 0;
+
+      shared.value = 'next';
+      await settle();
+
+      expect(writes).toEqual([
+        {
+          views: [VIEW],
+          updates: { accessibilityLabel: 'next' },
+          isAnimatedProps: true,
+        },
+      ]);
+    },
+  );
 });

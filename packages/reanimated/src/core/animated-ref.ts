@@ -79,7 +79,7 @@ function createObservers(currentTag: () => number | null) {
   };
 }
 
-export function createAnimatedRef(): IAnimatedRef {
+export function createAnimatedRef<_Target = unknown>(): IAnimatedRef {
   const channel = createWrapperChannel();
   const slot: { current: ISymbioteNode | null } = { current: null };
   const tagOfRef = () => tagOf(ref.current);

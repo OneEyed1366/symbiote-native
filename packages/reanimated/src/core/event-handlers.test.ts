@@ -77,6 +77,17 @@ describe('an event handler made by the controller', () => {
     expect(workletEventHandler.eventNames).toEqual(['onScroll']);
   });
 
+  it('invokes the handler directly with the event payload while keeping workletEventHandler', () => {
+    const received: IEvent[] = [];
+    const worklet = handlerOf(event => received.push(event));
+
+    const handler = createEventHandler<IEvent>(worklet, ['onScroll']);
+    handler({ eventName: 'onScroll', y: 42 });
+
+    expect(received).toEqual([{ eventName: 'onScroll', y: 42 }]);
+    expect(handler.workletEventHandler.eventNames).toEqual(['onScroll']);
+  });
+
   it('is the same handler again unless it is asked to rebuild', () => {
     const controller = createEventHandler(
       handlerOf(() => undefined),

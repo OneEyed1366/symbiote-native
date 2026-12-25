@@ -12,6 +12,7 @@ import {
   isWorkletHandlers,
   type IEventHandler,
   type IEventHandlerInternal,
+  type IEventHandlerResult,
 } from '../event-handlers';
 import { observeHandlers } from '../hook-inputs';
 import { observeScrollOffsetFromSetup } from '../scroll';
@@ -33,10 +34,11 @@ export function createEventHooks(
     handler: IEventHandler<Event, Context>,
     eventNames: readonly string[] = [],
     _rebuild = false,
-  ): IEventHandlerInternal<Event> {
-    return createEventHandler<Event>(snapshotIfWorklet(handler, readAccessor), [
-      ...eventNames,
-    ]);
+  ): IEventHandlerResult<Event, Context> {
+    return createEventHandler<Event, Context>(
+      snapshotIfWorklet(handler, readAccessor),
+      [...eventNames],
+    );
   }
 
   function useHandler<Event extends object, Context extends UnknownRecord>(

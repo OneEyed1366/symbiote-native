@@ -14,7 +14,7 @@ type IRegistration = {
 
 export function isHolder(value: unknown): value is IHolder {
   return (
-    typeof value === 'object' &&
+    (typeof value === 'object' || typeof value === 'function') &&
     value !== null &&
     'workletEventHandler' in value &&
     typeof value.workletEventHandler === 'object' &&
