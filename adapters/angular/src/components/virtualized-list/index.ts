@@ -8,27 +8,25 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
+  TemplateRef,
   ViewChild,
+  ViewContainerRef,
   forwardRef,
   inject,
   type AfterViewChecked,
   type DoCheck,
   type OnDestroy,
-  type TemplateRef,
 } from '@angular/core';
 import {
   EMPTY_OFFSET,
-  FIRST_INDEX,
   LIST_ACTION_KIND,
   LIST_SEGMENT_KIND,
   buildScrollViewHandle,
   buildViewabilityPairs,
   createInitialListState,
   createListNesting,
-  deriveWindow,
   listEffectSignature,
   listHasMore,
-  planFromMetrics,
   reduceList,
   resolveItemKey,
   type IListAction,
@@ -41,12 +39,14 @@ import {
 } from '@symbiote-native/components';
 import {
   dlog,
+  isSymbioteEvent,
   isSymbioteNode,
   type ISymbioteEvent,
   type ISymbioteNode,
   type IViewStyle,
 } from '@symbiote-native/engine';
 import { countAngular } from '../../diagnostics';
+import { DescriptorOutlet } from '../../descriptor-to-angular';
 import {
   anchorHostStyle,
   SymbioteHostPropsDirective,
@@ -55,14 +55,16 @@ import {
 } from '../../primitives';
 import { CellRegistry } from './cell-registry';
 import { buildCellRendererContext } from './cell-renderer-context';
+import { CustomScrollController } from './custom-scroll';
 import { VListOutletDirective } from './directives';
 import { ListEffectRunner } from './list-effects';
 import { VirtualizedListBagsBase } from './list-bags';
 import type { IVirtualizedListInputs } from './list-props';
 import { injectVirtualizedListScope, ListScopeProvider } from './nested-scope';
-import { stampPlanRows, type IListRow, type IRowsParams } from './list-rows';
+import type { IListRow } from './list-rows';
 import { resolveListStyles } from './list-styles';
 import { VIRTUALIZED_LIST_TEMPLATE } from './list-template';
+import { isListWindowSettled, stampListRows } from './list-view-helpers';
 
 // Re-exported so flat-list and section-list keep importing them from '../virtualized-list'
 export type {
@@ -91,6 +93,8 @@ export type {
 } from './directives';
 
 export type {
+  IRenderScrollComponent,
+  IScrollComponentDescriptor,
   IVirtualizedListInputs,
   IVirtualizedListProps,
 } from './list-props';
@@ -102,7 +106,12 @@ export type {
     { directive: SymbioteStyleInputDirective, inputs: ['style'] },
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
-  imports: [SymbioteHostPropsDirective, VListOutletDirective, ViewHost],
+  imports: [
+    DescriptorOutlet,
+    SymbioteHostPropsDirective,
+    VListOutletDirective,
+    ViewHost,
+  ],
   providers: [
     {
       provide: ListScopeProvider,
@@ -125,11 +134,20 @@ export class VirtualizedList<ItemT = unknown>
   @ViewChild('scrollHost', { read: ElementRef })
   private scrollHostRef?: ElementRef<unknown>;
 
+  @ViewChild('customScrollAnchor', { read: ViewContainerRef })
+  private customScrollAnchor?: ViewContainerRef;
+
+  @ViewChild('customScrollBody', { read: TemplateRef })
+  private customScrollBody?: TemplateRef<unknown>;
+
+  private readonly customScroll = new CustomScrollController();
+
   // The template holding a cell's item and separator, sits at the root so it resolves up front
   @ViewChild('cellBody', { static: true })
   private cellBody?: TemplateRef<unknown>;
 
   protected get scrollNode(): ISymbioteNode | null {
+    if (this.customScroll.active) return this.customScroll.node;
     const node = this.scrollHostRef?.nativeElement;
     return isSymbioteNode(node) ? node : null;
   }
@@ -247,33 +265,9 @@ export class VirtualizedList<ItemT = unknown>
     this.effects.run(result.effects, inputs);
     if (!result.changed) return;
     this.renderVersion += 1;
-    if (this.isWindowSettled(action)) return;
+    if (isListWindowSettled(this.listState, action, inputs)) return;
     countAngular('listMarks');
     this.cdr.markForCheck();
-  }
-
-  // Asks whether a render would leave the window where it is, of the state as it is now
-  // Comparing the last two rendered windows would read settled forever and the list goes deaf
-  private isWindowSettled(action: IListAction<ItemT>): boolean {
-    // A measurement rewrites the offset table the prediction reads
-    if (action.kind === LIST_ACTION_KIND.measure) return false;
-    const m = this.listState.metrics;
-    // Mid-fill the window climbs one batch step per render, only a render advances it
-    if (m.first !== m.target.first || m.last !== m.target.last) return false;
-    const next = deriveWindow(
-      this.listState,
-      this.buildInputs(),
-      m.count,
-      m,
-    ).target;
-    const isSettled =
-      next.first === m.target.first && next.last === m.target.last;
-    if (!isSettled)
-      dlog(
-        `Angular VirtualizedList window moves [${m.first}, ${m.last}] -> ` +
-          `[${next.first}, ${next.last}] at offset ${this.listState.scrollOffset}`,
-      );
-    return isSettled;
   }
 
   // Runs before the bindings are read, a later hook would trip the changed-after-checked guard
@@ -324,6 +318,21 @@ export class VirtualizedList<ItemT = unknown>
   }
 
   ngAfterViewChecked(): void {
+    const renderer = this.renderScrollComponent;
+    if (this.nesting.isNested || renderer === undefined) {
+      this.customScroll.dispose();
+    } else {
+      const baseProps = {
+        ...this.scrollViewBag(),
+        horizontal: this.isHorizontal,
+      };
+      this.customScroll.sync(
+        this.customScrollAnchor,
+        this.customScrollBody,
+        renderer(baseProps),
+        baseProps,
+      );
+    }
     const signature = listEffectSignature(this.listState);
     if (signature === this.lastEffectSignature) return;
     this.lastEffectSignature = signature;
@@ -337,58 +346,18 @@ export class VirtualizedList<ItemT = unknown>
   }
 
   ngOnDestroy(): void {
+    this.customScroll.dispose();
     this.effects.dispose();
     this.nestingMemo?.detach();
   }
 
   private recomputeView(): void {
-    const m = this.listState.metrics;
-    this.itemCount = m.count;
-    this.applyStyles(m.total);
-    this.cells.beginPass([
-      this.data,
-      this.extraData,
-      this.getItem,
-      this.keyExtractor,
-    ]);
-    if (m.count === FIRST_INDEX) {
-      this.showEmpty();
-      return;
-    }
-    this.rows = stampPlanRows({
-      windowPlan: planFromMetrics(m, this.keyFor, this.stickyHeaderIndices),
-      cells: this.cells,
-      count: m.count,
-      isHorizontal: this.isHorizontal,
-      hasSeparators: this.separatorTemplate !== undefined,
-      rendererFor: this.rendererFor(),
-    });
-    this.cells.endPass();
-    dlog(
-      `Angular VirtualizedList window [${m.first}, ${m.last}] of ${m.count} ` +
-        `(offset=${this.listState.scrollOffset}, viewport=${this.listState.viewportLength}, rows=${this.rows.length})`,
-    );
-  }
-
-  // Only a list given a `vListCell` template builds the wrapper contexts
-  private rendererFor(): IRowsParams<ItemT>['rendererFor'] {
-    if (this.cellRendererTpl === undefined) return undefined;
-    return cell =>
-      buildCellRendererContext({
-        cell,
-        style: this.cellStyle,
-        body: this.cellBody,
-        layout: (measure, event, index) =>
-          this.handleCellLayout(measure, event, index),
-        focus: index => this.handleCellFocus(index),
-      });
-  }
-
-  private applyStyles(total: number): void {
+    const metrics = this.listState.metrics;
+    this.itemCount = metrics.count;
     const styles = resolveListStyles({
       isHorizontal: this.isHorizontal,
       isInverted: this.isInverted,
-      total,
+      total: metrics.total,
       hasHeader: this.headerDir !== undefined,
       style: this.style,
       contentContainerStyle: this.contentContainerStyle,
@@ -404,14 +373,30 @@ export class VirtualizedList<ItemT = unknown>
     this.footerStyle = styles.footerStyle;
     this.resolvedMaintainVisibleContentPosition =
       styles.maintainVisibleContentPosition;
-  }
-
-  private showEmpty(): void {
-    this.cells.clear();
-    this.rows = [];
-    dlog(
-      `Angular VirtualizedList empty (viewport=${this.listState.viewportLength})`,
-    );
+    this.rows = stampListRows({
+      listState: this.listState,
+      cells: this.cells,
+      data: this.data,
+      extraData: this.extraData,
+      getItem: this.getItem,
+      keyExtractor: this.keyExtractor,
+      keyFor: this.keyFor,
+      stickyHeaderIndices: this.stickyHeaderIndices,
+      isHorizontal: this.isHorizontal,
+      hasSeparators: this.separatorTemplate !== undefined,
+      rendererFor:
+        this.cellRendererTpl === undefined
+          ? undefined
+          : cell =>
+              buildCellRendererContext({
+                cell,
+                style: this.cellStyle,
+                body: this.cellBody,
+                layout: (measure, event, index) =>
+                  this.handleCellLayout(measure, event, index),
+                focus: index => this.handleCellFocus(index),
+              }),
+    });
   }
 
   // Angular forbids an `[onLayout]` binding, so the event arrives untyped and is narrowed here
@@ -420,7 +405,7 @@ export class VirtualizedList<ItemT = unknown>
     event: unknown,
     index: number,
   ): void {
-    if (!this.isSymbioteEvent(event)) return;
+    if (!isSymbioteEvent(event)) return;
     measure(event);
     const cellKey = this.keyFor(index);
     this.nesting.scope.registerCellNode(event.currentTarget, cellKey);
@@ -430,12 +415,6 @@ export class VirtualizedList<ItemT = unknown>
   // Focus inside a cell keeps a viewport of cells around it mounted, like RN's focus capture
   handleCellFocus(index: number): void {
     this.dispatch({ kind: LIST_ACTION_KIND.cellFocused, index });
-  }
-
-  private isSymbioteEvent(value: unknown): value is ISymbioteEvent {
-    return (
-      typeof value === 'object' && value !== null && 'nativeEvent' in value
-    );
   }
 
   private scrollToPixel(offset: number, animated: boolean): void {

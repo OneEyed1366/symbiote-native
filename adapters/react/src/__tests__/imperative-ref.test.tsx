@@ -1,5 +1,10 @@
 /** @jsxImportSource @symbiote-native/react */
-import { Component, createElement, createRef } from 'react';
+import {
+  Component,
+  createElement,
+  createRef,
+  type ComponentClass,
+} from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   mount,
@@ -122,6 +127,16 @@ describe('React imperative host-component ref API', () => {
       mount(ROOT_TAG, createElement(Empty, { ref }));
       expect(ref.current).toBeInstanceOf(Empty);
       expect(findNodeHandle(ref.current)).toBeNull();
+    });
+
+    it('accepts a ComponentClass handle and returns null', () => {
+      class Sample extends Component {
+        render() {
+          return null;
+        }
+      }
+      const handle: ComponentClass<Record<string, unknown>> = Sample;
+      expect(findNodeHandle(handle)).toBeNull();
     });
 
     it('merges a partial setNativeProps style onto the box instead of replacing it', async () => {

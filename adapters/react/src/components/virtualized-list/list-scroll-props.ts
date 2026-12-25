@@ -55,6 +55,8 @@ export function accessibilityRestOf<ItemT>(
     onRefresh,
     refreshing,
     progressViewOffset,
+    refreshControl,
+    renderScrollComponent,
     onViewableItemsChanged,
     viewabilityConfig,
     viewabilityConfigCallbackPairs,
@@ -84,10 +86,11 @@ export function accessibilityRestOf<ItemT>(
 }
 
 // With `onRefresh` the RefreshControl is an ordinary FIRST CHILD on both platforms, the scroll
-// behavior claims it and places it per platform
+// behavior claims it and places it per platform; an explicit `refreshControl` wins over it
 export function refreshControlOf<ItemT>(
   config: IListConfig<ItemT>,
 ): ReactElement | undefined {
+  if (config.refreshControl != null) return config.refreshControl;
   if (config.onRefresh === undefined) return undefined;
   return createElement('refresh-control', {
     key: 'refresh-control',

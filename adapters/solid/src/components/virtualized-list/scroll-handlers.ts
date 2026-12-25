@@ -22,7 +22,7 @@ export type IScrollHandlers = Omit<IListHandlers, 'makeCellMeasure'> & {
   measureCell: (index: Accessor<number>) => (event: ISymbioteEvent) => void;
   focusCell: (index: Accessor<number>) => () => void;
   // The handler the scroll tag gets, wrapped in `Animated.event` on the JS-driven sticky path
-  scrollHandler: Accessor<unknown>;
+  scrollHandler: Accessor<(event: ISymbioteEvent) => void>;
 };
 
 export function createScrollHandlers<ItemT>(
@@ -52,7 +52,7 @@ export function createScrollHandlers<ItemT>(
 
   // Without the native animated module the sticky value is driven off the JS thread, so the
   // handler is wrapped in `Animated.event`, the native and plain paths forward it untouched
-  const scrollHandler = createMemo((): unknown => {
+  const scrollHandler = createMemo((): ((event: ISymbioteEvent) => void) => {
     if (sticky.forwarding().mode !== 'sticky-js') return core.onScroll;
     return animatedEvent(
       [{ nativeEvent: { contentOffset: { y: sticky.scrollAnimatedValue } } }],

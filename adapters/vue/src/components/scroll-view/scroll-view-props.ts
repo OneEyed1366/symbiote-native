@@ -1,10 +1,7 @@
 // The prop surface of `<scroll-view>` / `<horizontal-scroll-view>`, for Vue.
 //
-// No component left to type — the element IS the tag, and the engine owns everything the wrapper
-// used to assemble: `buildStructure` builds the content node, `slotProps` carries
-// `contentContainerStyle` onto it, `claimedChildren` places a `<refresh-control>` child (a sibling
-// on iOS, an inverting wrap on Android), and the sticky seam lives in
-// `core/components/src/behaviors/scroll-view/`. `../../register` names it.
+// The engine builds content and places refresh children per platform
+// Scroll behavior lives in `core/components/src/behaviors/scroll-view/`
 //
 // TWO PROPS ARE NOT WHAT THEY LOOK LIKE:
 //
@@ -14,6 +11,7 @@
 //                         is dropped with a dlog. Typed here for parity, and for an app porting
 //                         from RN.
 //   nestedScrollEnabled   defaults to `true` only under an Android RefreshControl, as in RN.
+import type { VNode } from '@vue/runtime-core';
 import type {
   IClassNameValue,
   IColorValue,
@@ -31,6 +29,10 @@ import type {
 export type { IScrollViewHandle } from '@symbiote-native/components';
 
 type IScrollHandler = (event: ISymbioteEvent) => void;
+
+export type IScrollViewWrapperProps = IScrollViewProps & {
+  refreshControl?: VNode | null;
+};
 
 export type IScrollViewProps = IAccessibilityProps &
   IAriaProps &

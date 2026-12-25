@@ -36,13 +36,18 @@ import {
 // A ref can be a function or a `.current` object; assign through both forms without
 // casting so a forwarded ref from the caller still receives the instance. Framework-
 // ref-specific, so it stays per-adapter (the rest of the wrap helpers are shared).
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
-  if (ref === undefined || ref === null) return;
+function isRefObject(value: unknown): value is { current: unknown } {
+  return typeof value === 'object' && value !== null && 'current' in value;
+}
+
+function assignRef(ref: unknown, value: unknown): void {
   if (typeof ref === 'function') {
     ref(value);
     return;
   }
-  ref.current = value;
+  if (isRefObject(ref)) {
+    ref.current = value;
+  }
 }
 
 export type IAnimatedComponentProps = {
@@ -69,15 +74,15 @@ function baseNameOf<P extends IAnimatableProps>(
   return base.displayName ?? base.name ?? 'Anonymous';
 }
 
-export function createAnimatedComponent<P extends IAnimatableProps>(
-  Component: IAnimatableBase<P>,
-): ComponentType<IAnimatedComponentProps> {
-  function AnimatedComponent(props: IAnimatedComponentProps): ReactElement {
-    const {
-      ref: forwardedRef,
-      passthroughAnimatedPropExplicitValues: passthrough,
-      ...rest
-    } = props;
+export function createAnimatedComponent<
+  P extends IAnimatableProps = IAnimatedComponentProps,
+>(Component: IAnimatableBase<P>): ComponentType<P> {
+  function AnimatedComponent(props: P): ReactElement {
+    const rest: Record<string, unknown> = { ...props };
+    const forwardedRef = rest.ref;
+    const passthrough = rest.passthroughAnimatedPropExplicitValues;
+    delete rest.ref;
+    delete rest.passthroughAnimatedPropExplicitValues;
     // Native driving is opt-in per the passthrough prop AND requires a real native module;
     // headless / unsupported hosts keep the JS flush path (and the existing JS smokes green).
     const wantsNative = passthrough != null && isNativeAnimatedAvailable();

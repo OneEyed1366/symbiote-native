@@ -81,6 +81,7 @@ export type {
   IAngularRefreshControlProps,
   IAngularSafeAreaViewProps,
   IAngularScrollViewProps,
+  ScrollViewProps,
   IAngularTextInputProps,
   IAngularTouchableHighlightProps,
   IAngularTouchableNativeFeedbackProps,

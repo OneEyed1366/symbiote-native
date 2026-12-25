@@ -128,8 +128,8 @@ function forwardAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
 
 // Each bridge exists only when the consumer listens, so a list builds RefreshControl and computes
 // viewability strictly on demand
-function emitBridges<ItemT>(
-  source: INarrowSource<ItemT>,
+export function emitBridges<ItemT>(
+  source: Pick<INarrowSource<ItemT>, 'emit' | 'listens'>,
 ): Pick<
   INarrowedProps<ItemT>,
   | 'onEndReached'
@@ -163,6 +163,9 @@ export function narrowProps<ItemT>(
   const folded = normalizeVueAttrs(source.attrs);
   return {
     ...emitBridges(source),
+    // Split the user listener from the attributes the scroll host receives
+    userOnScroll: isHandler(folded.onScroll) ? folded.onScroll : undefined,
+    forwarded: forwardAttrs(folded),
     data: props.data,
     getItem: props.getItem,
     getItemCount: props.getItemCount,
@@ -208,13 +211,11 @@ export function narrowProps<ItemT>(
     disableVirtualization: props.disableVirtualization === true,
     stickyHeaderIndices: props.stickyHeaderIndices,
     maintainVisibleContentPosition: props.maintainVisibleContentPosition,
-    userOnScroll: isHandler(folded.onScroll) ? folded.onScroll : undefined,
     style: props.style,
     contentContainerStyle: props.contentContainerStyle,
     listHeaderComponentStyle: props.listHeaderComponentStyle,
     listFooterComponentStyle: props.listFooterComponentStyle,
     keyboardShouldPersistTaps: props.keyboardShouldPersistTaps,
     keyboardDismissMode: props.keyboardDismissMode,
-    forwarded: forwardAttrs(folded),
   };
 }

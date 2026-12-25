@@ -1,25 +1,8 @@
-// The Animated namespace for @symbiote-native/solid. The value graph, easing and imperative drivers
-// come from @symbiote-native/engine (framework-agnostic), so both halves meet here in one object and
-// `Animated.timing(new Animated.Value(0), …).start()` reads as it does in RN.
-//
-// THERE IS NO `Animated.View` / `Animated.Text` / `Animated.Image` / `Animated.ScrollView`, and
-// nothing replaced any of them: `<view style={{ opacity: someAnimatedValue }}>` is the whole API
-// for style, and `<scroll-view onScroll={Animated.event(…)}>` is the whole API for a native-driven
-// scroll listener. The engine resolves an AnimatedNode written into any prop of any host node
-// (`core/engine/src/animated/host-binding.ts`) — it publishes the current value, subscribes the
-// leaf, writes each frame through its own targeted setNativeProps commit, and releases at the
-// commit sweep; `setEventListener` calls `bindAnimatedEvent` on any `on*` prop for EVERY host node,
-// not just a scroll one. Those four were aliases of the wrappers, and a wrapper is a tag now, which
-// is not a value `<Animated.X>` can call.
-//
-// The two below REMAIN because they are tier 3: a render prop decides the list family's output
-// shape in JS, so there is no tag for `<Animated.X>` to be an alias of.
-//
-// The NATIVE DRIVER is not this module's doing and must not be re-derived here. A
-// useNativeDriver animation promotes the value graph itself (animations/base.ts ->
-// value.__startNativeAnimation -> graph.__makeNative), and the props leaf follows automatically
-// through graph.__addChild. This file only assembles the surface.
+// Solid's Animated namespace over the engine's value graph and drivers
+// Host nodes accept animated props directly; only the list components need wrappers
+// Native-driver promotion belongs to the animation graph, not this module
 
+import type { Component, ComponentProps } from 'solid-js';
 import {
   AnimatedDrivers,
   AnimatedMock,
@@ -41,10 +24,11 @@ export {
 
 // The list family goes behind memoized LAZY getters, mirroring RN's own
 // `get FlatList() { return require(…) }`.
-type IAnimatedComponent = ReturnType<typeof createAnimatedComponent>;
+type IAnimatedFlatList = Component<ComponentProps<typeof FlatList>>;
+type IAnimatedSectionList = Component<ComponentProps<typeof SectionList>>;
 
-let animatedFlatList: IAnimatedComponent | undefined;
-let animatedSectionList: IAnimatedComponent | undefined;
+let animatedFlatList: IAnimatedFlatList | undefined;
+let animatedSectionList: IAnimatedSectionList | undefined;
 
 // RN swaps the WHOLE driver namespace for the mock when the host reports isDisableAnimations
 // (reduced motion / test env): same surface, every animation jumping to its final value with no
@@ -52,13 +36,23 @@ let animatedSectionList: IAnimatedComponent | undefined;
 // spreads `...Animated` over the same component getters.
 const drivers = Platform.isDisableAnimations ? AnimatedMock : AnimatedDrivers;
 
+// Host wrappers for `Animated.View` / `Text` / `Image` held as component values
+const AnimatedView = createAnimatedComponent('view');
+const AnimatedText = createAnimatedComponent('text');
+const AnimatedImage = createAnimatedComponent('image');
+
 export const Animated = {
-  get FlatList(): IAnimatedComponent {
-    animatedFlatList ??= createAnimatedComponent(FlatList);
+  View: AnimatedView,
+  Text: AnimatedText,
+  Image: AnimatedImage,
+  get FlatList(): IAnimatedFlatList {
+    animatedFlatList ??=
+      createAnimatedComponent<ComponentProps<typeof FlatList>>(FlatList);
     return animatedFlatList;
   },
-  get SectionList(): IAnimatedComponent {
-    animatedSectionList ??= createAnimatedComponent(SectionList);
+  get SectionList(): IAnimatedSectionList {
+    animatedSectionList ??=
+      createAnimatedComponent<ComponentProps<typeof SectionList>>(SectionList);
     return animatedSectionList;
   },
   createAnimatedComponent,

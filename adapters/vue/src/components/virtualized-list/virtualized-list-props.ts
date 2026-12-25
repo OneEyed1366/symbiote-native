@@ -31,6 +31,8 @@ export type IVirtualizedListProps<ItemT> = {
   extraData?: unknown;
   onEndReachedThreshold?: number;
   onStartReachedThreshold?: number;
+  renderScrollComponent?: (props: Record<string, unknown>) => VNode;
+  refreshControl?: VNode | null;
   refreshing?: boolean | null;
   progressViewOffset?: number;
   viewabilityConfig?: IViewabilityConfig;
@@ -115,6 +117,8 @@ export const PROP_KEYS = [
   'inverted',
   'onEndReachedThreshold',
   'onStartReachedThreshold',
+  'renderScrollComponent',
+  'refreshControl',
   'refreshing',
   'progressViewOffset',
   'initialNumToRender',

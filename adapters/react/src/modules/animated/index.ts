@@ -4,6 +4,7 @@
 // JS-driven). Both halves meet here in one `Animated` object so the
 // familiar surface (`Animated.timing(new Animated.Value(0), …).start()`) works.
 
+import { type ComponentProps, type ComponentType } from 'react';
 import {
   AnimatedDrivers,
   AnimatedMock,
@@ -39,26 +40,25 @@ const AnimatedImage = createAnimatedComponent('image');
 // The two below REMAIN because the list family is tier 3: a render prop decides their output shape
 // in JS, so there is no tag for `<Animated.X>` to be an alias of. Both stay LAZY, mirroring RN's
 // own `get FlatList() { return require(...) }`.
-let animatedFlatList: ReturnType<typeof createAnimatedComponent> | undefined;
-let animatedSectionList: ReturnType<typeof createAnimatedComponent> | undefined;
+type IAnimatedFlatList = ComponentType<ComponentProps<typeof FlatList>>;
+type IAnimatedSectionList = ComponentType<ComponentProps<typeof SectionList>>;
 
-// RN's AnimatedExports.js:21 swaps the WHOLE namespace for the mock when the host
-// reports isDisableAnimations (reduced motion / test env): the mock keeps the same
-// surface but jumps each animation to its final value synchronously, no frames.
-// The animated COMPONENTS (View/Text/Image + the lazy container getters) are live in
-// both branches; only the drivers/value/operators/events half is swapped, exactly
-// like RN spreading `...Animated` (impl or mock) over the same component getters.
+let animatedFlatList: IAnimatedFlatList | undefined;
+let animatedSectionList: IAnimatedSectionList | undefined;
+
+// Matches RN `AnimatedExports.js:21`: when `isDisableAnimations` is set, drivers jump synchronously
+// Component getters stay live in both branches
 const drivers = Platform.isDisableAnimations ? AnimatedMock : AnimatedDrivers;
 
 export const Animated = {
   View: AnimatedView,
   Text: AnimatedText,
   Image: AnimatedImage,
-  get FlatList(): ReturnType<typeof createAnimatedComponent> {
+  get FlatList(): IAnimatedFlatList {
     animatedFlatList ??= createAnimatedComponent(FlatList);
     return animatedFlatList;
   },
-  get SectionList(): ReturnType<typeof createAnimatedComponent> {
+  get SectionList(): IAnimatedSectionList {
     animatedSectionList ??= createAnimatedComponent(SectionList);
     return animatedSectionList;
   },

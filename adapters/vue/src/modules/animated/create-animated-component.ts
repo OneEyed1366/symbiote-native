@@ -1,10 +1,5 @@
-// createAnimatedComponent: the Vue twin of the React wrapper. Wraps a base component
-// (View/Text/Image/ScrollView/any) so it accepts AnimatedNodes in its props. Framework-agnostic
-// pieces (reduceProps/readPassthroughStyle/resolveHostNode/isAnimatedNode + the AnimatedProps
-// leaf) live in @symbiote-native/engine, shared verbatim with React; Vue supplies only the
-// lifecycle: a render that rebuilds the leaf each pass + a post-commit reconcile (onMounted/
-// onUpdated) + a function ref. The per-frame path is unchanged and NEVER goes through Vue
-// render: value.setValue / animation -> flushValue -> AnimatedProps.update() -> setNativeProps(node).
+// The engine owns animated props and their per-frame updates
+// Vue rebuilds the leaf on render and reconciles it after commit
 
 import {
   defineComponent,
@@ -14,6 +9,7 @@ import {
   onUpdated,
   shallowRef,
   type Component,
+  type DefineSetupFnComponent,
   type SetupContext,
 } from '@vue/runtime-core';
 import {
@@ -25,6 +21,7 @@ import {
   resolveHostNode,
 } from '@symbiote-native/engine';
 import { normalizeVueAttrs } from '../../utils/normalize-attrs';
+import type { HostComponent } from 'react-native';
 
 // RN's prop carrying explicit (already-rasterized) values that override the animated prop in
 // the COMMITTED props (sticky-header passthrough). Named once here so render/reconcile agree.
@@ -48,9 +45,63 @@ function baseName(component: Component | string): string {
   return 'Anonymous';
 }
 
+// The exposed handle must follow the instance captured after mount
+function publicInstanceProxy(instanceRef: { value: unknown }) {
+  return new Proxy(Object.create(null), {
+    get: (_target, key): unknown => {
+      const instance = instanceRef.value;
+      if (instance === null || typeof instance !== 'object') return undefined;
+      return Reflect.get(instance, key);
+    },
+    has: (_target, key): boolean => {
+      const instance = instanceRef.value;
+      return (
+        instance !== null &&
+        typeof instance === 'object' &&
+        Reflect.has(instance, key)
+      );
+    },
+  });
+}
+
+// Prepare the values once so render and reconciliation use the same props
+function prepareAnimatedProps(rawAttrs: Record<string, unknown>) {
+  const attrs = normalizeVueAttrs(rawAttrs);
+  const rest: Record<string, unknown> = {};
+  let passthrough: unknown;
+  for (const key of Object.keys(attrs)) {
+    if (key === PASSTHROUGH_PROP) {
+      passthrough = attrs[key];
+      continue;
+    }
+    rest[key] = attrs[key];
+  }
+  const reduced = reduceProps(rest);
+  const passthroughStyle = readPassthroughStyle(passthrough);
+  if (passthroughStyle !== undefined) {
+    reduced.style =
+      reduced.style === undefined
+        ? passthroughStyle
+        : [reduced.style, passthroughStyle];
+  }
+  return { rest, reduced, passthrough };
+}
+
 // The base may be an intrinsic TAG, not only a component: `Animated.View` is built over `View`,
 // and a primitive that becomes a public tag hands this a string. `h()` takes either.
-export function createAnimatedComponent(Component: Component | string) {
+export function createAnimatedComponent<P extends object>(
+  Component: HostComponent<P>,
+): DefineSetupFnComponent<P>;
+export function createAnimatedComponent(
+  Component: Component | string,
+): ReturnType<typeof makeAnimatedComponent>;
+export function createAnimatedComponent(
+  Component: Component | string,
+): unknown {
+  return makeAnimatedComponent(Component);
+}
+
+function makeAnimatedComponent(Component: Component | string) {
   return defineComponent({
     name: `Animated(${baseName(Component)})`,
     inheritAttrs: false,
@@ -62,10 +113,7 @@ export function createAnimatedComponent(Component: Component | string) {
       // forwarded to a parent ref via expose(). shallowRef: it may itself BE an engine node.
       const instanceRef = shallowRef<unknown>(null);
 
-      // The leaf lifecycle - build/swap/bind/detach, and the rebuild-vs-skip decision - is the
-      // engine's, shared by every adapter (core/engine/src/animated/leaf-lifecycle.ts). Vue owns
-      // only WHEN to run it: after mount and after every re-render, which is when `currentRest`
-      // has just been refreshed by the render function below.
+      // Reconcile after render, when `currentRest` holds the latest props
       const lifecycle = createAnimatedLeafLifecycle('vue');
       // The props the next reconcile should wire in, refreshed by render each pass.
       let currentRest: Record<string, unknown> = {};
@@ -93,68 +141,14 @@ export function createAnimatedComponent(Component: Component | string) {
 
       // A delegating proxy because the instance is captured async (after mount), so a snapshot
       // exposed at setup time would be null.
-      expose(
-        new Proxy(Object.create(null), {
-          get: (_target, key): unknown => {
-            const instance = instanceRef.value;
-            if (instance === null || typeof instance !== 'object')
-              return undefined;
-            return Reflect.get(instance, key);
-          },
-          has: (_target, key): boolean => {
-            const instance = instanceRef.value;
-            return (
-              instance !== null &&
-              typeof instance === 'object' &&
-              Reflect.has(instance, key)
-            );
-          },
-        }),
-      );
+      expose(publicInstanceProxy(instanceRef));
 
       return () => {
-        const attrs = normalizeVueAttrs(rawAttrs);
-        // Split into the passthrough (consumed) and the rest (forwarded). The passthrough never
-        // reaches the base as a prop; it only overrides the committed style below.
-        const rest: Record<string, unknown> = {};
-        let passthrough: unknown;
-        for (const key of Object.keys(attrs)) {
-          if (key === PASSTHROUGH_PROP) {
-            passthrough = attrs[key];
-            continue;
-          }
-          rest[key] = attrs[key];
-        }
+        const { rest, reduced, passthrough } = prepareAnimatedProps(rawAttrs);
         currentRest = rest;
-        // Native driving is opt-in per the passthrough prop AND requires a real native module;
-        // headless/unsupported hosts keep the JS flush path.
         wantsNative = passthrough != null && isNativeAnimatedAvailable();
-
-        // Reduced props are concrete (animated nodes replaced by their current values) so the
-        // first paint carries real values.
-        const reduced = reduceProps(rest);
-        // Override the committed style with the explicit passthrough values (last wins via the
-        // style array) so the ShadowTree carries the current transform.
-        const passthroughStyle = readPassthroughStyle(passthrough);
-        if (passthroughStyle !== undefined) {
-          reduced.style =
-            reduced.style === undefined
-              ? passthroughStyle
-              : [reduced.style, passthroughStyle];
-        }
         reduced.ref = captureRef;
-        // The WHOLE slots object, for a component base AND for a tag base. Not just `default`:
-        // the list containers take their content through named scoped slots (`item`,
-        // `sectionHeader`, ...), which a default-only forward drops silently — Animated.FlatList
-        // would commit empty cells.
-        //
-        // A string base needs no branch here, and the reason is worth recording because the code
-        // that reads it looks like it does. For an element Vue unwraps the object itself, calling
-        // `children.default()` and recursing on the RESULT rather than going back through `h`
-        // (`normalizeChildren`, the `shapeFlag & (1 | 64)` branch) — so a slot returning a lone
-        // VNode would be re-read as an object, found to have no `.default`, and dropped, with no
-        // error. That case cannot arise: Vue wraps every slot at initSlots so `slots.default()`
-        // returns an ARRAY whatever the author's function returned. Measured both spellings.
+        // Named slots carry list rows; Vue normalizes a tag's default slot to an array
         return h(Component, reduced, slots);
       };
     },

@@ -91,6 +91,7 @@ export type {
 // `scrollTo` / `scrollToEnd` / `flashScrollIndicators` are methods ON it.
 export type {
   IScrollViewProps,
+  IScrollViewWrapperProps,
   IScrollViewHandle,
 } from './components/scroll-view/scroll-view-props';
 // `Pressable` is the tag `<pressable>`, the press machine runs on the engine node

@@ -52,6 +52,14 @@ const compileScriptFs = {
       return undefined;
     }
   },
+  directoryExists: dir => nodeFs.existsSync(dir),
+  realpath: file => {
+    try {
+      return nodeFs.realpathSync(file);
+    } catch {
+      return file;
+    }
+  },
 };
 
 // Shared with ./babel-jsx.cjs: Vue's two compilers must give one answer to element-vs-component

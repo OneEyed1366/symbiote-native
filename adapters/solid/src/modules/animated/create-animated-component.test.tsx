@@ -1,11 +1,7 @@
-// The JS half of Solid's Animated wrap. The native half lives in animated-native-driver.test.tsx.
-//
-// Three of these four assertions exist because of a Solid-specific hazard that no other adapter
-// has, and each is written to FAIL on the shape a naive port would produce — see
-// .claude/rules/solid-descriptor-bridge.md for why a snapshot, a vanished key, or a rebuilt
-// subtree are all silent here rather than loud.
+// JS behavior for Solid's Animated wrap
+// Native-driver coverage lives in `animated-native-driver.test.tsx`
 
-import { createSignal } from 'solid-js';
+import { createSignal, type Component } from 'solid-js';
 import type { JSX } from '../../jsx-runtime';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -65,10 +61,8 @@ describe('Solid createAnimatedComponent', () => {
   });
 
   it('clears a prop that VANISHES from a spread bag', async () => {
-    // The hazard needs a key that leaves the SET, not a value that goes undefined: a plain
-    // `testID={sig()}` call site always emits the key, so it exercises nothing. Measured — that
-    // version passed with the wrap's widening removed. A dynamic spread is the real shape, and the
-    // base here deliberately does not widen its own bag, so this pins the WRAP.
+    // A dynamic spread can lose keys; a keyed JSX attribute cannot
+    // The narrow base keeps this assertion on the wrapper's removal path
     const Bare = (props: Record<string, unknown>): JSX.Element => (
       <view {...props} />
     );
@@ -83,8 +77,7 @@ describe('Solid createAnimatedComponent', () => {
 
     setCarry(false);
     await tick();
-    // Absent, not merely falsy: without the wrap's widening the key never reaches diffProps and
-    // the node keeps 'before' forever — Solid's `spread` has no removal pass.
+    // Solid `spread` has no removal pass, so a missed diff keeps `before`
     expect(Object.hasOwn(appView().payload, 'testID')).toBe(false);
   });
 
@@ -99,25 +92,26 @@ describe('Solid createAnimatedComponent', () => {
     ));
     await tick();
 
-    // View hands back the host node itself, so the caller's ref and the leaf's target coincide
-    // here. There is no `Animated.ScrollView` any more (`modules/animated/index.ts`'s own header) —
-    // a native-driven scroll listener is `<scroll-view onScroll={Animated.event(...)}>` like any
-    // other host node's `on*` prop, resolved by `bindAnimatedEvent` with no wrap of this kind at all.
-    //
-    // Node IDENTITY, not a Fabric tag: a recording host never speaks to Fabric, so a tag comparison
-    // would compare two `NO_TAG` sentinels and prove nothing. The engine node itself is the real
-    // claim — the ref and the committed leaf are the SAME object.
+    // Compare node identity: recording Fabric assigns `NO_TAG` to every node
     expect(isSymbioteNode(received)).toBe(true);
     expect(received).toBe(appView().handle);
   });
 
-  // A TAG base, which is what every primitive becomes under `.claude/skills/symbiote-primitive-tags`.
-  // This arm cannot pass by accident: without the string branch the wrap compiles to
-  // `createComponent(Base, …)` — `untrack(() => Comp(props))` — and a string is not callable, so the
-  // mount dies with `TypeError: Comp is not a function` before any assertion runs. All three
-  // properties are asserted together on purpose: `spread` drives props, `ref` and `children` through
-  // three separate effects, and the branch hands it all of them in one call, so a partial wiring
-  // shows up as one of the three going quiet.
+  // String bases need `createElement` + `spread`, not `createComponent`
+  // Props, children, and ref are separate `spread` paths, so check all three
+  it('preserves the base component props in the wrapped component type', () => {
+    type INativeProps = {
+      style?: unknown;
+      children?: JSX.Element;
+      testID?: string;
+    };
+    const Native = (_props: INativeProps): JSX.Element => null;
+
+    const Wrapped: Component<INativeProps> = createAnimatedComponent(Native);
+
+    expect(Wrapped).toBeTypeOf('function');
+  });
+
   it('accepts a TAG as its base, not only a component', async () => {
     const opacity = new Animated.Value(0.4);
     const AnimatedTag = createAnimatedComponent('symbiote-view');

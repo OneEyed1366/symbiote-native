@@ -1,4 +1,4 @@
-import { Component } from 'react';
+import { Component, type ComponentClass } from 'react';
 import {
   getNativeTag,
   isSymbioteNode,
@@ -10,9 +10,14 @@ export type { IHostInstance };
 export { hostInstance } from '@symbiote-native/engine';
 
 // Ссылка на класс остаётся прежней при замене первого дочернего узла
-export function findNodeHandle(
+export function findNodeHandle<P = unknown, S = unknown>(
   componentOrHandle:
-    Component<unknown, unknown> | IHostInstance | number | null | undefined,
+    | Component<unknown, unknown>
+    | ComponentClass<P, S>
+    | IHostInstance
+    | number
+    | null
+    | undefined,
 ): number | null {
   if (componentOrHandle == null) return null;
   if (typeof componentOrHandle === 'number') return componentOrHandle;

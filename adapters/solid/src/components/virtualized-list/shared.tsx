@@ -34,6 +34,8 @@ export type {
 export type {
   ICellRendererComponent,
   ICellRendererProps,
+  IRenderScrollComponent,
+  IScrollComponentProps,
   IVirtualizedListCellInfo,
   IVirtualizedListComponent,
   IVirtualizedListProps,
@@ -58,17 +60,11 @@ export function createVirtualizedList(): IVirtualizedListComponent {
   return function VirtualizedList<ItemT>(
     props: IVirtualizedListProps<ItemT>,
   ): JSX.Element {
-    // Each slot is read once, a JSX prop is a getter that builds the element on read
-    const header = untrack(() => props.ListHeaderComponent);
-    const footer = untrack(() => props.ListFooterComponent);
-    const empty = untrack(() => props.ListEmptyComponent);
     const [, accessibilityRest] = splitProps(props, HANDLED_PROPS);
-
     const { driver, nesting, sticky, listWindow, handlers } =
       createListParts(props);
     // Solid's `ref` is a compile-time construct, a `ref={list}` call site is already a callback
     if (typeof props.ref === 'function') props.ref(driver.handle);
-
     const rowDeps: IRowDeps<ItemT> = {
       props,
       listWindow,
@@ -78,6 +74,11 @@ export function createVirtualizedList(): IVirtualizedListComponent {
       measureCell: handlers.measureCell,
       focusCell: handlers.focusCell,
     };
+    const renderRowByKey = (rowKey: string) => buildRow(rowDeps, rowKey);
+    // Each slot is read once, a JSX prop is a getter that builds the element on read
+    const header = untrack(() => props.ListHeaderComponent);
+    const footer = untrack(() => props.ListFooterComponent);
+    const empty = untrack(() => props.ListEmptyComponent);
     return provideVirtualizedListScope(nesting.scope, () =>
       createScrollTree({
         props,
@@ -99,7 +100,7 @@ export function createVirtualizedList(): IVirtualizedListComponent {
             emptyStyle: () => slotStyleOf(props, undefined),
             isEmpty: () => driver.metrics().count === FIRST_INDEX,
             rowKeys: listWindow.rowKeys,
-            renderRow: rowKey => buildRow(rowDeps, rowKey),
+            renderRow: renderRowByKey,
           }),
       }),
     );

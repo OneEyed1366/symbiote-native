@@ -284,6 +284,7 @@ export const CANONICAL_PROP_NAMES = [
   'refreshControl',
   'refreshing',
   'removeClippedSubviews',
+  'renderScrollComponent',
   'renderToHardwareTextureAndroid',
   'resizeMethod',
   'resizeMode',

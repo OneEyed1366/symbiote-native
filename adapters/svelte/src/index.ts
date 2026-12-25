@@ -346,10 +346,8 @@ export {
   type IClassEntry,
 } from './class-value';
 
-// Animated: the drivers, plus FlatList/SectionList as ALIASES of the plain components. There is no
-// `createAnimatedComponent` — the engine resolves an AnimatedNode in any prop of any host node, so
-// nothing needs wrapping (modules/animated/index.ts).
-export { Animated } from './modules/animated';
+// Animated namespace plus `createAnimatedComponent` identity for code holding component refs
+export { Animated, createAnimatedComponent } from './modules/animated';
 
 // The device event bus and the easing curves, shared verbatim from the engine
 export {

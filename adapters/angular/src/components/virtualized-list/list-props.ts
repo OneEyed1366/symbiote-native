@@ -1,8 +1,10 @@
 // The public prop surface of the Angular VirtualizedList, kept apart from the component class
 
+import type { TemplateRef, Type } from '@angular/core';
 import type {
   IAccessibilityProps,
   IAriaProps,
+  IDescriptor,
   IInnerViewRef,
   IViewabilityConfig,
   IViewabilityConfigCallbackPair,
@@ -13,6 +15,15 @@ import type {
   ISymbioteEvent,
   IViewStyle,
 } from '@symbiote-native/engine';
+
+export type IScrollComponentDescriptor = {
+  component: Type<unknown>;
+  props?: Record<string, unknown>;
+};
+
+export type IRenderScrollComponent = (
+  props: Record<string, unknown>,
+) => IScrollComponentDescriptor | Type<unknown> | undefined;
 
 // The React and Vue surface minus element-returning props, which are `<ng-template>` here
 export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
@@ -34,6 +45,8 @@ export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
     onStartReachedThreshold?: number;
     onRefresh?: () => void;
     refreshing?: boolean | null;
+    refreshControl?: TemplateRef<unknown> | IDescriptor | null;
+    renderScrollComponent?: IRenderScrollComponent;
     progressViewOffset?: number;
     onViewableItemsChanged?: (info: IViewableItemsChangedInfo<ItemT>) => void;
     viewabilityConfig?: IViewabilityConfig;

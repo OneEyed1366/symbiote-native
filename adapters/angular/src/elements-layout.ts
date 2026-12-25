@@ -33,10 +33,8 @@ export class ImageElement extends SymbioteElement {
   @Input() onPartialLoad?: IImageProps['onPartialLoad'];
 }
 
-// The box, not the image. Every Image prop below rides the engine's `slotPropsExcept` redirect onto
-// the absolutely-filled image the behavior builds, exactly as RN's own `...props` spread does
-// (ImageBackground.js:81) — so this directive declares them to make the BINDING legal, and the
-// engine decides which node each lands on.
+// The box, not the image: `slotPropsExcept` forwards every `Image` prop below onto the
+// behavior's image (`ImageBackground.js:81`), so this directive declares them only for binding
 @Directive({ selector: 'image-background', standalone: true })
 export class ImageBackgroundElement extends SymbioteElement {
   @Input() imageStyle?: IAngularImageBackgroundProps['imageStyle'];
@@ -98,6 +96,8 @@ export class ScrollViewElement extends SymbioteElement {
   directionalLockEnabled?: IAngularScrollViewProps['directionalLockEnabled'];
   @Input()
   disableIntervalMomentum?: IAngularScrollViewProps['disableIntervalMomentum'];
+  @Input()
+  disableScrollViewPanResponder?: IAngularScrollViewProps['disableScrollViewPanResponder'];
   @Input() endFillColor?: IAngularScrollViewProps['endFillColor'];
   @Input() fadingEdgeLength?: IAngularScrollViewProps['fadingEdgeLength'];
   @Input() indicatorStyle?: IAngularScrollViewProps['indicatorStyle'];

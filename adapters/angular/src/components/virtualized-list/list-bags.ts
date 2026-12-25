@@ -1,12 +1,19 @@
 // The prop bags the list writes onto its scroll tag and refresh control, with the native callbacks
 // that feed them, kept apart from the windowing lifecycle of the component
 
-import { Directive, computed, signal, type OnChanges } from '@angular/core';
+import {
+  Directive,
+  TemplateRef,
+  computed,
+  signal,
+  type OnChanges,
+} from '@angular/core';
 import {
   createListHandlers,
   resolveAccessibilityProps,
   type IAccessibilityProps,
   type IAriaProps,
+  type IDescriptor,
   type IListHandlers,
   type IListNesting,
 } from '@symbiote-native/components';
@@ -68,7 +75,28 @@ export abstract class VirtualizedListBagsBase<ItemT>
     this.inputsRevision.update(revision => revision + 1);
   }
 
+  get refreshControlTemplate(): TemplateRef<unknown> | undefined {
+    const value = this.refreshControl;
+    return value instanceof TemplateRef ? value : undefined;
+  }
+
+  get refreshControlDescriptor(): IDescriptor | undefined {
+    const value = this.refreshControl;
+    if (typeof value !== 'object' || value === null) return undefined;
+    return 'type' in value && typeof value.type === 'string'
+      ? value
+      : undefined;
+  }
+
+  get hasExplicitRefreshControl(): boolean {
+    return (
+      this.refreshControlTemplate !== undefined ||
+      this.refreshControlDescriptor !== undefined
+    );
+  }
+
   get shouldRenderRefreshControl(): boolean {
+    if (this.hasExplicitRefreshControl) return false;
     return this.refreshRequested ?? this.refresh.observed;
   }
 

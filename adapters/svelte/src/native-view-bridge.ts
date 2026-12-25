@@ -12,6 +12,7 @@ export {
 } from './descriptor-to-svelte';
 export type { IDescriptorChildrenMount } from './descriptor-to-svelte';
 export type { IHostInstance } from './host-instance';
-export { hostProps } from './host-props';
+export { hostProps, hostOverrides } from './host-props';
 export { hostInstance } from './host-instance';
 export { captureHost, forwardAttachments } from './runes/attachments';
+export { observeHostRange } from './host-range';
