@@ -38,9 +38,9 @@ function actionsOf(reducer: Expression): IActions {
   if (isFunctionValue(reducer)) {
     const [first, ...extra] = reducer.params;
     const actions = extra.map(param =>
-      t.isIdentifier(param) && param.typeAnnotation
+      t.isIdentifier(param)
         ? param
-        : refuse('useReducer action without a type'),
+        : refuse('useReducer action that is not a plain name'),
     );
     const stateType =
       t.isIdentifier(first) && t.isTSTypeAnnotation(first.typeAnnotation)

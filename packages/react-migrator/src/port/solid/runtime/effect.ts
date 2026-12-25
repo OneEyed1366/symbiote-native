@@ -11,12 +11,15 @@ export function runEffect(run: () => unknown, deps?: (() => unknown)[]): void {
   };
   const rerun = (): void => {
     runCleanup();
-    // As React's, the run meets committed nodes. What a commit reads is none of this effect's
-    untrack(flushScheduledCommits);
     cleanup = run();
   };
-  if (deps === undefined) createEffect(rerun);
-  else if (deps.length === 0) onMount(rerun);
-  else createEffect(on(deps, rerun));
+  // A committed `ref` can set a signal that `on` is about to subscribe to
+  const effect = deps === undefined ? rerun : on(deps, rerun);
+  const afterCommit = (): void => {
+    untrack(flushScheduledCommits);
+    effect(undefined);
+  };
+  if (deps?.length === 0) onMount(afterCommit);
+  else createEffect(afterCommit);
   onCleanup(runCleanup);
 }

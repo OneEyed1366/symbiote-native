@@ -31,6 +31,7 @@ export const RUNTIME_FILE: Readonly<Record<IPortRuntime, string>> = {
   bindHostRefProp: 'host-ref-prop',
   forwardHostRefProp: 'host-ref-prop',
   NativeView: 'native-view',
+  DrawerLayout: 'drawer-layout',
   mergeProps: 'merge-props',
   createState: 'create-state',
   createSetter: 'create-setter',
@@ -68,6 +69,8 @@ export function runtimeFileOf(name: IPortRuntime, target: IPortTarget): string {
     target === PORT_TARGET.svelte && SVELTE_RUNE_HELPERS.has(name);
   return isRuneHelper ? `${RUNTIME_FILE[name]}.svelte` : RUNTIME_FILE[name];
 }
+
+export { lowerLazyDrawer } from './vue-sfc/lazy-drawer.ts';
 
 export function runtimeImportLines(
   runtime: ReadonlySet<IPortRuntime>,

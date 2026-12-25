@@ -1,10 +1,12 @@
 // Every export of upstream, a type as much as a value, is in the generated copy
+import { existsSync } from 'node:fs';
 import ts from 'typescript';
 import { isHookName } from '../port/react-shapes.ts';
 import { PORT_TARGET } from '../port/targets.ts';
 import type { IPortTarget } from '../port/targets.ts';
 
 const NAME_LISTING: ts.CompilerOptions = {
+  allowJs: true,
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
   noEmit: true,
@@ -27,6 +29,15 @@ export function moduleExports(entry: string): {
 
 const exportedNames = (entry: string): string[] =>
   moduleExports(entry).symbols.map(each => each.getName());
+
+function surfaceNames(entry: string): string[] {
+  const names = exportedNames(entry);
+  if (!/\.jsx?$/.test(entry)) return names;
+  const declarations = entry.replace(/\.jsx?$/, '.d.ts');
+  return existsSync(declarations)
+    ? [...new Set([...names, ...exportedNames(declarations)])]
+    : names;
+}
 
 // Each export of the entry -> the file that declares it, without its extension
 export function declaringFiles(entry: string): Record<string, string> {
@@ -72,9 +83,9 @@ export function missingExports(
   copyEntry: string,
   target: IPortTarget,
 ): string[] {
-  const inCopy = new Set(exportedNames(copyEntry));
+  const inCopy = new Set(surfaceNames(copyEntry));
   const isAngular = target === PORT_TARGET.angular;
-  return exportedNames(upstreamEntry)
+  return surfaceNames(upstreamEntry)
     .filter(name => {
       // The migrator's own rename: an angular hook is `injectX`, as its developers expect
       const isRenamed = isAngular && isHookName(name);

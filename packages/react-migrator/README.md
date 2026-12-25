@@ -1,12 +1,14 @@
 # @symbiote-native/react-migrator
 
-Research tooling for migrating a React Native package's function components and hooks to
+Tooling for migrating a React Native package's function components and hooks to
 [SymbioteNative](../../README.md) core + every adapter: React, Vue, Svelte, Solid and Angular.
 
-**Status: research.** The generator ports `react-native-safe-area-context` to Vue SFC, Vue TSX,
-Solid, Svelte, Angular and React:
-`node src/port/port-package.ts <package-src> <out-dir> [target]`. No port ran on a device yet.
-The record of what was measured lives in the `symbiote-react-migrator-research` project skill.
+**Status: active.** The generator ports React Native packages to Vue SFC, Vue TSX, Solid,
+Svelte, Angular and React: `node src/port/port-package.ts <package-src> <out-dir> [target]`.
+Wave-one ports are verified on the simulator and shown in the package screens of `examples/*`;
+every new port is checked against upstream by the oracle (`src/oracle/run.ts`) without a
+device. The record of what was measured lives in the `symbiote-react-migrator-research` project
+skill.
 
 ## Install
 

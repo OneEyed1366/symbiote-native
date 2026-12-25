@@ -6,6 +6,7 @@ import type {
   ObjectPattern,
   TSType,
 } from '@babel/types';
+import { localInit } from '../babel-runtime.ts';
 import { handlerEventType, importedType, optionalPropType } from './codegen.ts';
 import { ENGINE } from '../oracle/runtime-mock.ts';
 import { isNativeImport } from './native-value-imports.ts';
@@ -19,11 +20,7 @@ import {
 } from './react-shapes.ts';
 import { typeDeclarationOf } from './vue-sfc/sfc-imports.ts';
 
-export function localInit(site: NodePath, name: string) {
-  const binding = site.scope.getBinding(name);
-  if (!binding?.constant || !binding.path.isVariableDeclarator()) return null;
-  return binding.path.get('init');
-}
+export { localInit } from '../babel-runtime.ts';
 
 function typeEventCallback(
   field: NodePath,

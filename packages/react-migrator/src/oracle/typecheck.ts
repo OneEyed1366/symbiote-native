@@ -6,7 +6,12 @@ import ts from 'typescript';
 import { filesUnder, plainTwinOf } from '../source-graph.ts';
 import { PORT_TARGET } from '../port/targets.ts';
 import type { IPortTarget } from '../port/targets.ts';
-import { isReported, sourceName, withSvelteFiles } from './svelte-files.ts';
+import {
+  isReported,
+  sourceName,
+  SVELTE_COMPONENT,
+  withSvelteFiles,
+} from './svelte-files.ts';
 import { createVueProgram } from './vue-files.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('../..', import.meta.url));
@@ -17,7 +22,7 @@ const declareSfc = (extension: string, componentType: string): string =>
   `declare module '*.${extension}' {\n  const component: ${componentType};\n  export default component;\n}\n`;
 const SFC_TYPES = [
   declareSfc('vue', "import('@vue/runtime-core').Component"),
-  declareSfc('svelte', "import('svelte').Component<Record<string, unknown>>"),
+  declareSfc('svelte', SVELTE_COMPONENT),
 ].join('');
 
 export function moduleFiles(dir: string): string[] {
@@ -40,11 +45,20 @@ const JSX_SOURCE: Readonly<Record<IPortTarget, string>> = {
 
 // Ambient types an adapter's source needs, which its own tsconfig picks up from its folder
 const AMBIENT_TYPES: Partial<Record<IPortTarget, string>> = {
+  [PORT_TARGET.solid]: join(PACKAGE_DIR, '../../core/engine/src/globals.d.ts'),
   [PORT_TARGET.svelte]: join(
     PACKAGE_DIR,
     '../../adapters/svelte/src/svelte-internal-client.d.ts',
   ),
 };
+
+// Structural DOM shapes for guarded web branches, written only for a target without DOM lib
+const SOLID_WEB_GLOBALS = [
+  'interface HTMLDivElement { setAttribute(qualifiedName: string, value: string): void }',
+  'declare const window: { readonly document: { readonly createElement: unknown } };',
+  'declare const navigator: { readonly product: string };',
+  '',
+].join('\n');
 
 // What an app has in place of node's types: React Native's globals, `process` as Metro inlines it
 const RN_GLOBALS = join(
@@ -83,6 +97,8 @@ function compilerOptions(
     ...options,
     ...jsx,
     ...build,
+    // React Native's TypeScript config includes JavaScript modules
+    allowJs: true,
     lib,
     typeRoots,
     // An app has none: its timers and `process` come from `RN_GLOBALS` and `PROCESS_TYPE`
@@ -92,8 +108,8 @@ function compilerOptions(
     noUnusedLocals: true,
     // Upstream writes no `override`, which our base config asks for
     noImplicitOverride: false,
-    // Metro picks `X.android` over a plain `X`; tsc reads the plain stub unless told
-    moduleSuffixes: [`.${platform}`, ''],
+    // Metro resolves platform-specific first, then `.native`, then plain; tsc needs the same order
+    moduleSuffixes: [`.${platform}`, '.native', ''],
     paths: { ...options.paths, ...paths },
   };
 }
@@ -109,6 +125,45 @@ export function addedErrors(copy: string[], upstream: string[]): string[] {
     if (at < 0) return true;
     unmatched.splice(at, 1);
     return false;
+  });
+}
+
+const WEB_MODULE_FILE = /\.web\.[^.]+$/;
+// Metro never bundles `*.web.*` or `web/` implementations into a native bundle; native code
+// pulls them into the TS Program only through `import type`, whose exported types still check
+function isWebOnlyRelative(relPath: string): boolean {
+  const parts = relPath.split(/[\\/]/);
+  return (
+    parts.slice(0, -1).includes('web') ||
+    WEB_MODULE_FILE.test(parts.at(-1) ?? '')
+  );
+}
+
+// Keep diagnostic filtering apart from program creation so each step stays readable
+function portDiagnostics(program: ts.Program, outDir: string): string[] {
+  // A plain file beside a `.native` one gives tsc its types and never runs on a phone
+  const twins = new Set(
+    filesUnder(outDir).flatMap(file => plainTwinOf(file) ?? []),
+  );
+  // A file outside the copy has its own tsc, and an app takes it built
+  const isOutside = (file: string): boolean =>
+    file !== '' && relative(outDir, file).startsWith('..');
+  const own = ts.getPreEmitDiagnostics(program).filter(diagnostic => {
+    const file = diagnostic.file?.fileName ?? '';
+    const webOnly = isWebOnlyRelative(relative(outDir, file));
+    return (
+      !twins.has(file) && !isOutside(file) && !webOnly && isReported(diagnostic)
+    );
+  });
+  return own.map(diagnostic => {
+    const message = ts.flattenDiagnosticMessageText(
+      diagnostic.messageText,
+      ' ',
+    );
+    const where = diagnostic.file
+      ? sourceName(relative(outDir, diagnostic.file.fileName))
+      : '';
+    return `${where}: ${message}`;
   });
 }
 
@@ -129,11 +184,15 @@ export function typecheckPort(
   const processType = join(ambientDir, 'process.d.ts');
   writeFileSync(sfcTypes, SFC_TYPES);
   writeFileSync(processType, PROCESS_TYPE);
+  const webGlobals = join(ambientDir, 'web-globals.d.ts');
+  if (target === PORT_TARGET.solid)
+    writeFileSync(webGlobals, SOLID_WEB_GLOBALS);
   const ambient = [
     sfcTypes,
     processType,
     RN_GLOBALS,
     AMBIENT_TYPES[target] ?? [],
+    ...(target === PORT_TARGET.solid ? [webGlobals] : []),
   ].flat();
   const options = compilerOptions(target, paths, platform);
   const svelte = withSvelteFiles(outDir, options);
@@ -150,25 +209,10 @@ export function typecheckPort(
     options,
     host: svelte.host,
   });
-  // A plain file beside a `.native` one gives tsc its types and never runs on a phone
-  const twins = new Set(
-    filesUnder(outDir).flatMap(file => plainTwinOf(file) ?? []),
-  );
-  // A file outside the copy has its own tsc, and an app takes it built
-  const isOutside = (file: string): boolean =>
-    file !== '' && relative(outDir, file).startsWith('..');
-  const own = ts.getPreEmitDiagnostics(program).filter(diagnostic => {
-    const file = diagnostic.file?.fileName ?? '';
-    return !twins.has(file) && !isOutside(file) && isReported(diagnostic);
+  const diagnostics = portDiagnostics(program, outDir);
+  const svelteErrors = svelte.errors.filter(error => {
+    const colon = error.indexOf(':');
+    return colon < 0 || !isWebOnlyRelative(error.slice(0, colon));
   });
-  return own.map(diagnostic => {
-    const message = ts.flattenDiagnosticMessageText(
-      diagnostic.messageText,
-      ' ',
-    );
-    const where = diagnostic.file
-      ? sourceName(relative(outDir, diagnostic.file.fileName))
-      : '';
-    return `${where}: ${message}`;
-  });
+  return [...svelteErrors, ...diagnostics];
 }

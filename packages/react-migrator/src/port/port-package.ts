@@ -2,7 +2,7 @@
 // Usage: node src/port/port-package.ts <package-src-dir> <out-dir> [target]
 import { basename, extname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Statement } from '@babel/types';
+import type { File, Statement } from '@babel/types';
 import {
   PLATFORM_PART,
   PLATFORM_SUFFIX,
@@ -20,7 +20,6 @@ import {
 } from './library-hooks.ts';
 import { findEntry, resolveModule } from '../source-graph.ts';
 import type { IReadFile } from '../source-graph.ts';
-import { PORT_STATUS } from './ledger.ts';
 import { PORT_TARGET } from './targets.ts';
 import type { IPortTarget } from './targets.ts';
 import type { IPortEntry } from './ledger.ts';
@@ -29,160 +28,35 @@ import {
   adapterExports,
   androidImportReader,
   intrinsicTags,
+  ownTypeImports,
   siblingExports,
 } from './port-import-surfaces.ts';
 import { readPackageFacts } from './package-facts.ts';
-import { portReactFile, prepareClassRefs } from './react/port-file.ts';
-import { RUNTIME_FILE, runtimeFileOf } from './runtime-files.ts';
+import { isPlainJavaScript, markUntypedCode } from './plain-javascript.ts';
+import {
+  mergeSiblingDeclarations,
+  siblingDtsDependencies,
+} from './dts-siblings.ts';
+import {
+  portReactFile,
+  prepareClassRefs,
+  preparePressHandlers,
+} from './react/port-file.ts';
 import {
   clearOutDir,
   plainFile,
+  publicDeclarations,
   typedScript,
   writePort,
 } from './write-port.ts';
-import type { IRuntimeSetup } from './write-port.ts';
+import { bridgeHostInstanceProgram } from './svelte/host-instance.ts';
 import { portFile } from './vue-sfc/port-file.ts';
 import type { IPortedFile } from './vue-sfc/port-file.ts';
 import { RUNE_EXTENSION } from './vue-sfc/sfc-imports.ts';
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
+import { TARGET_SETUP } from './target-setups.ts';
 
 const SOURCE_EXTENSION = /\.[jt]sx?$/;
-// What both bases of an Angular component import
-const PORTED_PROPS_FILE = 'ported-props';
-
-type ITargetSetup = IRuntimeSetup & {
-  adapterModule: string;
-  typeTwins?: IPackageState['typeTwins'];
-  hookTwins?: IPackageState['hookTwins'];
-};
-// The token a child with no view answers a reading parent with, on Solid and Svelte
-const CHILD_TOKEN_FILE = 'child-token';
-const CHILD_KEY_FILES = ['child-key'];
-const DRAWN_CHILD_FILES = [RUNTIME_FILE.PortedComponent, ...CHILD_KEY_FILES];
-const CHILDREN_FILES = [
-  CHILD_TOKEN_FILE,
-  RUNTIME_FILE.Children,
-  ...DRAWN_CHILD_FILES,
-];
-const childCompanions = (
-  files: readonly string[],
-): IRuntimeSetup['companions'] => ({
-  Children: files,
-  cloneElement: files,
-  isValidElement: files,
-});
-const drawnChildCompanions = childCompanions(DRAWN_CHILD_FILES);
-const SVELTE_PROPS_FILE = `${PORTED_PROPS_FILE}.svelte`;
-// What the component of a kept class imports beside itself
-const KEPT_ELEMENT_FILES = ['narrow-ref', RUNTIME_FILE.PortedComponent];
-const SOLID_DRAW_FILES = [
-  ...KEPT_ELEMENT_FILES,
-  ...CHILDREN_FILES,
-  RUNTIME_FILE.PortedChild,
-];
-const HANDLE_MEMBER_FILE = 'handle-member';
-// Where `I${name}` is not what an adapter calls a `react-native` type. Its `View` props take these,
-// and its `IGestureResponderHandlers` is the output of `PanResponder`, every handler required
-const NATIVE_TWINS = {
-  GestureResponderHandlers: 'IResponderProps',
-  LayoutChangeEvent: 'ISymbioteEvent',
-};
-const vueTarget = {
-  adapterModule: '@symbiote-native/vue',
-  typeTwins: NATIVE_TWINS,
-  runtimeDir: './vue-sfc/',
-  companions: {
-    ...childCompanions(CHILD_KEY_FILES),
-    keptElement: KEPT_ELEMENT_FILES,
-    mountHandle: [RUNTIME_FILE.runEffect, HANDLE_MEMBER_FILE],
-  },
-};
-// The adapter a port imports and the folder its copied helpers come from
-const TARGET_SETUP: Readonly<Record<IPortTarget, ITargetSetup>> = {
-  [PORT_TARGET.vueSfc]: vueTarget,
-  [PORT_TARGET.vueTsx]: vueTarget,
-  [PORT_TARGET.solid]: {
-    adapterModule: '@symbiote-native/solid',
-    typeTwins: NATIVE_TWINS,
-    runtimeDir: './solid/runtime/',
-    hookTwins: {
-      useColorScheme: { name: 'createColorScheme' },
-      useWindowDimensions: { name: 'createWindowDimensions' },
-    },
-    companions: {
-      ...drawnChildCompanions,
-      createState: [RUNTIME_FILE.createSetter],
-      keptElement: SOLID_DRAW_FILES,
-      DrawNode: [RUNTIME_FILE.keptElement, ...SOLID_DRAW_FILES],
-      PortedChild: CHILDREN_FILES,
-      childElements: CHILDREN_FILES,
-      asChild: CHILDREN_FILES,
-    },
-  },
-  [PORT_TARGET.svelte]: {
-    adapterModule: '@symbiote-native/svelte',
-    typeTwins: NATIVE_TWINS,
-    runtimeDir: './svelte/runtime/',
-    companions: {
-      ...drawnChildCompanions,
-      createContextBridge: ['context-consumer', RUNTIME_FILE.mergeProps],
-      mountHandle: [
-        runtimeFileOf('runEffect', PORT_TARGET.svelte),
-        HANDLE_MEMBER_FILE,
-      ],
-      textComponent: ['factory-text'],
-      keptElement: [
-        ...KEPT_ELEMENT_FILES,
-        ...CHILDREN_FILES,
-        SVELTE_PROPS_FILE,
-        'kept-view',
-        'drawn-value',
-        RUNTIME_FILE.mergeProps,
-      ],
-      DrawNode: [...KEPT_ELEMENT_FILES, ...CHILDREN_FILES, 'drawn-value'],
-      asChild: CHILDREN_FILES,
-      childElements: CHILDREN_FILES,
-    },
-  },
-  [PORT_TARGET.angular]: {
-    adapterModule: '@symbiote-native/angular',
-    runtimeDir: './angular/runtime/',
-    // A tag takes children from the template, so Angular names its view props after the element
-    typeTwins: { ...NATIVE_TWINS, ViewProps: 'IElementProps' },
-    hookTwins: {
-      useColorScheme: { name: 'ColorSchemeService', field: 'colorScheme' },
-      useWindowDimensions: {
-        name: 'WindowDimensionsService',
-        field: 'dimensions',
-      },
-    },
-    companions: {
-      ...drawnChildCompanions,
-      createState: [RUNTIME_FILE.createSetter],
-      PortedElement: [PORTED_PROPS_FILE],
-      PortedHeadless: [PORTED_PROPS_FILE],
-      mountHandle: [RUNTIME_FILE.runEffect, HANDLE_MEMBER_FILE],
-      KeptComponent: [
-        ...KEPT_ELEMENT_FILES,
-        PORTED_PROPS_FILE,
-        RUNTIME_FILE.shownValue,
-        RUNTIME_FILE.Children,
-        ...CHILD_KEY_FILES,
-      ],
-      shownValue: [
-        ...KEPT_ELEMENT_FILES,
-        RUNTIME_FILE.Children,
-        ...CHILD_KEY_FILES,
-      ],
-    },
-  },
-  // A React port copies no helper. `Ref<View>` types the ref to the host view
-  [PORT_TARGET.react]: {
-    adapterModule: '@symbiote-native/react',
-    runtimeDir: './react/',
-    typeTwins: { ...NATIVE_TWINS, View: 'IHostInstance' },
-  },
-};
 
 // `entryOut`: where the entry of the source landed, relative to `outDir`.
 // `adapterModule`: what the port imports in place of `react-native`
@@ -213,7 +87,9 @@ export function outPathRule(
       plainTwinOf(file) !== null || platformFilesOf(file).length > 0;
     const out = keepsSuffix ? path : path.replace(PLATFORM_SUFFIX, '');
     if (target !== PORT_TARGET.react)
-      return out.replace(SOURCE_EXTENSION, '.ts');
+      return isPlainJavaScript(file, readFile)
+        ? out
+        : out.replace(SOURCE_EXTENSION, '.ts');
     if (!/\.jsx?$/.test(out)) return out;
     // `moduleSuffixes` проверяет обычный `.ts` раньше платформенного `.tsx`
     const variants = plainTwinOf(file)
@@ -225,6 +101,7 @@ export function outPathRule(
         node => t.isJSXElement(node) || t.isJSXFragment(node),
       ),
     );
+    if (!hasJsx && isPlainJavaScript(file, readFile)) return out;
     return out.replace(SOURCE_EXTENSION, hasJsx ? '.tsx' : '.ts');
   };
 }
@@ -314,43 +191,144 @@ export type IPortOptions = {
   entryFile?: string;
   // Upstream package -> the package of ours that is already ported by hand, imported in its place
   siblings?: Readonly<Record<string, string>>;
+  // Skip TypeScript checking on files generated from untyped JS or Flow upstream sources
+  nocheckUntyped?: boolean;
 };
+
+// Apply self imports to prepared class trees too, without reparsing them
+function packageReaders(entry: string, own: string[], state: IPackageState) {
+  const { root, readFile, target } = state;
+  const parsed = readPackageFacts([...own], readFile);
+  const refs =
+    target === PORT_TARGET.react ? prepareClassRefs([...own], state) : null;
+  const reader =
+    target === PORT_TARGET.svelte
+      ? androidImportReader(entry, readFile, parsed, state.outPathOf)
+      : parsed;
+  const pressAsts =
+    target === PORT_TARGET.svelte ||
+    target === PORT_TARGET.solid ||
+    target === PORT_TARGET.vueSfc
+      ? new Map()
+      : null;
+  if (pressAsts) preparePressHandlers(own, state, pressAsts);
+  const parseForPort = ownTypeImports(
+    root,
+    entry,
+    file => refs?.get(file) ?? pressAsts?.get(file) ?? reader(file),
+  );
+  return { parseForPort, refs };
+}
+
+const isHostInstanceFile = (file: string): boolean =>
+  /(^|\/)hostInstance\.tsx?$/.test(file);
+
+// A sibling `.d.ts` can import a module (such as `types`) that runtime `.js` never imports
+function reachableWithDts(entry: string, readFile: IReadFile): string[] {
+  const entryOwn = reachableFiles(entry, readFile);
+  const dtsDeps = entryOwn.flatMap(file => siblingDtsDependencies(file));
+  const dtsOwn = dtsDeps.flatMap(seed => reachableFiles(seed, readFile));
+  return [...new Set([...dtsOwn, ...entryOwn])];
+}
+
+function packageFileReader() {
+  const base = createFileReader();
+  const merged = new Map<string, File>();
+  const readFile: IReadFile = file => merged.get(file) ?? base(file);
+  const recordMerged = (file: string, ast: File): void => {
+    merged.set(file, t.cloneNode(ast, true));
+  };
+  return { base, readFile, recordMerged };
+}
+
+type IOneSourceInput = {
+  file: string;
+  entry: string;
+  state: IPackageState;
+  parseForPort: IReadFile;
+  hasRefs: boolean;
+  recordMerged: (file: string, ast: File) => void;
+  readFile: IReadFile;
+  nocheckUntyped: boolean;
+};
+
+// Kept apart from the package walk: one source file ports (or carries) on its own
+function portOneSource(input: IOneSourceInput): {
+  files: IPortedFile[];
+  entryOut: string | null;
+} {
+  const {
+    file,
+    entry,
+    state,
+    parseForPort,
+    hasRefs,
+    recordMerged,
+    readFile,
+    nocheckUntyped,
+  } = input;
+  const carried = typedScript(file, state.outPathOf(file));
+  if (carried !== null) {
+    const entryOut = file === entry ? (carried[0]?.[0] ?? null) : null;
+    return {
+      files: carried.map(([path, code]) => plainFile(path, code)),
+      entryOut,
+    };
+  }
+  const ast = parseForPort(file);
+  if (mergeSiblingDeclarations(file, ast, state.root)) recordMerged(file, ast);
+  if (
+    !hasRefs &&
+    state.target === PORT_TARGET.svelte &&
+    isHostInstanceFile(file)
+  ) {
+    bridgeHostInstanceProgram(ast.program);
+  }
+  const result = hasRefs
+    ? portReactFile(file, state, ast)
+    : portFile(file, state, ast);
+  if (!hasRefs) state.exportsOf.set(file, result.exports);
+  if (nocheckUntyped) {
+    result.moduleCode = markUntypedCode(file, result.moduleCode, readFile);
+  }
+  return {
+    files: [result, ...publicDeclarations(file, result)],
+    entryOut: file === entry ? result.outPath : null,
+  };
+}
 
 export function portPackage(
   root: string,
   outDir: string,
   target: IPortTarget,
-  { entryFile, siblings = {} }: IPortOptions = {},
+  { entryFile, siblings = {}, nocheckUntyped = false }: IPortOptions = {},
 ): IPortReport {
-  const readFile = createFileReader();
-  const library = readLibrary(root, readFile);
+  const filesReader = packageFileReader();
+  const { readFile, recordMerged } = filesReader;
+  const library = readLibrary(root, filesReader.base);
   const state = stateOf(root, target, readFile, { library, siblings });
   const entry = entryOf(root, entryFile);
-  const own = reachableFiles(entry, readFile);
-  const parsed = readPackageFacts([...own], readFile);
-  const parseForPort =
-    target === PORT_TARGET.svelte
-      ? androidImportReader(entry, readFile, parsed, state.outPathOf)
-      : parsed;
+  const own = reachableWithDts(entry, filesReader.base);
+  const { parseForPort, refs } = packageReaders(entry, own, state);
   // First, as the package's own files import them
   const borrowed =
     library === null ? [] : borrowedFiles(own, readFile, library);
-  const refs =
-    target === PORT_TARGET.react ? prepareClassRefs([...own], state) : null;
   let entryOut = state.outPathOf(entry);
-  const ported = [...borrowed, ...own].flatMap(file => {
-    const carried = typedScript(file, state.outPathOf(file));
-    if (carried !== null) {
-      if (file === entry) entryOut = carried[0]?.[0] ?? entryOut;
-      return carried.map(([path, code]) => plainFile(path, code));
-    }
-    const result = refs
-      ? portReactFile(file, state, refs.get(file) ?? parseForPort(file))
-      : portFile(file, state, parseForPort(file));
-    if (!refs) state.exportsOf.set(file, result.exports);
-    if (file === entry) entryOut = result.outPath;
-    return result;
-  });
+  const ported: IPortedFile[] = [];
+  for (const file of [...borrowed, ...own]) {
+    const one = portOneSource({
+      file,
+      entry,
+      state,
+      parseForPort,
+      hasRefs: refs !== null,
+      recordMerged,
+      readFile,
+      nocheckUntyped,
+    });
+    ported.push(...one.files);
+    if (one.entryOut !== null) entryOut = one.entryOut;
+  }
   clearOutDir(outDir);
   // What the port writes that no source of the package has
   const support = own.flatMap(file => pairBase(file, state));
@@ -374,18 +352,21 @@ export function portPackage(
 }
 
 if (import.meta.main) {
-  const { positionals } = parseArgs({ allowPositionals: true });
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { 'nocheck-untyped': { type: 'boolean' } },
+  });
   const [root, outDir, target = PORT_TARGET.vueSfc] = positionals;
   if (!root || !outDir || !isPortTarget(target)) {
     const targets = [...PORT_TARGETS].join('|');
     throw new Error(
-      `Usage: node src/port/port-package.ts <package-src-dir> <out-dir> [${targets}]`,
+      `Usage: node src/port/port-package.ts <package-src-dir> <out-dir> [${targets}] [--nocheck-untyped]`,
     );
   }
-  const report = portPackage(root, outDir, target);
-  const refused = report.entries.filter(
-    entry => entry.status === PORT_STATUS.refused,
-  );
+  const report = portPackage(root, outDir, target, {
+    nocheckUntyped: values['nocheck-untyped'],
+  });
+  const refused = report.entries.filter(entry => entry.status === 'refused');
   const lines = refused.map(
     entry => `refused ${entry.name}: ${entry.reason ?? ''}`,
   );

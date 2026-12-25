@@ -257,6 +257,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # `react-migrator` reads `adapters/angular/build/angular/element-base.js`
       - run: pnpm --filter @symbiote-native/angular run ng:build
+      - run: pnpm --filter @symbiote-native/reanimated run ng:build
 
       - id: scope
         run: |

@@ -15,6 +15,7 @@ import type {
 import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 import { REACT_API, isFunctionValue } from '../react-shapes.ts';
+import { guardedHandleMethod } from './guarded-handle.ts';
 import { hookNameOf } from './hooks.ts';
 import type { IHookRules } from './hooks.ts';
 import { namesIn } from './memo-deps.ts';
@@ -222,15 +223,34 @@ type IFactorySite = {
   type: TSType | null;
 };
 
+function attachedKeys(
+  instance: IInstanceFactory | null,
+  root?: string | null,
+): string[] | null {
+  if (!instance || !root || instance.assignment.arguments.length !== 2)
+    return null;
+  if (!readsAttachedRoot(instance, root)) return null;
+  const { properties } = instance.additions;
+  const written = properties.flatMap(property => {
+    if (t.isSpreadElement(property) || property.computed) return [];
+    if (t.isIdentifier(property.key)) return [property.key.name];
+    return t.isStringLiteral(property.key) ? [property.key.value] : [];
+  });
+  return written.length === properties.length ? written : null;
+}
+
 function declareInstanceHandle(
   { statement, call, name, type }: IFactorySite,
   target: IHandleTarget,
 ): IHandle | null {
   const { handOutFactory, attachedRoot, rules, handOut } = target;
-  if (!handOutFactory && !attachedRoot) return null;
+  const [, factory] = call.arguments;
+  if (!isFunctionValue(factory) || factory.async) return null;
+  const guarded = t.isBlockStatement(factory.body)
+    ? guardedHandleMethod(factory.body)
+    : null;
   const instance = nativeHandleFactory(call, statement);
-  if (!instance) return null;
-  const { factory, additions, assignment } = instance;
+  if (!guarded && !instance) return null;
   if (handOutFactory) {
     statement.replaceWithMultiple(handOutFactory(factory, call));
     return {
@@ -240,18 +260,8 @@ function declareInstanceHandle(
       type: type && t.tsUnionType([type, t.tsNullKeyword()]),
     };
   }
-  if (
-    !attachedRoot ||
-    assignment.arguments.length !== 2 ||
-    !readsAttachedRoot(instance, attachedRoot)
-  )
-    return null;
-  const written = additions.properties.flatMap(property => {
-    if (t.isSpreadElement(property) || property.computed) return [];
-    if (t.isIdentifier(property.key)) return [property.key.name];
-    return t.isStringLiteral(property.key) ? [property.key.value] : [];
-  });
-  if (written.length !== additions.properties.length) return null;
+  const written = guarded ? [guarded] : attachedKeys(instance, attachedRoot);
+  if (!written) return null;
   const keys = [...new Set([...NODE_METHODS, ...written])];
   const { usesDerivedExports } = target;
   if (usesDerivedExports && keys.some(key => !t.isValidIdentifier(key)))
@@ -266,6 +276,31 @@ function declareInstanceHandle(
   return handle;
 }
 
+// A target that exports each name leaves the plain object unused, which tsc refuses
+function declareClosureHandle(
+  site: IFactorySite,
+  body: BlockStatement,
+  target: IHandleTarget,
+): IHandle {
+  const { statement, call, name, type } = site;
+  const { rules, handOut, isKept } = target;
+  const { object, keys, named } = closuresOf(call, localFunctions(body, rules));
+  const id = t.identifier(name);
+  if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);
+  const handle = { name, keys, named, type };
+  const declared = t.variableDeclaration('const', [
+    t.variableDeclarator(id, object),
+  ]);
+  const given = handOut(handle);
+  const isRead = given.some(each =>
+    someNode(each, node => t.isIdentifier(node, { name })),
+  );
+  statement.replaceWithMultiple(
+    isRead || isKept ? [declared, ...given] : given,
+  );
+  return handle;
+}
+
 // Runs before the hooks are rewritten, so a read inside a method is rewritten with the rest.
 // The handle takes the forwarded ref, so `props` lets it go and no element has to carry it
 export function declareHandle(
@@ -274,7 +309,7 @@ export function declareHandle(
   props: { refName: string | null },
   target: IHandleTarget,
 ): IHandle | null {
-  const { rules, handOut, isKept } = target;
+  const { rules } = target;
   const statement = body.get('body').find(each => {
     const call = each.isExpressionStatement() ? each.node.expression : null;
     return (
@@ -304,22 +339,10 @@ export function declareHandle(
     props.refName = null;
     return mounted;
   }
-  const { object, keys, named } = closuresOf(
-    call,
-    localFunctions(body.node, rules),
-  );
-  if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);
-  const handle = { name: id.name, keys, named, type };
-  const declared = t.variableDeclaration('const', [
-    t.variableDeclarator(id, object),
-  ]);
-  const given = handOut(handle);
-  // A target that exports each name itself leaves the object with no reader, which tsc refuses
-  const isRead = given.some(each =>
-    someNode(each, node => t.isIdentifier(node, { name: handle.name })),
-  );
-  statement.replaceWithMultiple(
-    isRead || isKept ? [declared, ...given] : given,
+  const handle = declareClosureHandle(
+    { statement, call, name: id.name, type },
+    body.node,
+    target,
   );
   props.refName = null;
   return handle;

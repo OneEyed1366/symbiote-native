@@ -66,11 +66,14 @@ function forwardedTag(wrapper: IWrapper, { element, tagName }: IView) {
 export function factoryParts(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
+  options?: { allowsChildren: boolean },
 ) {
   const wrapper = factoryComponent(fn, rules, argument =>
     assignedComponent(argument, fn),
   );
-  const view = factoryElement(wrapper.body);
+  const view = factoryElement(wrapper.body, options);
+  if (view.element.children.length > 0)
+    return { wrapper, view, local: undefined };
   return { wrapper, view, local: namedFactory(fn, wrapper, view) };
 }
 

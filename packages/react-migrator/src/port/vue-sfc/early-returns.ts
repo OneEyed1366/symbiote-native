@@ -3,13 +3,13 @@ import type { NodePath } from '@babel/traverse';
 import type {
   Expression,
   Function as IFunction,
-  JSXExpressionContainer,
   Statement,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { REACT_API, isFunctionValue } from '../react-shapes.ts';
 import { namesIn } from './memo-deps.ts';
 import { effectOn } from './render-checks.ts';
+import { hoistGuardEffects } from './guard-side-effects.ts';
 
 type IBranch = { test: Expression | null; value: Expression };
 
@@ -47,25 +47,13 @@ function branchesOf(statements: Statement[]): IBranch[] | null {
   return [{ test: first.test, value: taken[0].value }, ...others];
 }
 
-// Each branch draws when no earlier test held and its own does
-function siblingsOf(branches: IBranch[]): JSXExpressionContainer[] {
-  const ruledOut: Expression[] = [];
-  return branches.flatMap(({ test, value }) => {
-    const conditions = test ? [...ruledOut, test] : [...ruledOut];
-    if (test) {
-      const isNegation = t.isUnaryExpression(test, { operator: '!' });
-      ruledOut.push(isNegation ? test.argument : t.unaryExpression('!', test));
-    }
-    if (t.isNullLiteral(value)) return [];
-    const all = conditions
-      .map(each => t.cloneNode(each))
-      .reduce((left, right) => t.logicalExpression('&&', left, right));
-    return [
-      t.jsxExpressionContainer(
-        t.conditionalExpression(all, value, t.nullLiteral()),
-      ),
-    ];
-  });
+// Nested ternary keeps narrowing of earlier guards and draws one branch for every target
+function branchesValue(branches: readonly IBranch[]): Expression {
+  const [first, ...rest] = branches;
+  if (!first) return t.nullLiteral();
+  if (first.test === null) return first.value;
+  const fallback = rest.length > 0 ? branchesValue(rest) : t.nullLiteral();
+  return t.conditionalExpression(first.test, first.value, fallback);
 }
 
 // What `if (a) { console.warn(b); return null; }` logs, null for any statement but such a guard
@@ -215,7 +203,8 @@ export function foldEarlyReturns(
 ): void {
   const { body } = fn.node;
   if (!t.isBlockStatement(body)) return;
-  const statements = sinkGuard(fn, body.body, react);
+  const hoisted = hoistGuardEffects(fn, body.body, react);
+  const statements = sinkGuard(fn, hoisted, react);
   body.body = statements;
   for (const [at, statement] of statements.entries()) {
     if (!t.isIfStatement(statement)) continue;
@@ -229,13 +218,10 @@ export function foldEarlyReturns(
     if (skipsMissingInput && t.isIdentifier(test.left)) {
       fn.node.extra = { ...fn.node.extra, nullGuardedInput: test.left.name };
     }
-    const open = t.jsxOpeningFragment();
-    const fragment = t.jsxFragment(
-      open,
-      t.jsxClosingFragment(),
-      siblingsOf(branches),
-    );
-    body.body = [...statements.slice(0, at), t.returnStatement(fragment)];
+    body.body = [
+      ...statements.slice(0, at),
+      t.returnStatement(branchesValue(branches)),
+    ];
     fn.scope.crawl();
     return;
   }

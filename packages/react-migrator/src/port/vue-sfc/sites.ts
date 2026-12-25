@@ -5,9 +5,16 @@ import { dirnameOf } from '../module-imports.ts';
 import { sfcDialect } from '../printers.ts';
 import { lowerChildReads } from '../react-types.ts';
 import { runtimeImportLines } from '../runtime-files.ts';
-import { tagResolver } from '../tags.ts';
+import { inlineAwareTagResolver } from '../port-tag-resolver.ts';
 import { dropChildrenMember, portComponent } from './component.ts';
-import { requiredRestPropsOf, retargetAssetResolvers } from './source-props.ts';
+import {
+  commonUnionPropsOf,
+  declaredPropsOf,
+  indexedScrollPropsOf,
+  requiredRestPropsOf,
+  retargetAssetResolvers,
+} from './source-props.ts';
+import { expandAdapterOmits } from './adapter-omit.ts';
 import type {
   IComponentInput,
   IComponentPort,
@@ -15,7 +22,8 @@ import type {
 } from './component.ts';
 import { lowerViewChoices, pickViewsByAttribute } from './chosen-views.ts';
 import type { IPortRuntime, IVueApi } from './hooks.ts';
-import { inlineMarkupLocals } from './markup-locals.ts';
+import { inlineMarkupLocals, lowerBodyRenderHelpers } from './markup-locals.ts';
+import { lowerScrollRenderer } from './scroll-renderer.ts';
 import { sfcFileName, sfcImportLines } from './sfc-imports.ts';
 import type { IPackageState } from './sfc-imports.ts';
 import { retypeComponent } from './statements.ts';
@@ -42,19 +50,46 @@ function portSite(
   dialect: ISfcDialect,
 ) {
   const { run, state } = scope;
-  const source = { file: run.file, readFile: state.readFile };
-  const requiredRestProps = dialect.isChildrenSlot
-    ? requiredRestPropsOf(input, source)
+  const typeSource = { file: run.file, readFile: state.readFile };
+  const commonUnionProps = dialect.isChildrenSlot
+    ? commonUnionPropsOf(input, typeSource)
     : undefined;
+  const indexedProps = dialect.isChildrenSlot
+    ? indexedScrollPropsOf(input, typeSource)
+    : undefined;
+  const declaredProps = dialect.isChildrenSlot
+    ? declaredPropsOf(input, typeSource)
+    : undefined;
+  const refusedTypes = new Set(
+    run.entries
+      .filter(entry => entry.status === PORT_STATUS.refused)
+      .map(entry => entry.name),
+  );
+  const source = {
+    ...typeSource,
+    commonUnionProps,
+    indexedProps,
+    declaredProps,
+    refusedTypes,
+  };
+  expandAdapterOmits(input.fn, state.adapterModule);
   inlineMarkupLocals(input.fn, input.rules.react);
   lowerChildReads(input.fn, input.rules);
   if (dialect.isChildrenSlot) dropChildrenMember(input.fn);
   retypeComponent({ ...run, reactivity: input.rules.reactivity }, site);
   const { fn, rules, tagOf } = input;
   const views = lowerViewChoices({ fn, react: rules.react, tagOf }, true);
+  lowerBodyRenderHelpers(fn, views, rules, !dialect.isTemplateUnwrapping);
+  if (dialect.isChildrenSlot) lowerScrollRenderer(fn, views, rules.vueApis);
   // Svelte takes no value as a tag name, where Vue's template does
   if (!dialect.isChildrenSlot) pickViewsByAttribute(fn, views);
-  return portComponent({ ...input, tagOf: views, requiredRestProps }, dialect);
+  const requiredRestProps = dialect.isChildrenSlot
+    ? requiredRestPropsOf(input, typeSource)
+    : undefined;
+  return portComponent(
+    { ...input, source, tagOf: views, requiredRestProps },
+    dialect,
+  );
 }
 
 // Import printing belongs with the script, where its value and type references are known
@@ -81,7 +116,11 @@ function componentScript(
     dialect.extension === '.vue' && port.template === ''
       ? 'defineOptions({ render: () => null });\n'
       : '';
-  return `${dialect.scriptTag}\n${lines.join('\n')}\n\n${render}${port.setup}</script>\n`;
+  const attribute = dialect.extension === '.vue' ? 'generic' : 'generics';
+  const tag = port.generics
+    ? dialect.scriptTag.replace(/>$/, ` ${attribute}="${port.generics}">`)
+    : dialect.scriptTag;
+  return `${tag}\n${lines.join('\n')}\n\n${render}${port.setup}</script>\n`;
 }
 
 // Resolve imports together to keep the checks for unported names out of file emission
@@ -136,7 +175,7 @@ function sfcFor(site: IComponentSite, scope: IFileScope): ISfcOutput {
     runtime: new Set<IPortRuntime>(),
     reactivity: dialect.reactivity(vueApis),
   };
-  const tagOf = tagResolver(
+  const tagOf = inlineAwareTagResolver(
     { file: run.file, program: run.program, state },
     nativeLocals,
     tagNames,

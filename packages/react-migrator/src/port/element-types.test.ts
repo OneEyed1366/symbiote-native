@@ -161,6 +161,22 @@ it('refuses a Solid ref type parameter that shadows the native Text import', () 
   expect(typecheckPort(port.outDir, PORT_TARGET.solid)).toEqual([]);
 });
 
+it('refuses an opaque ref on a Solid component without a known instance', () => {
+  const port = portSource(
+    'solid-opaque-component-ref',
+    {
+      'index.ts': [
+        "import type * as React from 'react';",
+        'export type Handler<T> = React.ComponentType<T & React.RefAttributes<any>>;',
+      ].join('\n'),
+    },
+    PORT_TARGET.solid,
+  );
+  expect(statusOf(port, 'Handler')).toBe(
+    'React RefAttributes in a module type has no target ref contract',
+  );
+});
+
 it('keeps a Solid type parameter named RefAttributes', () => {
   const target = PORT_TARGET.solid;
   const port = portSource(

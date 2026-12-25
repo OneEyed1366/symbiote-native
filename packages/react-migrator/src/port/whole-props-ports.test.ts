@@ -31,6 +31,11 @@ const PASSED_ON = component(
   '  return <Text>{props.title}</Text>;',
 );
 
+const DYNAMIC_KEY = component(
+  "  const key: 'title' = 'title';",
+  '  return <Text>{props[key]}</Text>;',
+);
+
 // A class reads `this.props` both ways in one render
 const CLASS_BOTH_WAYS = [
   "import * as React from 'react';",
@@ -75,10 +80,21 @@ describe.each(TARGETS)('props taken whole in a %s port', target => {
     expect(typecheckPort(ported.outDir, target)).toEqual([]);
   });
 
-  it('are refused when the object itself is passed on', () => {
+  it('port when passed whole alongside a named read', () => {
     const ported = portSource(
       `whole-props-passed-${target}`,
       { 'index.tsx': PASSED_ON },
+      target,
+    );
+
+    expect(statusOf(ported, 'Card')).toBe('ported');
+    expect(typecheckPort(ported.outDir, target)).toEqual([]);
+  });
+
+  it('are refused when indexed dynamically', () => {
+    const ported = portSource(
+      `whole-props-dynamic-${target}`,
+      { 'index.tsx': DYNAMIC_KEY },
       target,
     );
 

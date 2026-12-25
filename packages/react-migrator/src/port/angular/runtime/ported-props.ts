@@ -38,13 +38,41 @@ export function requiredInput<TValue>(
   return value;
 }
 
-// A ref is a function or a `{ current }` box, and each is told what the view it holds has become
+import {
+  RAW_TEXT_COMPONENT,
+  VOID_COMPONENT,
+  childrenOf,
+  isAnchor,
+  isSymbioteNode,
+} from '@symbiote-native/engine';
+import type { ISymbioteNode } from '@symbiote-native/engine';
+
+function isProjectedElement(node: ISymbioteNode): boolean {
+  return (
+    node.component !== VOID_COMPONENT && node.component !== RAW_TEXT_COMPONENT
+  );
+}
+
+export function collectProjectedNodes(root: unknown): ISymbioteNode[] {
+  if (!isSymbioteNode(root)) return [];
+  const found: ISymbioteNode[] = [];
+  for (const child of childrenOf(root)) {
+    if (isAnchor(child)) found.push(...collectProjectedNodes(child));
+    else if (isProjectedElement(child)) found.push(child);
+  }
+  return found;
+}
+
+// A ref is a function or a `{ current }` box: boxes clear on detach, callbacks never get `null`
 export function handOver<TValue>(
   ref: ((value: TValue) => void) | { current: TValue | null },
-  value: TValue,
+  value: TValue | null,
 ): void {
-  if (typeof ref === 'function') ref(value);
-  else ref.current = value;
+  if (typeof ref === 'function') {
+    if (value !== null) ref(value);
+  } else {
+    ref.current = value;
+  }
 }
 
 export function withChanges<TProps extends object>(

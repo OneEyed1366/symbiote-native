@@ -78,6 +78,7 @@ catalog:
   react-native: 0.86.0
   react-reconciler: ^0.33.0
   '@vue/runtime-core': ^3.5.13
+  '@xmldom/xmldom': 0.9.10
   '@vue/compiler-sfc': ^3.5.13
   '@vue/compiler-core': ^3.5.13
   '@vue/babel-plugin-jsx': ^1.5.0
@@ -227,6 +228,7 @@ catalog:
   react-native-screens: 4.30.0
   # Exact pins: `packages/react-migrator` asserts hook counts and an upstream render against them
   react-native-safe-area-context: 5.11.1
+  react-native-gesture-handler: 3.5.0
   react-native-keyboard-controller: 1.24.0
   # Exact pins: packages/reanimated imports hook helpers that Reanimated does not publish
   # (`src/hook/*Common`), so a caret range could resolve a release where they moved

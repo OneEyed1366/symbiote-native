@@ -26,13 +26,12 @@ function forwardsNamedRef({ inner, refName }: IWrapper): boolean {
   });
 }
 
-export function portFactoryComponents(
+// Local bindings resolve as components before source tags; kept apart from `portFactoryComponents`
+function factoryTagOf(
   owner: NodePath<FunctionDeclaration>,
-  wrapper: IWrapper,
-  rules: IHookRules,
   source: IFactoryPrinter,
-): boolean {
-  const tagOf: ITsxComponentInput['tagOf'] = name => {
+): ITsxComponentInput['tagOf'] {
+  return name => {
     if (t.isJSXIdentifier(name) && owner.scope.hasOwnBinding(name.name)) {
       return { kind: TAG_KIND.component, name: name.name };
     }
@@ -43,13 +42,22 @@ export function portFactoryComponents(
       );
     return tag;
   };
+}
+
+export function portFactoryComponents(
+  owner: NodePath<FunctionDeclaration>,
+  wrapper: IWrapper,
+  rules: IHookRules,
+  source: IFactoryPrinter,
+): boolean {
+  const tagOf = factoryTagOf(owner, source);
   const printMember = (
     site: IWrapper['returned'],
     fn: IWrapper['inner'],
     name: string,
   ) => {
     const react = new Map(rules.react);
-    if (fn !== wrapper.inner) memoDerivedLocals(fn, react);
+    if (fn !== wrapper.inner) memoDerivedLocals(fn, react, true);
     const { component, helpers } = source.print({
       ...source,
       name,
@@ -77,7 +85,8 @@ export function portFactoryComponents(
     const fn = unwrapComponent(init, rules.react);
     if (fn !== null) printMember(init, fn, declaration.identifier.name);
   }
-  if (!forwardsNamedRef(wrapper)) return false;
+  const [props] = wrapper.inner.node.params;
+  if (!t.isObjectPattern(props) && !forwardsNamedRef(wrapper)) return false;
   printMember(wrapper.returned, wrapper.inner, owner.node.id?.name ?? '');
   return true;
 }

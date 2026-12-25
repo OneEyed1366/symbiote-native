@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import type { JSX } from 'solid-js';
 import { createRoot } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { setNativeViewConfigSource } from '@symbiote-native/solid';
@@ -8,7 +10,26 @@ import {
   type ISymbioteNode,
 } from '@symbiote-native/engine';
 import { installRecordingFabric } from '@symbiote-native/test-utils';
-import { NativeView } from '../port/solid/runtime/native-view';
+import { portSource } from '../port/rules-harness';
+import { PORT_TARGET } from '../port/targets';
+
+// `NativeView` draws its children through `DrawNode`, whose helpers exist beside it in a port
+const port = portSource(
+  'solid-native-view-runtime',
+  {
+    'index.tsx': `
+import { ScrollView, RefreshControl } from 'react-native';
+export function App() {
+  return <ScrollView refreshControl={<RefreshControl refreshing={false} />} />;
+}
+`,
+  },
+  PORT_TARGET.solid,
+);
+const {
+  NativeView,
+}: { NativeView: (props: Record<string, unknown>) => JSX.Element } =
+  await import(/* @vite-ignore */ join(port.outDir, 'native-view.ts'));
 
 const fabric = installRecordingFabric();
 const view = 'NativePlayback';

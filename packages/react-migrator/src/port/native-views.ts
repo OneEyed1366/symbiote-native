@@ -1,9 +1,12 @@
 // Follows an import to the `codegenNativeComponent('Name')` behind it: the tag a port renders
+import type { NodePath } from '@babel/traverse';
 import type {
   CallExpression,
+  ExportNamedDeclaration,
   Expression,
   ImportDeclaration,
   Node,
+  Program,
   Statement,
 } from '@babel/types';
 import {
@@ -13,14 +16,31 @@ import {
   resolveModule,
 } from '../source-graph.ts';
 import type { IReadFile } from '../source-graph.ts';
-import { unwrapCasts } from './react-shapes.ts';
+import { TYPE_ONLY, unwrapCasts } from './react-shapes.ts';
 
 const CODEGEN_CALL = 'codegenNativeComponent';
+const REQUIRE_NATIVE_CALL = 'requireNativeComponent';
+const isNativeViewFactoryName = (name: string): boolean =>
+  name === CODEGEN_CALL || name === REQUIRE_NATIVE_CALL;
 const MAX_HOPS = 4;
+
+// The import stays bare for the view config its module registers
+export function keepBareImport(
+  program: NodePath<Program>,
+  local: string,
+): NodePath<ImportDeclaration> | null {
+  const declaration = program.scope.getBinding(local)?.path.parentPath;
+  if (!declaration?.isImportDeclaration()) return null;
+  declaration.node.specifiers = declaration.node.specifiers.filter(
+    each => each.local.name !== local,
+  );
+  return declaration;
+}
 
 export const isNativeCodegenCall = (node: Node): node is CallExpression =>
   t.isCallExpression(node) &&
-  t.isIdentifier(node.callee, { name: CODEGEN_CALL });
+  t.isIdentifier(node.callee) &&
+  isNativeViewFactoryName(node.callee.name);
 
 // The view name, the spec file it is declared in, and its props type: `codegenNativeComponent<P>`
 export type INativeSpec = {
@@ -42,6 +62,27 @@ export function importOf(
 
 type IExportTarget = { local: string } | { expression: Expression } | null;
 
+// Kept apart so `exportTarget` stays flat: one branch per named export form
+function namedExportTarget(
+  statement: ExportNamedDeclaration,
+  name: string,
+): IExportTarget {
+  if (statement.source) return null;
+  if (t.isVariableDeclaration(statement.declaration, { kind: 'const' })) {
+    const declarator = statement.declaration.declarations.find(
+      each => t.isIdentifier(each.id, { name }) && each.init !== null,
+    );
+    return declarator?.init ? { expression: declarator.init } : null;
+  }
+  const specifier = statement.specifiers.find(
+    each =>
+      t.isExportSpecifier(each) && t.isIdentifier(each.exported, { name }),
+  );
+  return t.isExportSpecifier(specifier)
+    ? { local: specifier.local.name }
+    : null;
+}
+
 export function exportTarget(body: Statement[], name: string): IExportTarget {
   for (const statement of body) {
     if (name === DEFAULT_EXPORT && t.isExportDefaultDeclaration(statement)) {
@@ -49,12 +90,9 @@ export function exportTarget(body: Statement[], name: string): IExportTarget {
       if (t.isIdentifier(declaration)) return { local: declaration.name };
       return t.isExpression(declaration) ? { expression: declaration } : null;
     }
-    if (!t.isExportNamedDeclaration(statement) || statement.source) continue;
-    const specifier = statement.specifiers.find(
-      each =>
-        t.isExportSpecifier(each) && t.isIdentifier(each.exported, { name }),
-    );
-    if (t.isExportSpecifier(specifier)) return { local: specifier.local.name };
+    if (!t.isExportNamedDeclaration(statement)) continue;
+    const target = namedExportTarget(statement, name);
+    if (target !== null) return target;
   }
   return null;
 }
@@ -76,18 +114,132 @@ export function nativeSpecOf(
   const name = importedNameOf(
     declaration.specifiers.find(each => each.local.name === local),
   );
-  const exported = exportTarget(readFile(target).program.body, name);
-  if (exported === null) return null;
-  if (!('expression' in exported))
-    return nativeSpecOf(target, exported.local, readFile, hops + 1);
+  return exportedSpec(target, name, readFile, hops);
+}
+
+export function variableInitializer(
+  body: Statement[],
+  name: string,
+  options = { constOnly: false },
+): Expression | null {
+  for (const statement of body) {
+    const decl = t.isExportNamedDeclaration(statement)
+      ? statement.declaration
+      : statement;
+    if (!t.isVariableDeclaration(decl)) continue;
+    if (options.constOnly && !t.isVariableDeclaration(decl, { kind: 'const' }))
+      continue;
+    const hit = decl.declarations.find(
+      each => t.isIdentifier(each.id, { name }) && each.init !== null,
+    );
+    if (hit?.init) return hit.init;
+  }
+  return null;
+}
+
+function requiredModulePath(init: Node | null | undefined): string | null {
+  if (
+    !t.isCallExpression(init) ||
+    !t.isIdentifier(init.callee, { name: 'require' })
+  ) {
+    return null;
+  }
+  const [path] = init.arguments;
+  return init.arguments.length === 1 && t.isStringLiteral(path)
+    ? path.value
+    : null;
+}
+
+export function requiredDefault(body: Statement[], value: Node): string | null {
+  if (!t.isMemberExpression(value, { computed: false })) return null;
+  if (!t.isIdentifier(value.property, { name: DEFAULT_EXPORT })) return null;
+  const loader = 'require';
+  if (
+    body.some(statement =>
+      Object.hasOwn(t.getOuterBindingIdentifiers(statement), loader),
+    )
+  ) {
+    return null;
+  }
+  const direct = requiredModulePath(value.object);
+  if (direct !== null) return direct;
+  if (!t.isIdentifier(value.object)) return null;
+  const objectName = value.object.name;
+  let source: string | null = null;
+  for (const statement of body) {
+    if (!t.isVariableDeclaration(statement, { kind: 'const' })) continue;
+    const init = statement.declarations.find(each =>
+      t.isIdentifier(each.id, { name: objectName }),
+    )?.init;
+    const resolved = requiredModulePath(init);
+    if (resolved !== null) source = resolved;
+  }
+  return source;
+}
+
+function reExportedView(body: Statement[], name: string) {
+  for (const statement of body) {
+    if (!t.isExportNamedDeclaration(statement) || !statement.source) continue;
+    if (statement.exportKind === TYPE_ONLY) continue;
+    for (const item of statement.specifiers) {
+      if (!t.isExportSpecifier(item) || item.exportKind === TYPE_ONLY) continue;
+      if (!t.isIdentifier(item.exported, { name })) continue;
+      return { source: statement.source.value, local: item.local.name };
+    }
+  }
+  return null;
+}
+
+function importedSpec(
+  file: string,
+  link: { source: string; local: string },
+  readFile: IReadFile,
+  hops: number,
+): INativeSpec | null {
+  const target = resolveModule(file, link.source);
+  return target ? exportedSpec(target, link.local, readFile, hops + 1) : null;
+}
+
+export function exportedSpec(
+  target: string,
+  name: string,
+  readFile: IReadFile,
+  hops: number,
+): INativeSpec | null {
+  if (hops > MAX_HOPS) return null;
+  const body = readFile(target).program.body;
+  const exported = exportTarget(body, name);
+  if (exported === null) {
+    const link = reExportedView(body, name);
+    return link ? importedSpec(target, link, readFile, hops) : null;
+  }
+  if (!('expression' in exported)) {
+    const alias = variableInitializer(body, exported.local, {
+      constOnly: true,
+    });
+    const original = alias && unwrapCasts(alias);
+    const local = t.isIdentifier(original) ? original.name : exported.local;
+    return nativeSpecOf(target, local, readFile, hops + 1);
+  }
   const call = unwrapCasts(exported.expression);
+  if (t.isIdentifier(call))
+    return nativeSpecOf(target, call.name, readFile, hops + 1);
+  const required = requiredDefault(body, call);
+  if (required) {
+    return importedSpec(
+      target,
+      { source: required, local: DEFAULT_EXPORT },
+      readFile,
+      hops,
+    );
+  }
   if (!isNativeCodegenCall(call)) return null;
   const [viewName] = call.arguments;
   if (!t.isStringLiteral(viewName)) return null;
-  const [typeArgument] = call.typeParameters?.params ?? [];
-  const typeName = t.isTSTypeReference(typeArgument)
-    ? typeArgument.typeName
-    : null;
-  const propsType = t.isIdentifier(typeName) ? typeName.name : null;
+  const typeArgument = call.typeParameters?.params[0];
+  const propsType =
+    t.isTSTypeReference(typeArgument) && t.isIdentifier(typeArgument.typeName)
+      ? typeArgument.typeName.name
+      : null;
   return { viewName: viewName.value, specFile: target, propsType };
 }

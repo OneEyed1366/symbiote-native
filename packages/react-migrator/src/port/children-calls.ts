@@ -21,7 +21,7 @@ const LOOSE_TYPES: ReadonlySet<TSType['type']> = new Set([
   'TSAnyKeyword',
   'TSUnknownKeyword',
 ]);
-function childrenMethod(
+export function childrenMethod(
   call: NodePath | null | undefined,
   react: IReactBindings,
 ): string | null {
@@ -43,6 +43,36 @@ function childrenMethod(
   return reactImportOf(call, root.name, react) === imported
     ? callee.property.name
     : null;
+}
+
+export function lowerOnlyType(
+  call: NodePath<CallExpression>,
+  react: IReactBindings,
+): void {
+  if (childrenMethod(call, react) !== 'only') return;
+  const cast = call.parentPath;
+  if (!cast.isTSAsExpression()) return;
+  const annotation = cast.get('typeAnnotation');
+  if (
+    !annotation.isTSTypeReference() ||
+    importedTypeName(annotation, REACT_MODULE) !== ELEMENT_TYPE
+  )
+    return;
+  const declaration = cast.parentPath;
+  if (!declaration.isVariableDeclarator()) return;
+  const { id } = declaration.node;
+  if (!t.isObjectPattern(id) || id.properties.length !== 1) return;
+  const [field] = id.properties;
+  if (
+    !t.isObjectProperty(field, { computed: false }) ||
+    !t.isIdentifier(field.key, { name: 'type' })
+  )
+    return;
+  if (!t.isIdentifier(field.value) || !t.isMemberExpression(call.node.callee))
+    return;
+  declaration.node.id = t.cloneNode(field.value);
+  call.node.callee.property = t.identifier('onlyType');
+  cast.replaceWith(call.node);
 }
 
 export const isReactChildrenToArray = (

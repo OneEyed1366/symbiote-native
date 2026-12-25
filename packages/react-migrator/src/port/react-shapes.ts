@@ -21,14 +21,7 @@ import { isLocalTypeReference } from './open-types.ts';
 
 export const REACT_MODULE = 'react';
 
-export function thisMemberName(node: Node | null | undefined) {
-  if (
-    !t.isMemberExpression(node, { computed: false }) ||
-    !t.isThisExpression(node.object)
-  )
-    return;
-  if (t.isIdentifier(node.property)) return node.property.name;
-}
+export { thisMemberName } from '../this-member.ts';
 const COMPONENT_NAME = /^[A-Z]/;
 const HOOK_NAME = /^use[A-Z]/;
 
@@ -112,6 +105,14 @@ export function reactBindings(
       );
     }
   }
+  return react;
+}
+
+export function reactBindingsWithNamespace(
+  program: NodePath<Program>,
+): Map<string, string> {
+  const react = reactBindings(program, true);
+  if (!program.scope.hasBinding('React')) react.set('React', NAMESPACE);
   return react;
 }
 
@@ -200,6 +201,24 @@ export function isHeadless(fn: IFunction): boolean {
   return isRead && hasNullReturn && !hasOtherReturn;
 }
 
+// The cast supplies the props and generic parameters missing from the arrow
+function castComponent(path: NodePath<import('@babel/types').TSAsExpression>) {
+  const fn = path.get('expression');
+  const signature = path.node.typeAnnotation;
+  if (!fn.isArrowFunctionExpression() || !t.isTSFunctionType(signature))
+    return null;
+  if (fn.node.params.length !== 1 || signature.parameters.length !== 1)
+    return null;
+  const [param] = fn.node.params;
+  const [input] = signature.parameters;
+  if (!t.isIdentifier(param) || !t.isIdentifier(input)) return null;
+  if (!t.isTSTypeAnnotation(input.typeAnnotation) || fn.node.typeParameters)
+    return null;
+  param.typeAnnotation ??= t.cloneNode(input.typeAnnotation);
+  fn.node.typeParameters = signature.typeParameters;
+  return fn;
+}
+
 // `forwardRef(fn)` and `memo(fn)` hand back the render function inside, `fn` hands back itself
 export function unwrapComponent(
   path: NodePath<Expression>,
@@ -207,6 +226,7 @@ export function unwrapComponent(
 ): NodePath<IFunction> | null {
   if (path.isArrowFunctionExpression() || path.isFunctionExpression())
     return path;
+  if (path.isTSAsExpression()) return castComponent(path);
   if (!path.isCallExpression()) return null;
   const name = reactCallName(path.node, react);
   if (name === null || !WRAPPERS.has(name)) return null;

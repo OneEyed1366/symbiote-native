@@ -3,25 +3,51 @@
 import { createRenderEffect, onCleanup, splitProps } from 'solid-js';
 import { isSymbioteNode, whenCommitted } from '@symbiote-native/engine';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
-import { createElement, spread } from '@symbiote-native/solid/renderer';
+import { createElement, insert, spread } from '@symbiote-native/solid/renderer';
+import { DrawNode } from './draw-node';
+
+type IScrollHostTag = 'scroll-view' | 'horizontal-scroll-view';
+const SCROLL_HOST_TAGS: readonly IScrollHostTag[] = [
+  'scroll-view',
+  'horizontal-scroll-view',
+];
 
 export type INativeViewProps = {
   view: string;
   children?: JSX.Element;
+  refreshControl?: unknown;
   [prop: string]: unknown;
 };
 
 // До первого commit команда из `ref` не найдёт нативный узел
 export function NativeView(props: INativeViewProps): JSX.Element {
-  const [local, rest] = splitProps(props, ['view', 'ref']);
+  const [local, rest] = splitProps(props, [
+    'view',
+    'ref',
+    'refreshControl',
+    'children',
+  ]);
   const element = createElement(local.view);
   spread(element, rest, false);
+  const draw = DrawNode(() =>
+    SCROLL_HOST_TAGS.some(tag => tag === local.view)
+      ? [local.refreshControl, local.children]
+      : local.children,
+  );
+  insert(element, draw);
   if (!isSymbioteNode(element))
     throw new Error(`NativeView: <${local.view}> did not build a host node`);
   createRenderEffect(() => {
     const ref = local.ref;
-    if (typeof ref === 'function')
-      onCleanup(whenCommitted(element, () => ref(element)));
+    if (typeof ref !== 'function') return;
+    let release: unknown;
+    const cancel = whenCommitted(element, () => {
+      release = ref(element);
+    });
+    onCleanup(() => {
+      cancel();
+      if (typeof release === 'function') release();
+    });
   });
   return element;
 }

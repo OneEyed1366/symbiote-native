@@ -1,19 +1,33 @@
 // Reads Flow's type syntax as the TypeScript it stands for, so a Flow file ports as a TS one
-import type { NodePath } from '@babel/traverse';
 import type {
-  Expression,
   File,
-  ImportDeclaration,
   Node,
-  Statement,
-  TSEntityName,
-  TSFunctionType,
+  ObjectTypeProperty,
   TSType,
   TSTypeElement,
 } from '@babel/types';
 import { babelTypes as t, traverse } from './babel-runtime.ts';
+import {
+  asTs,
+  asTsList,
+  listType,
+  objectType,
+} from './flow-composite-types.ts';
+import { entityName, typeParts } from './flow-type-parts.ts';
+import { flowLocalVisitors } from './flow-any-spread.ts';
 import { typeDateMutation } from './flow-date-fields.ts';
+import { convertFlowImport } from './flow-imports.ts';
 import { typeResultActions } from './flow-result-actions.ts';
+import {
+  typeBarePromise,
+  typeOptionalBeforeRequired,
+  typeReturnedPromise,
+} from './flow-local-inference.ts';
+import {
+  restFunctionType,
+  typePromiseExpando,
+} from './flow-promise-expando.ts';
+import { declareConstructorFields } from './flow-constructor-fields.ts';
 import { extendNativeProps } from './flow-native-props.ts';
 
 // Flow's `+`, a member only read
@@ -88,6 +102,13 @@ const UTILITIES = new Map<
       ),
   ],
   ['Object', () => t.tsAnyKeyword()],
+  [
+    'Function',
+    args =>
+      args.length > 0
+        ? undefined
+        : restFunctionType(t.tsAnyKeyword(), t.tsAnyKeyword()),
+  ],
   // `Class<T>` is whatever constructs a `T`, but a `HostComponent` is the component itself
   [
     'Class',
@@ -114,31 +135,6 @@ const RENAMED_GENERICS = new Map([
   ['$NonMaybeType', 'NonNullable'],
 ]);
 
-const asTs = (node: Node | null | undefined): TSType | null =>
-  t.isTSType(node) ? node : null;
-
-function asTsList(nodes: readonly Node[]): TSType[] | null {
-  const types = nodes.filter(each => t.isTSType(each));
-  return types.length === nodes.length ? types : null;
-}
-
-function entityName(node: Node): TSEntityName | null {
-  return t.isIdentifier(node) || t.isTSQualifiedName(node) ? node : null;
-}
-
-// `: T` once Flow's wrapper became TypeScript's
-const annotated = (node: Node | null | undefined): TSType | null =>
-  t.isTSTypeAnnotation(node) ? node.typeAnnotation : null;
-
-const functionOf = (node: Node | null | undefined): TSFunctionType | null =>
-  t.isTSFunctionType(node) ? node : null;
-
-// `<A, B>` once Flow's list became TypeScript's; absent is an empty list
-function typeArguments(node: Node | null | undefined): TSType[] | null {
-  if (node === null || node === undefined) return [];
-  return t.isTSTypeParameterInstantiation(node) ? node.params : null;
-}
-
 const declareType = (node: Node): Node | null => {
   if (!t.isTypeAlias(node) && !t.isOpaqueType(node)) return null;
   const aliased = asTs(t.isTypeAlias(node) ? node.right : node.impltype);
@@ -155,7 +151,7 @@ const LONG_FORMS = new Map<string, (node: Node) => Node | null>([
     node => {
       if (!t.isGenericTypeAnnotation(node)) return null;
       const name = entityName(node.id);
-      const args = typeArguments(node.typeParameters);
+      const args = asTsList(node.typeParameters?.params ?? []);
       if (name === null || args === null) return null;
       const renamed = t.isIdentifier(name)
         ? RENAMED_GENERICS.get(name.name)
@@ -219,6 +215,26 @@ function functionPart(node: Node, key: string | number | null): Node | null {
   }
 }
 
+function propertyOf(node: ObjectTypeProperty): TSTypeElement | null {
+  const value = asTs(node.value);
+  if (value === null) return null;
+  if (node.method && t.isTSFunctionType(value)) {
+    const method = t.tsMethodSignature(
+      node.key,
+      value.typeParameters,
+      value.parameters,
+      value.typeAnnotation,
+    );
+    method.kind = 'method';
+    method.optional = node.optional;
+    return method;
+  }
+  const property = t.tsPropertySignature(node.key, t.tsTypeAnnotation(value));
+  property.optional = node.optional;
+  property.readonly = node.variance?.kind === COVARIANT;
+  return property;
+}
+
 function memberOf(node: Node): TSTypeElement | null {
   switch (node.type) {
     case 'ObjectTypeIndexer': {
@@ -232,7 +248,8 @@ function memberOf(node: Node): TSTypeElement | null {
       return signature;
     }
     case 'ObjectTypeCallProperty': {
-      const call = functionOf(node.value);
+      const value = asTs(node.value);
+      const call = t.isTSFunctionType(value) ? value : null;
       return (
         call &&
         t.tsCallSignatureDeclaration(
@@ -242,172 +259,8 @@ function memberOf(node: Node): TSTypeElement | null {
         )
       );
     }
-    case 'ObjectTypeProperty': {
-      const value = asTs(node.value);
-      if (value === null) return null;
-      const fn = node.method ? functionOf(value) : null;
-      if (fn !== null) {
-        const method = t.tsMethodSignature(
-          node.key,
-          fn.typeParameters,
-          fn.parameters,
-          fn.typeAnnotation,
-        );
-        method.kind = 'method';
-        method.optional = node.optional;
-        return method;
-      }
-      const property = t.tsPropertySignature(
-        node.key,
-        t.tsTypeAnnotation(value),
-      );
-      property.optional = node.optional;
-      property.readonly = node.variance?.kind === COVARIANT;
-      return property;
-    }
-    default:
-      return null;
-  }
-}
-
-// `{ ...A, b: T }` is `A & { b: T }`, and the `...` that leaves an object open has no spelling.
-// The members are TypeScript's by now, the spreads still Flow's
-function objectType(node: Node): TSType | null {
-  if (!t.isObjectTypeAnnotation(node)) return null;
-  const written: Node[] = [
-    ...node.properties,
-    ...(node.indexers ?? []),
-    ...(node.callProperties ?? []),
-  ];
-  written.sort((left, right) => (left.start ?? 0) - (right.start ?? 0));
-  const spreads: TSType[] = [];
-  const members: TSTypeElement[] = [];
-  for (const each of written) {
-    const spread = t.isObjectTypeSpreadProperty(each)
-      ? asTs(each.argument)
-      : null;
-    if (spread === null && t.isTSTypeElement(each)) {
-      members.push(each);
-      continue;
-    }
-    if (spread === null) return null;
-    spreads.push(spread);
-  }
-  const literal = t.tsTypeLiteral(members);
-  return spreads.length === 0
-    ? literal
-    : t.tsIntersectionType([...spreads, literal]);
-}
-
-// `getEnforcing` throws for a missing module, so the `?Spec` upstream casts it to is wide
-function castOf(expression: Expression, type: TSType): Node {
-  const callee = t.isCallExpression(expression) ? expression.callee : null;
-  const name = t.isMemberExpression(callee) ? callee.property : callee;
-  if (
-    !t.isIdentifier(name, { name: 'getEnforcing' }) ||
-    !t.isTSUnionType(type)
-  ) {
-    return t.tsAsExpression(expression, type);
-  }
-  const present = type.types.filter(
-    each => !t.isTSNullKeyword(each) && !t.isTSUndefinedKeyword(each),
-  );
-  const [only] = present;
-  return t.tsAsExpression(
-    expression,
-    present.length === 1 && only ? only : t.tsUnionType(present),
-  );
-}
-
-function typeParts(node: Node): Node | null {
-  switch (node.type) {
-    case 'TypeAnnotation': {
-      const type = asTs(node.typeAnnotation);
-      return type && t.tsTypeAnnotation(type);
-    }
-    case 'TypeParameterDeclaration': {
-      const params = node.params.filter(each => t.isTSTypeParameter(each));
-      return params.length === node.params.length
-        ? t.tsTypeParameterDeclaration(params)
-        : null;
-    }
-    case 'TypeParameter':
-      return t.tsTypeParameter(
-        annotated(node.bound),
-        asTs(node.default),
-        node.name,
-      );
-    case 'TypeParameterInstantiation': {
-      const types = asTsList(node.params);
-      return types && t.tsTypeParameterInstantiation(types);
-    }
-    case 'QualifiedTypeIdentifier': {
-      const left = entityName(node.qualification);
-      return left && t.tsQualifiedName(left, node.id);
-    }
-    case 'TypeCastExpression': {
-      const type = annotated(node.typeAnnotation);
-      return type && castOf(node.expression, type);
-    }
-    default:
-      return null;
-  }
-}
-
-// Types written out of their own contents: a literal, or a list of types
-function listType(node: Node): TSType | null {
-  switch (node.type) {
-    case 'StringLiteralTypeAnnotation':
-      return t.tsLiteralType(t.stringLiteral(node.value));
-    case 'BooleanLiteralTypeAnnotation':
-      return t.tsLiteralType(t.booleanLiteral(node.value));
-    case 'NumberLiteralTypeAnnotation': {
-      const magnitude = t.numericLiteral(Math.abs(node.value));
-      return t.tsLiteralType(
-        node.value < 0 ? t.unaryExpression('-', magnitude) : magnitude,
-      );
-    }
-    case 'TupleTypeAnnotation': {
-      const types = asTsList(node.types);
-      return types && t.tsTupleType(types);
-    }
-    case 'UnionTypeAnnotation': {
-      const types = asTsList(node.types);
-      return types && t.tsUnionType(types);
-    }
-    case 'IntersectionTypeAnnotation': {
-      const types = asTsList(node.types);
-      return types && t.tsIntersectionType(types);
-    }
-    default:
-      return null;
-  }
-}
-
-function wrappingType(node: Node): TSType | null {
-  switch (node.type) {
-    case 'NullableTypeAnnotation': {
-      const type = asTs(node.typeAnnotation);
-      return (
-        type && t.tsUnionType([type, t.tsNullKeyword(), t.tsUndefinedKeyword()])
-      );
-    }
-    case 'ArrayTypeAnnotation': {
-      const element = asTs(node.elementType);
-      return element && t.tsArrayType(element);
-    }
-    case 'TypeofTypeAnnotation': {
-      const argument = asTs(node.argument);
-      return t.isTSTypeReference(argument)
-        ? t.tsTypeQuery(argument.typeName)
-        : null;
-    }
-    case 'IndexedAccessType':
-    case 'OptionalIndexedAccessType': {
-      const object = asTs(node.objectType);
-      const index = asTs(node.indexType);
-      return object && index && t.tsIndexedAccessType(object, index);
-    }
+    case 'ObjectTypeProperty':
+      return propertyOf(node);
     default:
       return null;
   }
@@ -435,7 +288,6 @@ function convert(node: Node, key: string | number | null): Node | null {
   if (keyword) return keyword();
   return (
     LONG_FORMS.get(node.type)?.(node) ??
-    wrappingType(node) ??
     listType(node) ??
     functionPart(node, key) ??
     objectType(node) ??
@@ -444,77 +296,36 @@ function convert(node: Node, key: string | number | null): Node | null {
   );
 }
 
-// Types the TypeScript declarations of a module name differently than its Flow ones
-const RENAMED_IMPORTS = new Map([
-  ['react', new Map([['Node', 'ReactNode']])],
-  [
-    'react-native/Libraries/Types/CoreEventTypes',
-    new Map([['SyntheticEvent', 'NativeSyntheticEvent']]),
-  ],
-]);
-
-// Flow's style prop types, which TypeScript builds: `StyleProp<ViewStyle>`. The bare name is
-// how a file of the old module system imports them
-const STYLE_SHEETS: ReadonlySet<string> = new Set([
-  'react-native/Libraries/StyleSheet/StyleSheet',
-  'StyleSheet',
-]);
-const STYLE_PROPS = new Map([
-  ['ViewStyleProp', 'ViewStyle'],
-  ['TextStyleProp', 'TextStyle'],
-  ['ImageStyleProp', 'ImageStyle'],
-]);
-
-const TYPES_ONLY: ImportDeclaration['importKind'] = 'type';
-
-const fromReactNative = (name: string, args: TSType[] | null = null): TSType =>
-  t.tsImportType(
-    t.stringLiteral('react-native'),
-    t.identifier(name),
-    args && t.tsTypeParameterInstantiation(args),
-  );
-
-function declareStyleProps(path: NodePath<ImportDeclaration>): void {
-  const aliases: Statement[] = [];
-  const kept = path.node.specifiers.filter(specifier => {
-    const imported = t.isImportSpecifier(specifier) ? specifier.imported : null;
-    const style = t.isIdentifier(imported)
-      ? STYLE_PROPS.get(imported.name)
-      : undefined;
-    if (style === undefined) return true;
-    const type = fromReactNative('StyleProp', [fromReactNative(style)]);
-    aliases.push(
-      t.tsTypeAliasDeclaration(t.identifier(specifier.local.name), null, type),
-    );
-    return false;
-  });
-  path.node.specifiers = kept;
-  // TypeScript has the other types at the root, where a port finds its own twin of each
-  if (path.node.importKind === TYPES_ONLY)
-    path.node.source = t.stringLiteral('react-native');
-  path.insertAfter(aliases);
-  if (kept.length === 0) path.remove();
+// Keep call generics separate so the visitor handles one conversion at a time
+function convertCallGenerics(node: Node): void {
+  const isCall =
+    t.isCallExpression(node) ||
+    t.isNewExpression(node) ||
+    t.isOptionalCallExpression(node);
+  const generics: Node | undefined = isCall
+    ? (node.typeArguments ?? undefined)
+    : undefined;
+  if (isCall && t.isTSTypeParameterInstantiation(generics)) {
+    node.typeParameters = generics;
+    node.typeArguments = null;
+  }
 }
 
-export function convertFlowToTs(ast: File): void {
+export function convertFlowToTs(
+  ast: File,
+  isUntypedImport?: (specifier: string) => boolean,
+): void {
   ast.program.extra = { ...ast.program.extra, fromFlow: true };
+  const isFlowFile = ast.comments?.some(comment =>
+    /@flow\b/.test(comment.value),
+  );
   traverse(ast, {
+    // Keep Flow-only inference separate from shared syntax conversion
+    ...flowLocalVisitors(Boolean(isFlowFile), isUntypedImport),
     IfStatement: typeDateMutation,
     SwitchStatement: typeResultActions,
-    ImportDeclaration(path) {
-      const source = path.node.source.value;
-      if (STYLE_SHEETS.has(source)) declareStyleProps(path);
-      const renamed = RENAMED_IMPORTS.get(source);
-      for (const specifier of renamed ? path.node.specifiers : []) {
-        if (
-          !t.isImportSpecifier(specifier) ||
-          !t.isIdentifier(specifier.imported)
-        )
-          continue;
-        const name = renamed?.get(specifier.imported.name);
-        if (name !== undefined) specifier.imported = t.identifier(name);
-      }
-    },
+    ImportDeclaration: convertFlowImport,
+    GenericTypeAnnotation: typeBarePromise,
     // Flow's `+name` on a class member is TypeScript's `readonly`
     ClassProperty({ node }) {
       if (node.variance?.kind !== COVARIANT) return;
@@ -537,18 +348,13 @@ export function convertFlowToTs(ast: File): void {
     // Children first: a parent reads the TypeScript its children already are
     exit(path) {
       const { node } = path;
-      // Flow keeps a call's generics in a field of their own, where no rule for TypeScript looks
-      const isCall =
-        t.isCallExpression(node) ||
-        t.isNewExpression(node) ||
-        t.isOptionalCallExpression(node);
-      const generics: Node | undefined = isCall
-        ? (node.typeArguments ?? undefined)
-        : undefined;
-      if (isCall && t.isTSTypeParameterInstantiation(generics)) {
-        node.typeParameters = generics;
-        node.typeArguments = null;
+      if (isFlowFile && t.isClass(node)) declareConstructorFields(node);
+      if (isFlowFile && t.isClassMethod(node)) {
+        typeOptionalBeforeRequired(node);
+        typeReturnedPromise(node);
       }
+      // Flow keeps a call's generics in a field of their own, where no rule for TypeScript looks
+      convertCallGenerics(node);
       const converted = convert(path.node, path.key);
       if (converted === null || path.key === null || path.container === null)
         return;
@@ -559,5 +365,7 @@ export function convertFlowToTs(ast: File): void {
       Reflect.set(path.container, path.key, converted);
     },
   });
+  // Callback signatures need the converted parameter types from the first pass
+  if (isFlowFile) traverse(ast, { VariableDeclarator: typePromiseExpando });
   extendNativeProps(ast.program);
 }

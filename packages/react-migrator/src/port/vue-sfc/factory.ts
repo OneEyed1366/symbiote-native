@@ -59,7 +59,44 @@ export function factoryComponent(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
   select?: (argument: NodePath<Expression>) => NodePath<Expression>,
-) {
+): {
+  returned: NodePath<Expression>;
+  inner: NonNullable<ReturnType<typeof unwrapComponent>>;
+  props: ReturnType<typeof t.identifier> | undefined;
+  refName: string | null;
+  body: NodePath<BlockStatement>;
+};
+export function factoryComponent(
+  fn: NodePath<FunctionDeclaration>,
+  rules: IHookRules,
+  select:
+    ((argument: NodePath<Expression>) => NodePath<Expression>) | undefined,
+  options: { allowsDestructured: true },
+): {
+  returned: NodePath<Expression>;
+  inner: NonNullable<ReturnType<typeof unwrapComponent>>;
+  props:
+    | ReturnType<typeof t.identifier>
+    | ReturnType<typeof t.objectPattern>
+    | undefined;
+  refName: string | null;
+  body: NodePath<BlockStatement>;
+};
+export function factoryComponent(
+  fn: NodePath<FunctionDeclaration>,
+  rules: IHookRules,
+  select?: (argument: NodePath<Expression>) => NodePath<Expression>,
+  options?: { allowsDestructured?: boolean },
+): {
+  returned: NodePath<Expression>;
+  inner: NonNullable<ReturnType<typeof unwrapComponent>>;
+  props:
+    | ReturnType<typeof t.identifier>
+    | ReturnType<typeof t.objectPattern>
+    | undefined;
+  refName: string | null;
+  body: NodePath<BlockStatement>;
+} {
   const argument = soleReturn(fn.get('body')).get('argument');
   if (!argument.isExpression())
     return refuse('a function with JSX that returns no component: no rule');
@@ -68,14 +105,21 @@ export function factoryComponent(
   if (inner === null)
     return refuse('a function with JSX that returns no component: no rule');
   const [props, ref] = inner.node.params;
-  if (props !== undefined && !t.isIdentifier(props))
-    return refuse('factory props destructured: no rule yet');
-  const refName = t.isIdentifier(ref) ? ref.name : null;
-  return { returned, inner, props, refName, body: blockBody(inner) };
+  if (props === undefined || t.isIdentifier(props)) {
+    const refName = t.isIdentifier(ref) ? ref.name : null;
+    return { returned, inner, props, refName, body: blockBody(inner) };
+  }
+  if (options?.allowsDestructured === true && t.isObjectPattern(props)) {
+    const refName = t.isIdentifier(ref) ? ref.name : null;
+    return { returned, inner, props, refName, body: blockBody(inner) };
+  }
+  return refuse('factory props destructured: no rule yet');
 }
 
-// The one element a factory's component renders, childless and named by a plain tag
-export function factoryElement(body: NodePath<BlockStatement>) {
+export function factoryElement(
+  body: NodePath<BlockStatement>,
+  options?: { allowsChildren: boolean },
+) {
   const innerReturn = soleReturn(body);
   const element = innerReturn.node.argument;
   if (!t.isJSXElement(element))
@@ -83,7 +127,7 @@ export function factoryElement(body: NodePath<BlockStatement>) {
   const { name } = element.openingElement;
   if (!t.isJSXIdentifier(name))
     return refuse('JSX member tag in a component factory');
-  if (element.children.length > 0)
+  if (element.children.length > 0 && !options?.allowsChildren)
     return refuse('JSX children in a component factory: no rule yet');
   return {
     innerReturn,

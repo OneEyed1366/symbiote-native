@@ -1,7 +1,9 @@
 // A value a template would print that is really the element a prop function returned
 import type { NodePath } from '@babel/traverse';
-import type { Expression } from '@babel/types';
+import type { Expression, Node } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { containsJsx } from '../react-shapes.ts';
+import { PORT_RUNTIME, VUE_API } from './runtime-names.ts';
 
 // The names a call may run: `f()` is `f`, `(a || b)()` is `a` and `b`
 function calleeNames(callee: Expression): string[] {
@@ -47,4 +49,46 @@ export function isRenderPropValue(
     },
   });
   return isFilled;
+}
+
+function renderHelperFn(node: Node): Node | null {
+  if (t.isFunction(node)) return node;
+  if (!t.isVariableDeclarator(node)) return null;
+  const { init } = node;
+  if (t.isArrowFunctionExpression(init) || t.isFunctionExpression(init))
+    return init;
+  if (t.isCallExpression(init)) {
+    const [arg] = init.arguments;
+    if (t.isArrowFunctionExpression(arg) || t.isFunctionExpression(arg))
+      return arg;
+  }
+  return null;
+}
+
+// A lowered local helper holds `h(...)` / `drawData(...)` calls where JSX stood
+function hasMarkupCall(body: Node): boolean {
+  let found = false;
+  t.traverseFast(body, child => {
+    if (!t.isCallExpression(child) || !t.isIdentifier(child.callee)) return;
+    if (
+      child.callee.name === VUE_API.h ||
+      child.callee.name === PORT_RUNTIME.drawData
+    )
+      found = true;
+  });
+  return found;
+}
+
+// `{renderHelper()}` draws the VNodes or element data the local function returns, not text
+export function isLocalRenderCall(
+  expression: Expression,
+  body: NodePath,
+): boolean {
+  if (!t.isCallExpression(expression) || !t.isIdentifier(expression.callee))
+    return false;
+  const binding = body.scope.getBinding(expression.callee.name);
+  if (!binding || binding.scope.path.isProgram()) return false;
+  const fn = renderHelperFn(binding.path.node);
+  if (!fn || !t.isFunction(fn)) return false;
+  return containsJsx(fn.body) || hasMarkupCall(fn.body);
 }

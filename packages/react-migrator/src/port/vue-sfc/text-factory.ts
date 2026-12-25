@@ -2,6 +2,7 @@ import type { NodePath } from '@babel/traverse';
 import type { Expression, FunctionDeclaration } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { restAttributes } from '../codegen.ts';
+import { portNestedFactory } from './nested-factory.ts';
 import { refuse } from '../ledger.ts';
 import {
   factoryParts,
@@ -108,7 +109,10 @@ export function portVueFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
 ): string[] {
-  const { local } = factoryParts(fn, rules);
+  const parts = factoryParts(fn, rules, { allowsChildren: true });
+  const { local, view } = parts;
+  if (view.element.children.length > 0)
+    return portNestedFactory(fn, parts, rules);
   if (!local) return portComponentFactory(fn, rules);
   defineTextFactory(local, rules);
   return [VUE_REF_NOTE];

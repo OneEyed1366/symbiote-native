@@ -27,6 +27,33 @@ const UPSTREAM = {
 };
 
 describe('surface check', () => {
+  it('compares exports from a JavaScript package entry', () => {
+    const upstream = entryOf('javascript-upstream', {
+      'index.js': 'export const fetch = () => 1; export default fetch;',
+    }).replace(/index\.ts$/, 'index.js');
+    const copy = entryOf('javascript-copy', {
+      'index.ts': 'export default function fetch() {}',
+    });
+
+    expect(missingExports(upstream, copy, 'solid')).toEqual(['fetch']);
+  });
+
+  it('checks both JavaScript exports and adjacent public declarations', () => {
+    const upstream = entryOf('declaration-upstream', {
+      'index.js': 'export const fetch = () => 1; export const runtimeOnly = 1;',
+      'index.d.ts':
+        'export declare const fetch: () => number; export interface Options { path: string }',
+    }).replace(/index\.ts$/, 'index.js');
+    const copy = entryOf('declaration-copy', {
+      'index.ts': 'export const fetch = () => 1;',
+    });
+
+    expect(missingExports(upstream, copy, 'solid')).toEqual([
+      'Options',
+      'runtimeOnly',
+    ]);
+  });
+
   it('names each upstream export the copy lacks, through `export *` too', () => {
     const upstream = entryOf('lacks-upstream', UPSTREAM);
     const copy = entryOf('lacks-copy', {

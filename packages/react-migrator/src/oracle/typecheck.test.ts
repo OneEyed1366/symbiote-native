@@ -34,6 +34,12 @@ const IMPORTER =
 
 // Upstream's own types fail some checks of ours, which says nothing about the port
 describe('the errors a copy adds to those of upstream', () => {
+  it('keeps React baseline diagnostics when there are no Svelte files', () => {
+    const { outDir } = copyOf('react-entry', 'export const value = missing;');
+    const errors = typecheckPort(outDir, 'react', {}, { entry: 'index.ts' });
+    expect(errors).toEqual(["index.ts: Cannot find name 'missing'."]);
+  });
+
   const SHARED = "Asset.ts: Parameter 's' implicitly has an 'any' type.";
   const OWN = "Hooks.ts: Cannot find name 'gone'.";
 
@@ -87,6 +93,21 @@ describe('typecheck of a copy', () => {
       '}',
     ].join('\n');
     const { outDir } = copyOf('unread', code);
+
+    expect(typecheckPort(outDir, 'solid')).toEqual([]);
+  });
+
+  it('checks the native microtask API without enabling browser globals', () => {
+    const { outDir } = copyOf(
+      'native-microtasks',
+      `export function schedule(callback: () => void) {
+        queueMicrotask(callback);
+      }
+      // @ts-expect-error The host requires a callback.
+      queueMicrotask(1);
+      // @ts-expect-error Native Solid has no browser document.
+      document.createElement('div');`,
+    );
 
     expect(typecheckPort(outDir, 'solid')).toEqual([]);
   });

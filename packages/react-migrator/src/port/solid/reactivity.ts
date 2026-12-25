@@ -9,6 +9,7 @@ import type { IPortRuntime, IReactivity } from '../vue-sfc/hooks.ts';
 export const SOLID_MODULE = 'solid-js';
 export const SOLID_API = {
   createSignal: 'createSignal',
+  onCleanup: 'onCleanup',
   createMemo: 'createMemo',
   splitProps: 'splitProps',
   accessor: 'Accessor',
@@ -33,38 +34,44 @@ export function solidReactivity(
   apis: Set<ISolidApi>,
   runtime: Set<IPortRuntime>,
 ): IReactivity {
-  return pairReactivity({
-    stateCall: (start, isOpenType) => {
-      if (!isOpenType)
-        return apiCall<ISolidApi>(apis, SOLID_API.createSignal, start);
-      // Solid's setter takes no value its type cannot tell from an updater
-      return copiedStateCall(runtime, start);
-    },
-    // `createMemo` runs at once, so a value behind a guard stays a plain function
-    derive: getter =>
-      getter.extra?.[GUARDED_GETTER] === true
-        ? getter
-        : apiCall<ISolidApi>(apis, SOLID_API.createMemo, [getter]),
-    derivedTypeName: () => {
-      apis.add(SOLID_API.accessor);
-      return SOLID_API.accessor;
-    },
-    elementType: () => {
-      apis.add(SOLID_API.jsx);
-      return t.tsTypeReference(
-        t.tsQualifiedName(t.identifier(SOLID_API.jsx), t.identifier('Element')),
-      );
-    },
-    componentType: props =>
-      importedType(SOLID_MODULE, SOLID_API.component, props),
-    hostRefType: solidRefType,
-    hasContextConsumer: true,
-    isChildrenProp: true,
-    hasChildRegistry: true,
-    hasChildReads: true,
-    hasTypedElements: true,
-    hostAdapter: '@symbiote-native/solid',
-  });
+  return {
+    ...pairReactivity({
+      stateCall: (start, isOpenType) => {
+        if (!isOpenType)
+          return apiCall<ISolidApi>(apis, SOLID_API.createSignal, start);
+        // Solid's setter takes no value its type cannot tell from an updater
+        return copiedStateCall(runtime, start);
+      },
+      // `createMemo` runs at once, so a value behind a guard stays a plain function
+      derive: getter =>
+        getter.extra?.[GUARDED_GETTER] === true
+          ? getter
+          : apiCall<ISolidApi>(apis, SOLID_API.createMemo, [getter]),
+      derivedTypeName: () => {
+        apis.add(SOLID_API.accessor);
+        return SOLID_API.accessor;
+      },
+      elementType: () => {
+        apis.add(SOLID_API.jsx);
+        return t.tsTypeReference(
+          t.tsQualifiedName(
+            t.identifier(SOLID_API.jsx),
+            t.identifier('Element'),
+          ),
+        );
+      },
+      componentType: props =>
+        importedType(SOLID_MODULE, SOLID_API.component, props),
+      hostRefType: solidRefType,
+      hasContextConsumer: true,
+      isChildrenProp: true,
+      hasChildRegistry: true,
+      hasChildReads: true,
+      hasTypedElements: true,
+      hostAdapter: '@symbiote-native/solid',
+    }),
+    isRefProp: true,
+  };
 }
 
 export function solidImportLines(apis: ReadonlySet<ISolidApi>): string[] {

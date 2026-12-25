@@ -1,5 +1,6 @@
 // The component of a class that draws: Angular cannot make one at run time, so it is written out
 import type { ClassDeclaration } from '@babel/types';
+import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
 import type { IKeptParts } from '../class-components.ts';
 import { refuse } from '../ledger.ts';
@@ -13,6 +14,62 @@ import type { IAngularApi } from './reactivity.ts';
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const TEMPLATE =
   '@if (node(); as drawn) { <symbiote-descriptor-outlet [node]="drawn" /> }';
+const WRAP_TEMPLATE = '<ng-content />';
+
+const FORWARDS_REF_PROP = 'forwardsRefProp';
+const KEPT_STATIC = 'Kept';
+
+function findElementClass(
+  program: IKeptParts['program'],
+  element: string,
+): ClassDeclaration | undefined {
+  for (const statement of program.node.body) {
+    const declaration =
+      t.isExportNamedDeclaration(statement) ||
+      t.isExportDefaultDeclaration(statement)
+        ? statement.declaration
+        : statement;
+    if (t.isClassDeclaration(declaration) && declaration.id?.name === element) {
+      return declaration;
+    }
+  }
+  return undefined;
+}
+
+// Public static fields and methods are copied onto the wrapper for siblings and consumers
+function forwardedStaticLine(
+  member: ClassDeclaration['body']['body'][number],
+  element: string,
+): string | null {
+  if (!t.isClassProperty(member) && !t.isClassMethod(member)) return null;
+  if (!member.static || member.computed || !t.isIdentifier(member.key))
+    return null;
+  if (
+    member.accessibility === 'private' ||
+    member.accessibility === 'protected'
+  )
+    return null;
+  const key = member.key.name;
+  if (key === KEPT_STATIC || key === FORWARDS_REF_PROP) return null;
+  if (t.isClassMethod(member) && member.kind === 'set') return null;
+  if (t.isClassMethod(member) && member.kind === 'get') {
+    return `  static get ${key}() { return ${element}.${key}; }`;
+  }
+  return `  static ${key} = ${element}.${key};`;
+}
+
+function forwardedStaticLines(
+  elementClass: ClassDeclaration | undefined,
+  element: string,
+): string[] {
+  if (elementClass === undefined) return [];
+  const lines: string[] = [];
+  for (const member of elementClass.body.body) {
+    const line = forwardedStaticLine(member, element);
+    if (line !== null) lines.push(line);
+  }
+  return lines;
+}
 
 // A type parameter of the class is no type of the component, which is no generic one
 const closed = (printed: string, open: string[]): string =>
@@ -39,6 +96,52 @@ function inputLines({
   });
 }
 
+function keptComponentOptions(
+  parts: IKeptParts,
+  elementClass: ClassDeclaration | undefined,
+  inputs: string[],
+): {
+  allInputs: string[];
+  requiredApis: IAngularApi[];
+  imports: string;
+  template: string;
+  mode: string[];
+} {
+  const projectedWrap =
+    elementClass?.body.body.some(
+      member =>
+        t.isClassProperty(member) &&
+        member.static &&
+        t.isIdentifier(member.key, { name: FORWARDS_REF_PROP }) &&
+        t.isBooleanLiteral(member.value, { value: true }),
+    ) ?? false;
+  const printed =
+    projectedWrap && parts.propsType != null
+      ? closed(printCode(parts.propsType), parts.open)
+      : null;
+  const refInput =
+    printed !== null && !inputs.some(line => /\bref\?:/.test(line))
+      ? [`  @Input() ref?: (${printed})['ref'] = undefined;`]
+      : [];
+  const allInputs = [...refInput, ...inputs];
+  const own = projectedWrap
+    ? [ANGULAR_API.component, ANGULAR_API.noErrorsSchema]
+    : [
+        ANGULAR_API.component,
+        ANGULAR_API.noErrorsSchema,
+        ANGULAR_API.descriptorOutlet,
+      ];
+  return {
+    allInputs,
+    requiredApis: allInputs.length > 0 ? [...own, ANGULAR_API.input] : own,
+    imports: projectedWrap ? '[]' : `[${ANGULAR_API.descriptorOutlet}]`,
+    template: projectedWrap ? WRAP_TEMPLATE : TEMPLATE,
+    mode: projectedWrap
+      ? ['  protected override readonly isProjectedWrap = true;']
+      : [],
+  };
+}
+
 export function portKeptComponent(
   parts: IKeptParts,
   apis: Set<IAngularApi>,
@@ -48,26 +151,25 @@ export function portKeptComponent(
   // names its base's component only in the class written below, so its import is not yet read
   if (base === undefined) pruneUnusedImports(parts.program);
   const inputs = inputLines(parts);
-  const own = [
-    ANGULAR_API.component,
-    ANGULAR_API.noErrorsSchema,
-    ANGULAR_API.descriptorOutlet,
-  ];
-  for (const api of inputs.length > 0 ? [...own, ANGULAR_API.input] : own)
-    apis.add(api);
+  const elementClass = findElementClass(parts.program, element);
+  const { allInputs, requiredApis, imports, template, mode } =
+    keptComponentOptions(parts, elementClass, inputs);
+  for (const api of requiredApis) apis.add(api);
   const parent = base?.component ?? PORT_RUNTIME.keptComponent;
   return parsedClass([
     '@Component({',
     `  selector: '${name}',`,
     '  standalone: true,',
-    `  imports: [${ANGULAR_API.descriptorOutlet}],`,
+    `  imports: ${imports},`,
     '  schemas: [NO_ERRORS_SCHEMA],',
-    `  template: '${TEMPLATE}',`,
+    `  template: '${template}',`,
     '})',
     `class ${name} extends ${parent} {`,
-    ...inputs,
+    ...mode,
+    ...allInputs,
     // The type is the base's own, so a heir may hold its element in place of its base's
     `  static ${base ? 'override ' : ''}readonly Kept: ${PORT_RUNTIME.keptComponent}['Kept'] = ${element};`,
+    ...forwardedStaticLines(elementClass, element),
     `  override readonly Kept = ${name}.Kept;`,
     '}',
   ]);

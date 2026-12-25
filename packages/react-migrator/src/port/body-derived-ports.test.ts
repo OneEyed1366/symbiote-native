@@ -144,7 +144,6 @@ describe.each(TARGETS)('a value derived in the body, in a %s port', target => {
 
   it.each([
     ['assigned', ASSIGNED, 'hint is assigned in the body'],
-    ['rest-taken', REST_TAKEN, 'uri is derived in the body'],
     ['pushed', PUSHED, 'hints is assigned in the body'],
   ])('is refused where it is %s', (label, source, reason) => {
     const ported = portSource(
@@ -159,6 +158,14 @@ describe.each(TARGETS)('a value derived in the body, in a %s port', target => {
   it('ports fields taken apart, and it typechecks', () => {
     const files = { 'index.tsx': TAKEN_APART };
     const ported = portSource(`body-derived-apart-${target}`, files, target);
+
+    expect(statusOf(ported, 'Box')).toBe('ported');
+    expect(typecheckPort(ported.outDir, target)).toEqual([]);
+  });
+
+  it('ports rest taken from a reactive prop, and it typechecks', () => {
+    const files = { 'index.tsx': REST_TAKEN };
+    const ported = portSource(`body-derived-rest-${target}`, files, target);
 
     expect(statusOf(ported, 'Box')).toBe('ported');
     expect(typecheckPort(ported.outDir, target)).toEqual([]);

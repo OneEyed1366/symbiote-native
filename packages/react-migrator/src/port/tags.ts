@@ -4,7 +4,7 @@ import { babelTypes as t, importedNameOf } from '../source-graph.ts';
 import { refuse } from './ledger.ts';
 import type { IModuleFile } from './module-imports.ts';
 import { nativeSpecOf } from './native-views.ts';
-import { exposesHandle } from './package-facts.ts';
+import { exposesHandle, exposesKeptClass } from './package-facts.ts';
 import { PORT_TARGET } from './targets.ts';
 import {
   REACT_NATIVE_MODULE,
@@ -27,10 +27,14 @@ function intrinsicTagOf(source: ITagSource, local: string): string | null {
     return null;
   const imported = importedNameOf(specifier);
   const isReactNative = declaration.source.value === REACT_NATIVE_MODULE;
-  const isShipped =
+  // The adapter exports the ripple factories, but the wrapper itself is a host tag
+  // `Image` and the touchable factory export values that are not JSX components: Image's is statics
+  const isComponent =
+    imported !== 'TouchableNativeFeedback' &&
+    imported !== 'Image' &&
     source.state.adapterExports.has(imported) &&
     source.state.target !== PORT_TARGET.angular;
-  if (!isReactNative || isShipped) return null;
+  if (!isReactNative || isComponent) return null;
   const tag = kebab(imported).replace(/^-/, '');
   return source.state.intrinsicTags.has(tag) ? tag : null;
 }
@@ -58,7 +62,13 @@ export function tagResolver(
       const declaration = source.program.scope.getBinding(name.name)?.path
         .parentPath?.node;
       const hasHandle = exposesHandle(source.file, name.name, declaration);
-      return { kind: TAG_KIND.component, name: name.name, hasHandle };
+      const isKeptClass = exposesKeptClass(source.file, name.name, declaration);
+      return {
+        kind: TAG_KIND.component,
+        name: name.name,
+        hasHandle,
+        isKeptClass,
+      };
     }
     nativeLocals.add(name.name);
     const view = { kind: TAG_KIND.native, viewName: spec.viewName };

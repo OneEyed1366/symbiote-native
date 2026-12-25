@@ -112,7 +112,7 @@ describe('imports of a ported module', () => {
     );
   });
 
-  it("takes a react-native type from the adapter's I-prefixed twin, keeping the local name", () => {
+  it("takes a react-native type from the adapter's I-prefixed twin and projects ViewProps", () => {
     const ported = portSource('react-native-type', {
       'index.ts': [
         "import { type ViewProps } from 'react-native';",
@@ -124,10 +124,70 @@ describe('imports of a ported module', () => {
       {
         source: '@symbiote-native/vue',
         imported: 'IViewProps',
-        local: 'ViewProps',
+        local: '_ViewProps',
         isType: true,
       },
     ]);
+    const index = readFileSync(join(ported.outDir, 'index.ts'), 'utf8');
+    expect(index).toMatch(/^type ViewProps = Omit<_ViewProps,/m);
+  });
+
+  it('marks type-only imports re-exported alongside values with type, as verbatimModuleSyntax requires', () => {
+    const ported = portSource('mixed-type-reexport', {
+      'colors.ts': 'export const colors = { bg: "#fff" };',
+      'types.ts': 'export type ToolbarProps = { shown?: boolean };',
+      'index.ts': [
+        "import { colors } from './colors';",
+        "import type { ToolbarProps } from './types';",
+        'export { colors as DefaultTheme, ToolbarProps };',
+      ].join('\n'),
+    });
+
+    const index = readFileSync(join(ported.outDir, 'index.ts'), 'utf8');
+
+    expect(index).toMatch(
+      /^export \{ colors as DefaultTheme, type ToolbarProps \};$/m,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
+  });
+
+  it('marks a re-export of only type-only imports as export type', () => {
+    const ported = portSource('all-type-reexport', {
+      'types.ts': [
+        'export type Alpha = { a: number };',
+        'export interface Beta { b: string }',
+      ].join('\n'),
+      'index.ts': [
+        "import type { Alpha } from './types';",
+        "import { type Beta } from './types';",
+        'export { Alpha, Beta };',
+      ].join('\n'),
+    });
+
+    const index = readFileSync(join(ported.outDir, 'index.ts'), 'utf8');
+
+    expect(index).toMatch(/^export type \{ Alpha, Beta \};$/m);
+    expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
+  });
+
+  it('marks local types re-exported alongside values with type, keeping declaration-merged values', () => {
+    const ported = portSource('local-type-reexport', {
+      'index.ts': [
+        'type Local = { a: number };',
+        'interface Shape { b: string }',
+        'const count = 1;',
+        'type Both = string;',
+        'const Both = "both";',
+        'export { Local, Shape, count, Both };',
+      ].join('\n'),
+    });
+
+    const index = readFileSync(join(ported.outDir, 'index.ts'), 'utf8');
+
+    expect(index).toMatch(
+      /^export \{ type Local, type Shape, count, Both \};$/m,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
   });
 });
 
@@ -618,22 +678,20 @@ describe('a custom hook with state and a mount effect', () => {
 // A source the generator has no rule for is one refusal in the ledger, never a crashed port
 describe('a form with no rule yet', () => {
   it.each([PORT_TARGET.vueTsx, PORT_TARGET.solid])(
-    'is refused in %s for a prop used as a JSX tag',
+    'is refused in %s for a prop member used as a JSX tag',
     target => {
       const ported = portSource(
-        `prop-as-tag-${target}`,
+        `prop-member-as-tag-${target}`,
         {
           'index.tsx': [
             "import * as React from 'react';",
-            'export const Slot = ({ as: Tag }: { as: React.ComponentType }) => <Tag />;',
+            'export const Slot = ({ as: Tag }: { as: { Item: React.ComponentType } }) => <Tag.Item />;',
           ].join('\n'),
         },
         target,
       );
 
-      expect(statusOf(ported, 'Slot')).toBe(
-        'Tag is used as a JSX tag: no rule yet',
-      );
+      expect(statusOf(ported, 'Slot')).toBe('JSX member tag');
     },
   );
 });

@@ -1,30 +1,29 @@
 // Sorts a file's top-level statements to their rule: component, context, hook, kept, or refused
 import type { NodePath } from '@babel/traverse';
 import type {
-  File,
-  FunctionDeclaration,
   Function as IFunction,
-  Identifier,
+  Node,
   Program,
   Statement,
+  TSPropertySignature,
   TSTypeElement,
 } from '@babel/types';
-import { babelTypes as t, traverse } from '../../source-graph.ts';
-import { classAsFunction, hoistClassStatics } from '../class-components.ts';
-import type { IKeptPort } from '../class-components.ts';
-import { printCode } from '../codegen.ts';
-import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
-import type { IPortEntry } from '../ledger.ts';
+import { babelTypes as t, NAMESPACE_IMPORT } from '../../source-graph.ts';
+import { lowerClassDeclaration } from '../class-factory.ts';
+import { lowerCreateElementCalls } from '../lower-create-element.ts';
+import { refuse } from '../ledger.ts';
 import {
-  NAMESPACE,
+  isWebInstanceCheck,
+  portContext,
+  portEffectAlias,
+  retypeNativeHostRefs,
+  retypeScrollCells,
+} from '../react-imports.ts';
+import {
   reactBindings,
-  REACT_MODULE,
   containsJsx,
   isComponentName,
-  isCreateContext,
-  isFunctionValue,
   isHeadless,
-  isHookName,
   reactImportOf,
   unwrapComponent,
   exportUnwrapped,
@@ -36,248 +35,96 @@ import {
   isDataType,
   lowerChildReads,
   retypeElements,
-  rootNativeTypes,
 } from '../react-types.ts';
+import {
+  retypeVueElementSpecials,
+  wrapperPropTypeNodes,
+} from './element-type-args.ts';
 import { dropDangling } from '../dropped-references.ts';
-import { memoDerivedLocals } from './body-derived.ts';
-import { effectRenderChecks } from './render-checks.ts';
-import type { ITsxComponentInput, ITsxPrinter } from '../vue-tsx/component.ts';
-import { rewriteComposable } from './composables.ts';
-import { BRIDGE_METHOD, PORT_RUNTIME } from './hooks.ts';
-import type {
-  IHookRules,
-  IPortRuntime,
-  IReactivity,
-  IVueApi,
-} from './hooks.ts';
-import { isListedExport, typeMembers } from './sfc-imports.ts';
+import { prepareComponent, isVueHelperInput } from './vue-setup.ts';
+import type { ITsxComponentInput } from '../vue-tsx/component.ts';
+import { BRIDGE_METHOD } from './hooks.ts';
+import { typeMembers } from './sfc-imports.ts';
+import {
+  dropComponentStatic,
+  guarded,
+  portByShape,
+} from './statement-dispatch.ts';
+import { portWrapComponent } from './wrap-component.ts';
 
-const BRIDGE_FACTORY = PORT_RUNTIME.contextBridge;
 const CHILDREN_MEMBER = 'children';
+const REF_MEMBER = 'ref';
+const REF_OBJECT_TYPE_NAMES = ['MutableRefObject', 'RefObject'] as const;
+type IRefObjectType = (typeof REF_OBJECT_TYPE_NAMES)[number];
+const REF_OBJECT_TYPES: ReadonlySet<string> = new Set<IRefObjectType>(
+  REF_OBJECT_TYPE_NAMES,
+);
 // Members of a props type Vue does not take as props; each goes with its React type
 export const FRAMEWORK_MEMBERS: ReadonlyMap<string, string> = new Map([
   [CHILDREN_MEMBER, 'children is the default slot, not a prop'],
-  ['ref', 'ref is a template ref, not a prop'],
+  [REF_MEMBER, 'ref is a template ref, not a prop'],
 ]);
-const LEDGER_LABEL_LENGTH = 60;
 const BRIDGE_MEMBERS: ReadonlySet<string> = new Set(
   Object.values(BRIDGE_METHOD),
 );
 
-export type IComponentSite = {
-  name: string;
-  statement: NodePath<Statement>;
-  fn: NodePath<IFunction>;
-  isExported: boolean;
-  // `export default function Name`, not a named export
-  isDefault: boolean;
-};
-
-type IFactorySource = Pick<ITsxComponentInput, 'file' | 'readFile' | 'tagOf'>;
-
-export type IFileRun = {
-  file: string;
-  program: NodePath<Program>;
-  hookInputTypes: ReadonlySet<string>;
-  // A lowered class adds the hooks it calls
-  react: Map<string, string>;
-  contexts: Set<string>;
-  components: IComponentSite[];
-  defaultStatics?: Set<string>;
-  entries: IPortEntry[];
-  moduleApis: Set<IVueApi>;
-  runtime: Set<IPortRuntime>;
-  reactivity: IReactivity;
-  portFactory: (
-    fn: NodePath<FunctionDeclaration>,
-    rules: IHookRules,
-    source?: IFactorySource,
-  ) => string[];
-  // For a target whose bridge cannot make the `Consumer` component, so an export of it is one
-  portConsumer?: (name: string, context: string) => Statement;
-  // The target's own imports the rewritten module needs, read after every statement is ported
-  importLines: () => string[];
-  print: ITsxPrinter | null;
-  // A target that names hooks its own way renames them once every statement is ported
-  renameHooks?: (program: NodePath<Program>) => void;
-  // True once the module holds a rune, which only a `.svelte.ts` file compiles
-  hasRunes?: () => boolean;
-  // A target that cannot make the component of a kept class at run time writes it out
-  portKept?: IKeptPort;
-};
-
-// What a target brings to a file's run
-export type ITargetRun = Pick<
+// Normalize declarations separately so every target dispatches on the same shapes.
+import {
+  declaredName,
+  hookAsFunction,
+  innerDeclaration,
+} from './statement-forms.ts';
+import type { IComponentSite, IFileRun } from './statement-forms.ts';
+export { declaredName, hoistReactForms, programOf } from './statement-forms.ts';
+export { guarded };
+export type {
+  IComponentSite,
   IFileRun,
-  | 'moduleApis'
-  | 'reactivity'
-  | 'portFactory'
-  | 'portConsumer'
-  | 'importLines'
-  | 'print'
-  | 'renameHooks'
-  | 'hasRunes'
-> &
-  // A target whose reactivity copies a helper hands over the set it notes that in
-  Partial<Pick<IFileRun, 'runtime' | 'portKept'>>;
-
-export function programOf(ast: File): NodePath<Program> {
-  let program: NodePath<Program> | null = null;
-  traverse(ast, {
-    Program(path) {
-      program = path;
-      path.stop();
-    },
-  });
-  return program ?? refuse('file without a program');
-}
-
+  ITargetRun,
+} from './statement-forms.ts';
+type IFactorySource = Pick<ITsxComponentInput, 'file' | 'readFile' | 'tagOf'>;
 export { reactBindings };
 
 function keepsChildren(run: IFileRun, scope: NodePath): boolean {
-  return (
-    isChildrenTyped(run) ||
-    (scope.isStatement() && run.hookInputTypes.has(declaredName(scope.node)))
-  );
+  if (isChildrenTyped(run)) return true;
+  if (!scope.isStatement()) return false;
+  const name = declaredName(scope.node);
+  return run.hookInputTypes.has(name) || isVueHelperInput(run, name);
 }
 
 // A type import of `react` is read here too: `ReactElement` is a type wherever it comes from
 function retypeReactElements(run: IFileRun, scope: NodePath): void {
+  const react = reactBindings(run.program, true);
   const twins = {
     ...run.reactivity,
     isChildrenTyped: keepsChildren(run, scope),
   };
-  retypeElements(scope, reactBindings(run.program, true), twins);
+  retypeVueElementSpecials(scope, react, twins);
+  retypeElements(scope, react, twins);
 }
 
-// A component's return type is not printed, so only its params and body name an element type
+// A component's return type is not printed; params, wrapper props, and body name element types
 export function retypeComponent(run: IFileRun, { fn }: IComponentSite): void {
-  for (const part of [...fn.get('params'), fn.get('body')])
+  const react = reactBindings(run.program, true);
+  for (const part of [
+    ...wrapperPropTypeNodes(fn, react),
+    ...fn.get('params'),
+    fn.get('body'),
+  ]) {
     retypeReactElements(run, part);
-}
-
-// The forms the rules read: `React.useX()` as a named hook, a class static as an assignment
-export function hoistReactForms(program: NodePath<Program>): void {
-  rootNativeTypes(program);
-  const react = reactBindings(program);
-  hoistClassStatics(program, react);
-  const namespaces = new Set<string>();
-  for (const [local, imported] of react) {
-    if (imported === NAMESPACE) namespaces.add(local);
   }
-  if (namespaces.size === 0) return;
-  const hoisted = new Set<string>();
-  program.traverse({
-    CallExpression(call) {
-      const { callee } = call.node;
-      if (!t.isMemberExpression(callee) || callee.computed) return;
-      if (!t.isIdentifier(callee.object) || !namespaces.has(callee.object.name))
-        return;
-      if (!t.isIdentifier(callee.property) || !isHookName(callee.property.name))
-        return;
-      const hook = callee.property.name;
-      if (!hoisted.has(hook) && call.scope.hasBinding(hook)) return;
-      call.node.callee = t.identifier(hook);
-      hoisted.add(hook);
-    },
-  });
-  if (hoisted.size === 0) return;
-  const specifiers = [...hoisted].map(hook =>
-    t.importSpecifier(t.identifier(hook), t.identifier(hook)),
-  );
-  program.unshiftContainer(
-    'body',
-    t.importDeclaration(specifiers, t.stringLiteral(REACT_MODULE)),
-  );
-}
-
-function declarationOf(statement: Statement): Statement | undefined {
-  if (t.isExportNamedDeclaration(statement))
-    return statement.declaration ?? undefined;
-  if (!t.isExportDefaultDeclaration(statement)) return statement;
-  const { declaration } = statement;
-  return t.isFunctionDeclaration(declaration) ||
-    t.isClassDeclaration(declaration)
-    ? declaration
-    : undefined;
-}
-
-export function declaredName(statement: Statement): string {
-  const declaration = declarationOf(statement);
-  if (t.isVariableDeclaration(declaration)) {
-    return declaration.declarations
-      .map(each => (t.isIdentifier(each.id) ? each.id.name : ''))
-      .join(',');
-  }
-  const isNamed =
-    t.isFunctionDeclaration(declaration) ||
-    t.isClassDeclaration(declaration) ||
-    t.isTSEnumDeclaration(declaration) ||
-    t.isTSTypeAliasDeclaration(declaration) ||
-    t.isTSInterfaceDeclaration(declaration);
-  return isNamed && declaration.id ? declaration.id.name : '';
-}
-
-function innerDeclaration(statement: NodePath<Statement>): NodePath<Statement> {
-  if (
-    !statement.isExportNamedDeclaration() &&
-    !statement.isExportDefaultDeclaration()
-  )
-    return statement;
-  const declaration = statement.get('declaration');
-  return !Array.isArray(declaration) && declaration.isStatement()
-    ? declaration
-    : statement;
-}
-
-// A hook picked from others has no alias type: the target returns what the alias does not say
-function untypeHookValue(id: Identifier): void {
-  const { typeAnnotation } = id;
-  if (
-    t.isTSTypeAnnotation(typeAnnotation) &&
-    t.isTSTypeReference(typeAnnotation.typeAnnotation)
-  ) {
-    id.typeAnnotation = null;
-  }
-}
-
-// `const useX = () => {}` is the hook `function useX() {}` is, the form the hook rules take
-function hookAsFunction(declaration: NodePath<Statement>): NodePath<Statement> {
-  if (
-    !declaration.isVariableDeclaration() ||
-    declaration.node.declarations.length !== 1
-  )
-    return declaration;
-  const [{ id, init }] = declaration.node.declarations;
-  if (!t.isIdentifier(id) || !isHookName(id.name)) return declaration;
-  if (!isFunctionValue(init)) {
-    untypeHookValue(id);
-    return declaration;
-  }
-  const body = t.isBlockStatement(init.body)
-    ? init.body
-    : t.blockStatement([t.returnStatement(init.body)]);
-  const fn = t.functionDeclaration(t.identifier(id.name), init.params, body);
-  fn.async = init.async;
-  fn.returnType = init.returnType;
-  fn.typeParameters = init.typeParameters;
-  declaration.scope.removeBinding(id.name);
-  const [replaced] = declaration.replaceWith(fn);
-  return replaced;
 }
 
 const rendersAnything = (fn: IFunction): boolean =>
   containsJsx(fn) || isHeadless(fn);
 
-function componentFunction(
+function candidateFunction(
   declaration: NodePath<Statement>,
   run: IFileRun,
-): NodePath<IFunction> | null {
+): { name: string; fn: NodePath<IFunction> } | null {
   if (declaration.isFunctionDeclaration()) {
     const name = declaration.node.id?.name ?? '';
-    return isComponentName(name) && rendersAnything(declaration.node)
-      ? declaration
-      : null;
+    return isComponentName(name) ? { name, fn: declaration } : null;
   }
   if (!declaration.isVariableDeclaration()) return null;
   const [declarator] = declaration.get('declarations');
@@ -286,35 +133,27 @@ function componentFunction(
   if (!init?.isExpression() || !t.isIdentifier(id) || !isComponentName(id.name))
     return null;
   const fn = unwrapComponent(init, run.react);
-  return fn && rendersAnything(fn.node) ? fn : null;
+  return fn ? { name: id.name, fn } : null;
 }
 
-// `createContext<T>(fallback)` becomes `createContextBridge<T>('Name', fallback)`
-function portContext(declaration: NodePath<Statement>, run: IFileRun): boolean {
-  if (!declaration.isVariableDeclaration()) return false;
-  const [declarator] = declaration.node.declarations;
-  const call = declarator?.init;
-  if (
-    !declarator ||
-    !t.isIdentifier(declarator.id) ||
-    !t.isCallExpression(call)
-  )
-    return false;
-  if (!isCreateContext(call, run.react)) return false;
-  const [fallback] = call.arguments;
-  const name = declarator.id.name;
-  const fallbackValue = t.isExpression(fallback)
-    ? fallback
-    : t.identifier('undefined');
-  const bridge = t.callExpression(t.identifier(BRIDGE_FACTORY), [
-    t.stringLiteral(name),
-    fallbackValue,
-  ]);
-  bridge.typeParameters = call.typeParameters ?? null;
-  declarator.init = bridge;
-  run.contexts.add(name);
-  run.runtime.add(BRIDGE_FACTORY);
-  return true;
+function collectComponent(
+  statement: NodePath<Statement>,
+  declaration: NodePath<Statement>,
+  run: IFileRun,
+): boolean {
+  const candidate = candidateFunction(declaration, run);
+  if (candidate && rendersAnything(candidate.fn.node)) {
+    prepareComponent(candidate.fn, run);
+    run.components.push({
+      name: declaredName(declaration.node),
+      statement,
+      fn: candidate.fn,
+      isExported: statement.isExportNamedDeclaration(),
+      isDefault: statement.isExportDefaultDeclaration(),
+    });
+    return true;
+  }
+  return portWrapComponent(statement, declaration, candidate, run);
 }
 
 // `const X = Ctx.Consumer` over a context of this file, where the target makes the component
@@ -341,17 +180,59 @@ function portConsumerAlias(
   return true;
 }
 
-// A target that takes `children` as a prop keeps the member, the others read it as a slot
+const REACT_NAMESPACE = 'React';
+const DEFAULT_IMPORT = 'default';
+
+function refTypeName(
+  typeName: Node,
+  react: ReadonlyMap<string, string>,
+): string | null {
+  if (t.isIdentifier(typeName))
+    return react.get(typeName.name) ?? typeName.name;
+  if (!t.isTSQualifiedName(typeName) || !t.isIdentifier(typeName.left))
+    return null;
+  if (!t.isIdentifier(typeName.right)) return null;
+  const left = typeName.left.name;
+  const bound = react.get(left);
+  const isReactNamespace =
+    left === REACT_NAMESPACE ||
+    bound === DEFAULT_IMPORT ||
+    bound === NAMESPACE_IMPORT;
+  return isReactNamespace ? typeName.right.name : null;
+}
+
+function usesRefCurrent(program: NodePath<Program>): boolean {
+  let found = false;
+  program.traverse({
+    MemberExpression(path) {
+      const { node } = path;
+      if (node.computed || !t.isIdentifier(node.property, { name: 'current' }))
+        return;
+      if (
+        !t.isMemberExpression(node.object) ||
+        node.object.computed ||
+        !t.isIdentifier(node.object.property, { name: REF_MEMBER })
+      )
+        return;
+      found = true;
+      path.stop();
+    },
+  });
+  return found;
+}
+
+// Keep `children` for prop targets, and `ref` objects when `.ref.current` is accessed
 function frameworkNoteOf(
   member: TSTypeElement,
   isChildrenProp: boolean,
+  keepsRef: (member: TSPropertySignature) => boolean,
 ): string | undefined {
   if (!t.isTSPropertySignature(member) || !t.isIdentifier(member.key))
     return undefined;
   const { name } = member.key;
-  return isChildrenProp && name === CHILDREN_MEMBER
-    ? undefined
-    : FRAMEWORK_MEMBERS.get(name);
+  if (isChildrenProp && name === CHILDREN_MEMBER) return undefined;
+  if (name === REF_MEMBER && keepsRef(member)) return undefined;
+  return FRAMEWORK_MEMBERS.get(name);
 }
 
 function dropFrameworkMembers(
@@ -360,12 +241,31 @@ function dropFrameworkMembers(
 ): string[] {
   const members = typeMembers(declaration.node);
   if (!members) return [];
+
   const isChildrenProp = keepsChildren(run, declaration);
+  let refCurrentChecked: boolean | undefined;
+
+  const keepsRef = (member: TSPropertySignature): boolean => {
+    if (run.reactivity.isRefProp) return true;
+
+    const { typeAnnotation } = member.typeAnnotation ?? {};
+    if (!t.isTSTypeReference(typeAnnotation)) return false;
+
+    const name = refTypeName(
+      typeAnnotation.typeName,
+      reactBindings(run.program, true),
+    );
+    if (name === null || !REF_OBJECT_TYPES.has(name)) return false;
+
+    refCurrentChecked ??= usesRefCurrent(run.program);
+    return refCurrentChecked;
+  };
+
   const notes = members.flatMap(
-    member => frameworkNoteOf(member, isChildrenProp) ?? [],
+    member => frameworkNoteOf(member, isChildrenProp, keepsRef) ?? [],
   );
   const kept = members.filter(
-    member => frameworkNoteOf(member, isChildrenProp) === undefined,
+    member => frameworkNoteOf(member, isChildrenProp, keepsRef) === undefined,
   );
   members.splice(0, members.length, ...kept);
   return notes;
@@ -380,6 +280,10 @@ function refuseLeftoverReact(
       if (!path.isReferencedIdentifier()) return;
       const imported = reactImportOf(path, path.node.name, run.react);
       if (imported === undefined) return;
+      if (isWebInstanceCheck(path, imported, run.file)) {
+        path.node.extra = { ...path.node.extra, webInstanceCheck: true };
+        return;
+      }
       // `import('x').Name` names that module's export, whatever the file imports as `Name`
       if (path.parentPath.isTSImportType()) return;
       // A name `react` gave that the port's runtime gives now
@@ -402,91 +306,38 @@ function refuseLeftoverReact(
   });
 }
 
-// What a static member stood for is reached by its own name from here on
-function exportByName(
+// Rewrites `(cond, wrapper)` from `portEffectAlias` to avoid TS2695
+function flattenEffectAlias(
   statement: NodePath<Statement>,
-  name: string,
-  run: IFileRun,
+  declaration: NodePath<Statement>,
 ): void {
-  const site = run.components.find(each => each.name === name);
-  if (site !== undefined) {
-    site.isExported = true;
-    return;
-  }
-  const declared = statement.scope.getBinding(name)?.path;
-  if (declared?.isImportSpecifier() || declared?.isImportDefaultSpecifier()) {
-    const specifier = t.exportSpecifier(t.identifier(name), t.identifier(name));
-    if (!isListedExport(run.program.node, name))
-      statement.insertBefore(t.exportNamedDeclaration(null, [specifier]));
-    return;
-  }
-  const target = declared?.isVariableDeclarator()
-    ? declared.parentPath
-    : declared;
-  if (!target?.isDeclaration())
-    return refuse(`${name} is no declaration of this module`);
-  if (!target.parentPath?.isExportNamedDeclaration())
-    target.replaceWith(t.exportNamedDeclaration(target.node));
+  if (!declaration.isVariableDeclaration()) return;
+
+  const [declarator] = declaration.node.declarations;
+  if (!declarator || !t.isSequenceExpression(declarator.init)) return;
+
+  const [condition, wrapper, ...rest] = declarator.init.expressions;
+  if (!condition || !wrapper || rest.length > 0) return;
+
+  declarator.init = wrapper;
+  statement.insertBefore(
+    t.expressionStatement(t.unaryExpression('void', condition)),
+  );
 }
 
-// `Bar.reset = reset` hangs a function on a component, which a file of its own cannot carry
-function dropComponentStatic(
+// Rewrites remaining React types/child reads and refuses any React API still unported
+function finishStatement(
   statement: NodePath<Statement>,
+  declaration: NodePath<Statement>,
   run: IFileRun,
-): string[] | null {
-  const expression = statement.isExpressionStatement()
-    ? statement.node.expression
-    : null;
-  if (!t.isAssignmentExpression(expression)) return null;
-  const { left, right } = expression;
-  if (
-    !t.isMemberExpression(left) ||
-    !t.isIdentifier(left.object) ||
-    !t.isIdentifier(left.property)
-  )
-    return null;
-  const owner = left.object.name;
-  const component = run.components.find(site => site.name === owner);
-  if (!component) return null;
-  const member = `${owner}.${left.property.name}`;
-  if (!t.isIdentifier(right))
-    return refuse(`${member} is no function of this module: no rule`);
-  exportByName(statement, right.name, run);
-  const { body } = run.program.node;
-  if (
-    component.isDefault ||
-    body.some(
-      node =>
-        t.isExportDefaultDeclaration(node) &&
-        t.isIdentifier(node.declaration, { name: owner }),
-    )
-  )
-    (run.defaultStatics ??= new Set()).add(right.name);
-  statement.remove();
-  return [`${member} is the export ${right.name}`];
-}
-
-// A hook, a factory, or markup no rule takes: kept apart so `portStatement` reads as its steps
-function portByShape(
-  declaration: ReturnType<typeof classAsFunction>,
-  run: IFileRun,
-  holdsJsx: boolean,
   factorySource?: IFactorySource,
 ): string[] {
-  const { react, moduleApis: vueApis, runtime, reactivity } = run;
-  const rules = { react, vueApis, runtime, reactivity };
-  if (
-    declaration.isFunctionDeclaration() &&
-    isHookName(declaration.node.id?.name ?? '')
-  ) {
-    effectRenderChecks(declaration.node, react);
-    rewriteComposable(declaration, rules);
-    return [];
-  }
-  if (!holdsJsx) return [];
-  if (declaration.isFunctionDeclaration())
-    return run.portFactory(declaration, rules, factorySource);
-  return refuse('JSX outside a component or a component factory: no rule');
+  const notes = dropFrameworkMembers(declaration, run);
+  lowerChildReads(statement, run);
+  retypeReactElements(run, statement);
+  retypeNativeHostRefs(statement, run, factorySource);
+  refuseLeftoverReact(statement, run);
+  return notes;
 }
 
 // Returns notes for the ledger; a component is only collected here and ported by the file step
@@ -496,86 +347,41 @@ export function portStatement(
   keepsJsx = false,
   factorySource?: IFactorySource,
 ): string[] {
+  lowerCreateElementCalls(statement, run.react);
+  // A ClassDeclaration owns a scope of its own; crawling it re-registers its name in the
+  // untouched parent Program scope and throws Duplicate declaration, so crawl the Program
+  statement.scope.getProgramParent().crawl();
+  retypeScrollCells(statement, run);
   exportUnwrapped(statement, run.react);
   if (dropDangling(statement, run.entries)) return [];
   if (isDisplayNameBlock(statement.node)) {
     dropDisplayNameBlock(statement);
     return [];
   }
-  const declaration = classAsFunction(
-    hookAsFunction(innerDeclaration(statement)),
-    run.react,
+  const declaration = lowerClassDeclaration(
+    hookAsFunction(innerDeclaration(statement), factorySource),
+    run,
+    factorySource,
   );
-  const fn = componentFunction(declaration, run);
-  if (fn !== null) {
-    memoDerivedLocals(fn, run.react);
-    const isExported = statement.isExportNamedDeclaration();
-    const isDefault = statement.isExportDefaultDeclaration();
-    run.components.push({
-      name: declaredName(declaration.node),
-      statement,
-      fn,
-      isExported,
-      isDefault,
-    });
-    return [];
-  }
+  if (collectComponent(statement, declaration, run)) return [];
   if (portContext(declaration, run) || portConsumerAlias(declaration, run))
     return [];
+
+  if (portEffectAlias(declaration, run)) {
+    flattenEffectAlias(statement, declaration);
+    return [];
+  }
+
   const dropped = dropComponentStatic(statement, run);
   if (dropped !== null) return dropped;
+
   const notes = portByShape(
     declaration,
     run,
     !keepsJsx && containsJsx(statement.node),
     factorySource,
   );
-  notes.push(...dropFrameworkMembers(declaration, run));
-  lowerChildReads(statement, run);
-  retypeReactElements(run, statement);
-  refuseLeftoverReact(statement, run);
+
+  notes.push(...finishStatement(statement, declaration, run, factorySource));
   return notes;
-}
-
-// What writing the ledger takes of a file's run, so a port with no reactivity rules records too
-type ILedgerRun = Pick<IFileRun, 'file' | 'components' | 'entries'>;
-
-function record(
-  run: ILedgerRun,
-  name: string,
-  notes: string[],
-  reason?: string,
-): void {
-  const status =
-    reason === undefined ? PORT_STATUS.ported : PORT_STATUS.refused;
-  run.entries.push({
-    file: run.file,
-    name,
-    status,
-    ...(reason ? { reason } : {}),
-    notes,
-  });
-}
-
-// A refusal drops the whole statement and lands in the ledger with its reason
-export function guarded(
-  run: ILedgerRun,
-  statement: NodePath<Statement>,
-  work: () => string[],
-) {
-  const name = declaredName(statement.node);
-  try {
-    const notes = work();
-    // A collected component is recorded where it is printed, with the outcome of that
-    const isCollected = run.components.some(
-      site => site.statement === statement,
-    );
-    if (name !== '' && !isCollected) record(run, name, notes);
-  } catch (error) {
-    if (!(error instanceof PortRefusal)) throw error;
-    const label =
-      name || printCode(statement.node).slice(0, LEDGER_LABEL_LENGTH);
-    record(run, label, [], error.message);
-    statement.remove();
-  }
 }

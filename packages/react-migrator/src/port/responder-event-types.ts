@@ -6,6 +6,10 @@ import { isTypeSpecifier } from './type-imports.ts';
 import { importedType, optionalPropType } from './codegen.ts';
 import { importedTypeName } from './open-types.ts';
 import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
+import { narrowViewPropsMember } from './react/narrow-view-props.ts';
+import { PORT_TARGET, type IPortTarget } from './targets.ts';
+
+export { projectTouchableWithoutFeedbackProps } from './react/touchable-props.ts';
 
 // В RN обработчики нажатия объявляет сам компонент, у адаптера они уже есть в `IViewProps`
 const VIEW_PRESS_KEYS = [
@@ -33,21 +37,41 @@ function hasLocalOmit(program: NodePath<Program>): boolean {
   });
 }
 
-export function projectViewSubsets(program: NodePath<Program>): void {
+function addPressKeysToOmit(
+  path: NodePath,
+  name: import('@babel/types').Node,
+): void {
+  if (!t.isIdentifier(name, { name: OMIT })) return;
+  const params = path.get('typeParameters');
+  if (Array.isArray(params) || !params.isTSTypeParameterInstantiation()) return;
+  const [source, keys] = params.get('params');
+  if (
+    !source?.isTSTypeReference() ||
+    !keys ||
+    importedTypeName(source, REACT_NATIVE_MODULE) !== 'ViewProps'
+  )
+    return;
+  keys.replaceWith(t.tsUnionType([keys.node, ...pressKeys()]));
+}
+
+export function projectViewSubsets(
+  program: NodePath<Program>,
+  target: IPortTarget,
+): void {
   if (hasLocalOmit(program)) return;
+  if (target === PORT_TARGET.svelte)
+    narrowViewPropsMember(
+      program,
+      REACT_NATIVE_MODULE,
+      'children',
+      'ViewProps',
+    );
   program.traverse({
     TSTypeReference(path) {
-      if (!t.isIdentifier(path.node.typeName, { name: OMIT })) return;
-      const params = path.get('typeParameters');
-      if (!params.isTSTypeParameterInstantiation()) return;
-      const [source, keys] = params.get('params');
-      if (
-        !source?.isTSTypeReference() ||
-        !keys ||
-        importedTypeName(source, REACT_NATIVE_MODULE) !== 'ViewProps'
-      )
-        return;
-      keys.replaceWith(t.tsUnionType([keys.node, ...pressKeys()]));
+      addPressKeysToOmit(path, path.node.typeName);
+    },
+    TSExpressionWithTypeArguments(path) {
+      addPressKeysToOmit(path, path.node.expression);
     },
   });
 }
@@ -113,6 +137,36 @@ function nativeViewPropsAlias(
 const GESTURE_EVENT = 'GestureResponderEvent';
 const RESPONDER_GATE = /^on(?:Start|Move)ShouldSetResponder(?:Capture)?$/;
 
+// Отдельно от `forwardResponderEventTypes`, чтобы проверка ссылки на параметр не раздувала обход
+function responderGateOf(
+  reference: NodePath,
+  enclosing: import('@babel/traverse').Scope,
+) {
+  const invocation = reference.parentPath;
+  if (
+    !invocation?.isCallExpression() &&
+    !invocation?.isOptionalCallExpression()
+  )
+    return null;
+  const { callee, arguments: args } = invocation.node;
+  if (
+    args[0] !== reference.node ||
+    !t.isMemberExpression(callee, { computed: false })
+  )
+    return null;
+  const { object, property } = callee;
+  if (
+    !t.isIdentifier(object) ||
+    !t.isIdentifier(property) ||
+    !RESPONDER_GATE.test(property.name)
+  )
+    return null;
+  const receiver = enclosing.getBinding(object.name);
+  if (!receiver || receiver !== reference.scope.getBinding(object.name))
+    return null;
+  return { receiver: object, property };
+}
+
 export function forwardResponderEventTypes(program: NodePath<Program>): void {
   program.traverse({
     TSTypeReference(path) {
@@ -126,31 +180,9 @@ export function forwardResponderEventTypes(program: NodePath<Program>): void {
       const enclosing = parameter.scope.parent;
       if (binding?.path !== parameter || !binding.constant || !enclosing)
         return;
-      const props = binding.referencePaths.map(reference => {
-        const invocation = reference.parentPath;
-        if (
-          !invocation?.isCallExpression() &&
-          !invocation?.isOptionalCallExpression()
-        )
-          return null;
-        const { callee, arguments: args } = invocation.node;
-        if (
-          args[0] !== reference.node ||
-          !t.isMemberExpression(callee, { computed: false })
-        )
-          return null;
-        const { object, property } = callee;
-        if (
-          !t.isIdentifier(object) ||
-          !t.isIdentifier(property) ||
-          !RESPONDER_GATE.test(property.name)
-        )
-          return null;
-        const receiver = enclosing.getBinding(object.name);
-        if (!receiver || receiver !== reference.scope.getBinding(object.name))
-          return null;
-        return { receiver: object, property };
-      });
+      const props = binding.referencePaths.map(reference =>
+        responderGateOf(reference, enclosing),
+      );
       const [first] = props;
       if (
         !first ||

@@ -8,67 +8,53 @@ import type {
   TSTypeParameterInstantiation,
   TSTypeReference,
 } from '@babel/types';
-import { babelTypes as t, importedNameOf } from '../source-graph.ts';
+import { babelTypes as t } from '../source-graph.ts';
+import {
+  animatedScrollComponentProps,
+  isAnimatedScrollView,
+} from './animated-scroll-types.ts';
 import {
   dropLooseChildCasts,
+  lowerOnlyType,
   isReactChildrenToArray,
 } from './children-calls.ts';
 import { extendsReactComponent } from './class-components.ts';
 import { importedType, optionalPropType } from './codegen.ts';
+import { constrainFactoryProps } from './factory-props.ts';
+import {
+  castFcPassthroughValue,
+  hostNodeType,
+  includeHostTarget,
+  isHostArgument,
+  isHostRef,
+  keepFcChildrenParam,
+} from './host-ref-types.ts';
 import { refuse } from './ledger.ts';
+import { isNativeImport } from './native-value-imports.ts';
+import { isLocalTypeReference } from './open-types.ts';
+import { holdsKeptClass } from './package-facts.ts';
+import { NAMESPACE, reactImportOf, reactTypeName } from './react-shapes.ts';
+import type { IReactBindings } from './react-shapes.ts';
+import {
+  COMPONENT_TYPES,
+  type IComponentTypeName,
+  REACT_TYPE,
+  drawnName,
+  twinOf,
+} from './react-type-names.ts';
 import {
   isInnerRef,
   keepNamedTextRef,
+  refersToNativeInstance,
   refersToNativeText,
 } from './text-refs.ts';
-import { importOf } from './native-views.ts';
-import { importedTypeName, isLocalTypeReference } from './open-types.ts';
-import { holdsKeptClass } from './package-facts.ts';
-import {
-  NAMESPACE,
-  REACT_API,
-  REACT_MODULE,
-  reactCallName,
-  reactImportOf,
-  reactTypeName,
-} from './react-shapes.ts';
-import type { IReactBindings } from './react-shapes.ts';
-import { VIEW_NAME_QUERY } from './vue-sfc/chosen-views.ts';
 import { PORT_RUNTIME } from './vue-sfc/runtime-names.ts';
 import type { IPortRuntime } from './vue-sfc/runtime-names.ts';
 import { REACT_NATIVE_MODULE, namedTypes } from './vue-sfc/sfc-imports.ts';
 
-const REACT_TYPE = {
-  componentType: 'ComponentType',
-  functionComponent: 'FunctionComponent',
-  fc: 'FC',
-  forwardRefComponent: 'ForwardRefExoticComponent',
-  propsWithoutRef: 'PropsWithoutRef',
-  ref: 'Ref',
-  refAttributes: 'RefAttributes',
-  element: 'ReactElement',
-  node: 'ReactNode',
-  propsWithChildren: 'PropsWithChildren',
-} as const;
-const COMPONENT_TYPES: ReadonlySet<string> = new Set([
-  REACT_TYPE.componentType,
-  REACT_TYPE.forwardRefComponent,
-  REACT_TYPE.functionComponent,
-  REACT_TYPE.fc,
-]);
+export type { IComponentTypeName };
 
-// React's two names for what a ref holds
-const REF_TYPES = ['ElementRef', 'ComponentRef'] as const;
-const HOST_REF_TYPES: ReadonlySet<string> = new Set<(typeof REF_TYPES)[number]>(
-  REF_TYPES,
-);
-const TEXT_REF_TYPES: ReadonlySet<string> = new Set([
-  REACT_TYPE.ref,
-  REACT_TYPE.refAttributes,
-]);
-const HOST_COMPONENT = 'HostComponent';
-
-// Modules deep in react-native whose types its root exports too, where a port finds its twins
+// The adapter maps these types through their `react-native` root exports
 const DEEP_TYPES: ReadonlySet<string> = new Set([
   'react-native/Libraries/Types/CoreEventTypes',
   'react-native/Libraries/Components/View/ViewPropTypes',
@@ -85,109 +71,13 @@ export function rootNativeTypes(program: NodePath<Program>): void {
   }
 }
 
-// The framework's component type; asking for its name notes the import it needs
-export type IComponentTypeName = () => string;
-
 export { reactTypeName };
 
-// The name a type has in React, however it is spelled: `JSX.Element` is a `ReactElement`
-function drawnName(reference: TSTypeReference, react: IReactBindings): string {
-  const { typeName } = reference;
-  if (t.isIdentifier(typeName)) return react.get(typeName.name) ?? '';
-  const isElement =
-    t.isIdentifier(typeName.left) &&
-    react.get(typeName.left.name) === 'JSX' &&
-    typeName.right.name === 'Element';
-  return isElement
-    ? REACT_TYPE.element
-    : (reactTypeName(reference, react) ?? '');
-}
-
-function twinOf(
-  reference: TSTypeReference,
-  name: string,
-  componentType: IComponentTypeName,
-): TSType {
-  const [argument] = reference.typeParameters?.params ?? [];
-  if (name === REACT_TYPE.refAttributes) return t.tsTypeLiteral([]);
-  if (name === REACT_TYPE.propsWithoutRef && argument !== undefined)
-    return argument;
-  if (!COMPONENT_TYPES.has(name))
-    return refuse(`React type ${name} has no twin`);
-  const typeArguments =
-    argument === undefined ? null : t.tsTypeParameterInstantiation([argument]);
-  return t.tsTypeReference(t.identifier(componentType()), typeArguments);
-}
-
-// A native tag lowered to a view-name string still hands its caller a host node
-export function retypeReactHostRefs(
-  program: NodePath<Program>,
-  locals: ReadonlySet<string>,
-  react: IReactBindings,
-  adapter: string,
-): void {
-  program.traverse({
-    TSTypeParameterInstantiation(path) {
-      const owner = path.parentPath;
-      if (owner.isTSTypeReference()) {
-        if (!TEXT_REF_TYPES.has(importedTypeName(owner, REACT_MODULE) ?? ''))
-          return;
-      } else {
-        if (
-          !owner.isCallExpression() ||
-          reactCallName(owner.node, react) !== REACT_API.forwardRef
-        )
-          return;
-        const { callee } = owner.node;
-        const local = t.isMemberExpression(callee) ? callee.object : callee;
-        if (
-          !t.isIdentifier(local) ||
-          reactImportOf(owner, local.name, react) === undefined
-        )
-          return;
-      }
-      if (refersToNativeText(path, path.node))
-        path.node.params[0] = hostNodeType(adapter);
-    },
-    TSTypeReference(path) {
-      if (isLocalTypeReference(path.get('typeName'))) return;
-      if (!HOST_REF_TYPES.has(drawnName(path.node, react))) return;
-      const [argument] = path.node.typeParameters?.params ?? [];
-      if (argument === undefined) return;
-      const query = t.isTSTypeQuery(argument) ? argument.exprName : null;
-      const local = t.isIdentifier(query) ? query.name : null;
-      if (
-        local !== null &&
-        path.scope.getBinding(local)?.scope !== program.scope
-      )
-        return;
-      const isLoweredView = local !== null && locals.has(local);
-      if (isLoweredView || isHostArgument(argument, program.node))
-        path.replaceWith(hostNodeType(adapter));
-    },
-    TSTypeQuery(path) {
-      if (path.node.extra?.[VIEW_NAME_QUERY] === true) return;
-      const { exprName } = path.node;
-      if (!t.isIdentifier(exprName) || !locals.has(exprName.name)) return;
-      const binding = path.scope.getBinding(exprName.name);
-      if (binding?.scope !== program.scope) return;
-      const declaration = binding.path.parentPath?.node;
-      if (!t.isImportDeclaration(declaration)) return;
-      const specifier = binding.path.node;
-      const exported = t.isImportSpecifier(specifier)
-        ? importedNameOf(specifier)
-        : 'default';
-      path.node.exprName = t.tsImportType(
-        t.cloneNode(declaration.source),
-        t.identifier(exported),
-      );
-    },
-  });
-}
-
-// The engine node, under the name each adapter exports it as
-export const hostNodeType = (adapter: string): TSType =>
-  importedType(adapter, 'IHostInstance');
+export {
+  hostNodeType,
+  retypeImportedHostRefs,
+  retypeReactHostRefs,
+} from './host-ref-types.ts';
 
 export function refPropsType(refType: TSType) {
   return optionalPropType('ref', refType);
@@ -196,7 +86,9 @@ export function refPropsType(refType: TSType) {
 type ITwins = {
   elementType: () => TSType;
   childType?: () => TSType;
+  childSlotType?: () => TSType;
   componentType?: (props: TSType) => TSType;
+  componentCastType?: (props: TSType) => TSType;
   hostRefType?: (host: TSType) => TSType;
   hostAdapter: string;
   isChildrenTyped: boolean;
@@ -211,8 +103,14 @@ type ITwinOf = (
 ) => TSType | null;
 
 function childTypeOf(twins: ITwins, site?: NodePath<TSTypeReference>): TSType {
-  const type = (twins.childType ?? twins.elementType)();
   const member = site?.parentPath.parentPath;
+  const isSlotChild =
+    !site ||
+    (member?.isTSPropertySignature({ optional: true }) &&
+      member.parentPath?.isTSTypeLiteral() &&
+      t.isIdentifier(member.node.key, { name: 'children' }));
+  const slot = isSlotChild ? twins.childSlotType : undefined;
+  const type = (slot ?? twins.childType ?? twins.elementType)();
   const isOptional = !site || member?.isTSPropertySignature({ optional: true });
   if (!isOptional || !t.isTSUnionType(type)) return type;
   const present = type.types.filter(part => !t.isTSUndefinedKeyword(part));
@@ -228,13 +126,33 @@ const propsElementTwin: ITwinOf = (params, twins) => {
   ]);
 };
 
+export const PROPS_OF = 'ComponentProps';
+
 // React types of what is drawn, each as the target spells it; null leaves the type as written
 const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   [REACT_TYPE.element, propsElementTwin],
   [REACT_TYPE.node, (_, twins, site) => childTypeOf(twins, site)],
   [
+    PROPS_OF,
+    (params, _, site) => {
+      const query = params?.params[0];
+      if (
+        !t.isTSTypeQuery(query) ||
+        !isAnimatedScrollView(site, query.exprName)
+      )
+        return null;
+      return importedType('react', PROPS_OF, query);
+    },
+  ],
+  [
     REACT_TYPE.refAttributes,
     (params, twins, site) => {
+      const handle = params?.params[0];
+      if (
+        t.isTSTypeReference(handle) &&
+        isAnimatedScrollView(site, handle.typeName)
+      )
+        return importedType('react', REACT_TYPE.refAttributes, handle);
       if (!twins.hostRefType || !refersToNativeText(site, params)) {
         return refuse(
           'React RefAttributes in a module type has no target ref contract',
@@ -246,11 +164,13 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   [
     REACT_TYPE.ref,
     (params, twins, site) => {
-      if (
-        (!twins.hostRefType && !isInnerRef(site)) ||
-        !refersToNativeText(site, params)
-      )
-        return null;
+      const isSvelteView =
+        twins.hostAdapter === '@symbiote-native/svelte' &&
+        refersToNativeInstance(site, 'View', params);
+      const isTextRef =
+        (twins.hostRefType || isInnerRef(site)) &&
+        refersToNativeText(site, params);
+      if (!isSvelteView && !isTextRef) return null;
       const args = t.tsTypeParameterInstantiation([
         hostNodeType(twins.hostAdapter),
       ]);
@@ -259,8 +179,18 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   ],
   ...[...COMPONENT_TYPES].map((name): [string, ITwinOf] => [
     name,
-    (params, { componentType }) =>
-      componentType?.(params?.params[0] ?? t.tsTypeLiteral([])) ?? null,
+    (params, { componentType, componentCastType, hostAdapter }, site) => {
+      const props = params?.params[0] ?? t.tsTypeLiteral([]);
+      const arg = animatedScrollComponentProps(props, site, hostAdapter);
+      const isCast =
+        site.parentPath.isTSAsExpression() &&
+        site.parentPath.node.typeAnnotation === site.node;
+      return (
+        (isCast ? componentCastType?.(arg) : undefined) ??
+        componentType?.(arg) ??
+        null
+      );
+    },
   ]),
   [
     REACT_TYPE.propsWithChildren,
@@ -276,36 +206,10 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   ],
 ]);
 
-// Codegen reads only files of this name, so what is imported from one is a native view
-const SPEC_SOURCE = /NativeComponent(\.[jt]sx?)?$/;
-
-// What a native view's ref is typed by: `HostComponent<P>`, its alias, `typeof` a view, a union
-function isHostArgument(type: TSType, program: Program): boolean {
-  if (t.isTSUnionType(type))
-    return type.types.every(each => isHostArgument(each, program));
-  if (t.isTSTypeQuery(type)) {
-    const view = t.isIdentifier(type.exprName) ? type.exprName.name : '';
-    return SPEC_SOURCE.test(importOf(program.body, view)?.source.value ?? '');
-  }
-  if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName))
-    return false;
-  const { name } = type.typeName;
-  if (name === HOST_COMPONENT) return true;
-  const alias = program.body
-    .map(each => (t.isExportNamedDeclaration(each) ? each.declaration : each))
-    .find(each => t.isTSTypeAliasDeclaration(each) && each.id.name === name);
-  return (
-    t.isTSTypeAliasDeclaration(alias) &&
-    isHostArgument(alias.typeAnnotation, program)
-  );
-}
-
 // React's types of plain data, which describe a port as well as they did the source
 const DATA = ['CSSProperties', 'Ref', 'RefObject', 'MutableRefObject'] as const;
 const DATA_TYPES: ReadonlySet<string> = new Set<(typeof DATA)[number]>(DATA);
-export const PROPS_OF = 'ComponentProps';
 
-// Whether this name of `react` stands for such a type: a native view's props count as data too
 export function isDataType(
   path: NodePath<Identifier>,
   imported: string,
@@ -359,8 +263,35 @@ function takeTwin(path: NodePath<TSTypeReference>, twin: TSType): void {
   }
 }
 
-// Every type that names a React element or a native view's node is the target's own type
-// `react` holds every import of the module, type imports too
+const NATIVE_CONTROLS = [
+  'RefreshControl',
+  'ScrollView',
+  'Switch',
+  'TextInput',
+] as const;
+type INativeControl = (typeof NATIVE_CONTROLS)[number];
+
+// Keep host ref resolution apart so element type conversion stays readable
+function retypeHostRef(
+  path: NodePath<TSTypeReference>,
+  program: Program,
+  react: IReactBindings,
+  adapter: string,
+): boolean {
+  const argument = path.node.typeParameters?.params[0];
+  let controls: Set<string> | undefined;
+  if (t.isTSTypeQuery(argument) && t.isIdentifier(argument.exprName)) {
+    const local = argument.exprName.name;
+    const matches = (name: INativeControl) =>
+      isNativeImport(path.scope, local, name);
+    if (NATIVE_CONTROLS.some(matches)) controls = new Set([local]);
+  }
+  if (!isHostRef(path, program, react, controls)) return false;
+  path.replaceWith(hostNodeType(adapter));
+  return true;
+}
+
+// `react` must include type-only imports to resolve aliases
 export function retypeElements(
   scope: NodePath,
   react: IReactBindings,
@@ -371,6 +302,7 @@ export function retypeElements(
   dropAmbientBase(scope, react);
   scope.traverse({
     ClassDeclaration: path => dropAmbientBase(path, react),
+    TSUnionType: path => includeHostTarget(path, twins.hostAdapter),
     TSIntersectionType(path) {
       if (!twins.hostRefType) keepNamedTextRef(path);
     },
@@ -388,30 +320,26 @@ export function retypeElements(
     },
     TSTypeReference(path) {
       if (isLocalTypeReference(path.get('typeName'))) return;
-      const { typeName, typeParameters } = path.node;
-      // `ElementRef<HostComponent<P>>` is what a native view's ref holds, React imported or not
-      const bare = t.isTSQualifiedName(typeName) ? typeName.right : typeName;
-      const [argument] = typeParameters?.params ?? [];
-      const isOfHost =
-        argument !== undefined &&
+      const { typeParameters } = path.node;
+      // Resolve native controls before the generic React type mapping loses their import names
+      if (
         t.isProgram(program) &&
-        isHostArgument(argument, program);
-      if (isOfHost && t.isIdentifier(bare) && HOST_REF_TYPES.has(bare.name)) {
-        path.replaceWith(hostNodeType(twins.hostAdapter));
+        retypeHostRef(path, program, react, twins.hostAdapter)
+      )
         return;
-      }
       // The registry reads the original element type to recover its props
       if (
         twins.hasChildRegistry &&
         isReactChildrenToArray(path.parentPath.parentPath, react)
       )
         return;
-      const twin = DRAWN_TWINS.get(drawnName(path.node, react))?.(
-        typeParameters,
-        twins,
-        path,
-      );
-      if (twin) takeTwin(path, twin);
+      const name = drawnName(path.node, react, path);
+      keepFcChildrenParam(path, name, () => childTypeOf(twins));
+      const twin = DRAWN_TWINS.get(name)?.(typeParameters, twins, path);
+      if (twin) {
+        takeTwin(path, twin);
+        castFcPassthroughValue(path, name, twins.hostAdapter, twin);
+      }
     },
   });
 }
@@ -456,8 +384,8 @@ export function lowerChildReads(
         taken(path, property.name);
     },
     CallExpression(path) {
-      if (!run.reactivity.hasChildRegistry)
-        dropLooseChildCasts(path, run.react);
+      if (run.reactivity.hasChildRegistry) lowerOnlyType(path, run.react);
+      else dropLooseChildCasts(path, run.react);
       if (
         run.reactivity.hasChildRegistry &&
         isReactChildrenToArray(path, run.react)
@@ -502,8 +430,10 @@ export function retypeReact(
     TSTypeReference: {
       exit(path) {
         const name = reactTypeName(path.node, react);
-        if (name !== null)
-          path.replaceWith(twinOf(path.node, name, componentType));
+        if (name === null) return;
+        if (COMPONENT_TYPES.has(name) && path.getFunctionParent() === fn)
+          constrainFactoryProps(fn.node, path.node);
+        path.replaceWith(twinOf(path.node, name, componentType));
       },
     },
   });

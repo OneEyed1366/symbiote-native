@@ -1,4 +1,4 @@
-// Upstream's build takes the types of `X.ts` and a phone's bundle takes the code of `X.native.ts`
+// Mobile builds check against `X.native.ts` (Metro order: `.<platform>`, `.native`, plain)
 import { existsSync, readFileSync } from 'node:fs';
 import '../slow-compile.fixture';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { typecheckPort } from '../oracle/typecheck';
 import { portSource } from './rules-harness';
 import { PORT_TARGET } from './targets';
 
-// Only the web file declares `rename`, as upstream's `resolveAssetSource` pair does
+// Only `where.native.ts` declares `rename`, proving tsc picks `.native` over plain
 const PAIR = {
   'index.ts': [
     "import where from './where';",
@@ -18,16 +18,16 @@ const PAIR = {
     'export { where };',
   ].join('\n'),
   'where.ts': [
-    "let label = 'web';",
+    "const where: () => string = () => 'web';",
+    'export default where;',
+  ].join('\n'),
+  'where.native.ts': [
+    "let label = 'phone';",
     'const where = Object.assign(() => label, {',
     '  rename: (next: (name: string) => string): void => {',
     '    label = next(label);',
     '  },',
     '});',
-    'export default where;',
-  ].join('\n'),
-  'where.native.ts': [
-    "const where: () => string = () => 'phone';",
     'export default where;',
   ].join('\n'),
 };
@@ -37,7 +37,7 @@ const read = (dir: string, path: string): string =>
 
 describe('a `.native` file beside a plain one of the same name', () => {
   it.each(Object.values(PORT_TARGET))(
-    'both stay, so the %s port type-checks against the plain one',
+    'both stay, so the %s port type-checks against the `.native` one',
     target => {
       const { outDir } = portSource(`pair-${target}`, PAIR, target);
 

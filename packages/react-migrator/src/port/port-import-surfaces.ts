@@ -1,14 +1,52 @@
 // Keep adapter resolution apart from the upstream source walk
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import {
   babelTypes as t,
   reachableFiles,
+  readJson,
   resolveModule,
 } from '../source-graph.ts';
 import type { IReadFile } from '../source-graph.ts';
 import { TYPE_ONLY, relativeSpecifier } from './vue-sfc/sfc-imports.ts';
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
+
+// A package importing its own public types must see the port's event and handle types
+export function ownTypeImports(
+  root: string,
+  entry: string,
+  read: IReadFile,
+): IReadFile {
+  const manifest = [root, dirname(root)]
+    .map(dir => join(dir, 'package.json'))
+    .find(file => existsSync(file));
+  if (!manifest) return read;
+  const data = readJson(manifest);
+  if (!data || typeof data !== 'object') return read;
+  const name: unknown = Reflect.get(data, 'name');
+  const source: unknown = Reflect.get(data, 'source');
+  if (typeof name !== 'string' || typeof source !== 'string') return read;
+  const stem = resolve(dirname(manifest), source).replace(SCRIPT_EXTENSION, '');
+  if (stem !== resolve(entry).replace(SCRIPT_EXTENSION, '')) return read;
+  return file => {
+    const ast = read(file);
+    if (file === entry) return ast;
+    for (const statement of ast.program.body) {
+      if (
+        !t.isImportDeclaration(statement) ||
+        statement.importKind !== TYPE_ONLY
+      )
+        continue;
+      if (statement.source.value !== name) continue;
+      statement.source.value = relativeSpecifier(file, entry).replace(
+        SCRIPT_EXTENSION,
+        '',
+      );
+    }
+    return ast;
+  };
+}
 
 // Every target uses the tag table derived from `@symbiote-native/components`
 const TAG_TABLE_MODULE = '@symbiote-native/vue';

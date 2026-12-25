@@ -10,7 +10,7 @@ import {
 } from '@symbiote-native/test-utils';
 import '../slow-compile.fixture';
 import { typecheckPort } from '../oracle/typecheck';
-import { MERGED_REF } from '../port/ref-merge.fixture';
+import { CALLBACK_REF, MERGED_REF } from '../port/ref-merge.fixture';
 import { portSource, statusOf } from '../port/rules-harness';
 import { PORT_TARGET } from '../port/targets';
 
@@ -24,7 +24,33 @@ const tick = (): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, 0));
 
 describe('merged refs, in a Svelte port', () => {
-  afterEach(() => unmount(ROOT_TAG));
+  afterEach(() => {
+    unmount(ROOT_TAG);
+    fabric.reset();
+  });
+
+  it('forwards the decorated host and clears the local ref on unmount', async () => {
+    const ported = portSource(
+      'callback-svelte',
+      CALLBACK_REF,
+      PORT_TARGET.svelte,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.svelte)).toEqual([]);
+    const port = await import(
+      /* @vite-ignore */ join(ported.outDir, 'index.ts')
+    );
+    const { default: parent } = await import(/* @vite-ignore */ PARENT_FILE);
+    const calls: (string | null)[] = [];
+    mount(ROOT_TAG, parent, {
+      Box: port.Box,
+      onNode: (node: (IHostInstance & { capture: () => string }) | null) =>
+        calls.push(node === null ? null : node.capture()),
+    });
+    await tick();
+    unmount(ROOT_TAG);
+    expect(calls).toEqual(['hi', null]);
+    expect(port.events).toEqual(['attach', 'detach']);
+  });
 
   it('give the component and its parent the same node', async () => {
     const ported = portSource(
@@ -38,11 +64,11 @@ describe('merged refs, in a Svelte port', () => {
       /* @vite-ignore */ join(ported.outDir, 'index.ts')
     );
     const { default: parent } = await import(/* @vite-ignore */ PARENT_FILE);
-    const taken: IHostInstance[] = [];
+    const taken: (IHostInstance | null)[] = [];
 
     mount(ROOT_TAG, parent, {
       Box: port.Box,
-      onNode: (node: IHostInstance) => taken.push(node),
+      onNode: (node: IHostInstance | null) => taken.push(node),
     });
     await tick();
     taken[0]?.setNativeProps({ testID: 'parent' });

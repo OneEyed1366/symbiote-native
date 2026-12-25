@@ -4,17 +4,46 @@ import type {
   BlockStatement,
   Function as IFunction,
   JSXAttribute,
+  Node,
   ReturnStatement,
   TSType,
 } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
+import { REACT_API, unwrapCasts } from '../react-shapes.ts';
 import { refuse } from '../ledger.ts';
 import { hostNodeType } from '../react-types.ts';
-import { localRefNames, lowerChildRefs } from './host-refs.ts';
+import { hookNameOf } from './hooks.ts';
+import { isHandlelessHookRef, lowerVueComponentRefs } from './component-ref.ts';
+import {
+  declaredRefNames,
+  localRefNames,
+  lowerChildRefs,
+} from './host-refs.ts';
+import {
+  exposeCallbackMethod,
+  takeCallbackForwarding,
+} from './callback-forwarding.ts';
+import type { IForwardingSite } from './callback-forwarding.ts';
 import { declareHandle } from './imperative-handle.ts';
 import type { IHandle, IHandleTarget } from './imperative-handle.ts';
 import { unmergeRefs } from './merged-refs.ts';
+import { unmergeMemoizedRef } from './memoized-combined-ref.ts';
+import {
+  applyCombinedAnimatedRef,
+  declareTemplateRefBox,
+  exposedHost,
+  resolveSourceContext,
+} from './nested-forward-combined.ts';
+import type { ISourceContext } from './nested-forward-combined.ts';
 import { NODE_METHODS } from './mounted-handle.ts';
+import {
+  NOTHING_REACHED,
+  declareBox,
+  declareNodeHandle,
+  isBelowRoot,
+  refAttributes,
+} from './forwarded-ref-helpers.ts';
+import type { IReached } from './forwarded-ref-helpers.ts';
 import {
   TAG_KIND,
   hasForwardedRef,
@@ -27,167 +56,164 @@ import type { ITemplateHost } from './template.ts';
 
 type ITagOf = ITemplateHost['tagOf'];
 
-// The component's parts the rule reads, and the one it clears once the ref is dealt with
-type IForwardingSite = {
-  body: NodePath<BlockStatement>;
-  returned: NodePath<ReturnStatement>;
-  props: { refName: string | null };
-};
-
-// What the caller of the component is given, and the boxes the elements now fill
-type IReached = { handle: IHandle | null; boxes: string[] };
-
-const NOTHING_REACHED: IReached = { handle: null, boxes: [] };
-
-function refAttributes(
-  returned: NodePath<ReturnStatement>,
-): NodePath<JSXAttribute>[] {
-  const found: NodePath<JSXAttribute>[] = [];
-  returned.parentPath.traverse({
-    JSXAttribute(path) {
-      if (isRefAttribute(path.node)) found.push(path);
-    },
-  });
-  return found;
+function isTransparentRefWrapper(parent: Node, child: Node): boolean {
+  const isCast =
+    t.isTSAsExpression(parent) ||
+    t.isTSSatisfiesExpression(parent) ||
+    t.isTSTypeAssertion(parent);
+  if (isCast) return parent.expression === child;
+  const isAssertion =
+    t.isTSNonNullExpression(parent) || t.isParenthesizedExpression(parent);
+  if (isAssertion) return parent.expression === child;
+  return (
+    t.isLogicalExpression(parent, { operator: '??' }) &&
+    parent.left === child &&
+    t.isNullLiteral(parent.right)
+  );
 }
 
-// A Provider around one element renders nothing of its own, so it is passed over
-function isBelowRoot(
+// React treats `ref ?? null` and TS casts on a JSX ref as the forwarded ref itself
+export function normalizeForwardedRef(
+  fn: NodePath<IFunction>,
+  name: string | null,
+): void {
+  if (name === null) return;
+  const binding = fn.scope.getOwnBinding(name);
+  for (const read of binding?.referencePaths ?? []) {
+    let top: NodePath = read;
+    while (
+      top.parentPath &&
+      isTransparentRefWrapper(top.parentPath.node, top.node)
+    ) {
+      top = top.parentPath;
+    }
+    if (top === read) continue;
+    const container = top.parentPath;
+    if (!container?.isJSXExpressionContainer()) continue;
+    const attribute = container.parentPath;
+    if (attribute.isJSXAttribute() && isRefAttribute(attribute.node))
+      top.replaceWith(t.identifier(name));
+  }
+}
+
+// A TypeScript cast cannot make a component's ref a native one
+function forwardedNativeRef(
   path: NodePath<JSXAttribute>,
-  returned: NodePath<ReturnStatement>,
+  refName: string,
   tagOf: ITagOf,
 ): boolean {
-  // The markup of a helper or a local is no root either
-  const isOutside = !path.find(parent => parent.node === returned.node);
-  const wrapper = path.parentPath.parentPath?.findParent(
-    parent =>
-      parent.isJSXFragment() ||
-      (parent.isJSXElement() &&
-        (tagOf(parent.node.openingElement.name).kind !== TAG_KIND.provider ||
-          !t.isJSXElement(soleChild(parent.node)))),
-  );
-  return isOutside || Boolean(wrapper);
+  const element = path.parentPath.parentPath?.node;
+  if (
+    !t.isJSXElement(element) ||
+    !isHostTag(tagOf(element.openingElement.name))
+  )
+    return false;
+  const value = path.node.value;
+  if (!t.isJSXExpressionContainer(value)) return false;
+  const ref = unwrapCasts(value.expression);
+  if (!t.isIdentifier(ref, { name: refName })) return false;
+  value.expression = ref;
+  return true;
 }
 
-// `forwardedNode.current?.measure(...args)`, typed off the node's own method
-function methodOn(
-  box: string,
-  method: (typeof NODE_METHODS)[number],
-  host: TSType,
-) {
-  const args = t.restElement(t.identifier('args'));
-  const member = t.tsIndexedAccessType(
-    t.cloneNode(host),
-    t.tsLiteralType(t.stringLiteral(method)),
-  );
-  const taken = t.tsTypeParameterInstantiation([member]);
-  args.typeAnnotation = t.tsTypeAnnotation(
-    t.tsTypeReference(t.identifier('Parameters'), taken),
-  );
-  const current = t.memberExpression(
-    t.identifier(box),
-    t.identifier('current'),
-  );
-  // `?.` before the method, a plain call after it
-  const isComputed = false;
-  const callee = t.optionalMemberExpression(
-    current,
-    t.identifier(method),
-    isComputed,
-    true,
-  );
-  const spread = [t.spreadElement(t.identifier('args'))];
-  const call = t.optionalCallExpression(callee, spread, isComputed);
-  return t.objectProperty(
-    t.identifier(method),
-    t.arrowFunctionExpression([args], call),
-  );
+// A component's own `useRef` or independent `useCallback` ref is not the forwarded ref
+function isOtherLocalRef(
+  path: NodePath<JSXAttribute>,
+  forwardedName: string,
+  refName: string,
+  rules: IHandleTarget['rules'],
+): boolean {
+  const { value } = path.node;
+  if (!t.isJSXExpressionContainer(value) || !t.isIdentifier(value.expression))
+    return false;
+  if (value.expression.name === forwardedName) return false;
+  const declared = path.scope.getBinding(value.expression.name)?.path.node;
+  const init = t.isVariableDeclarator(declared) ? declared.init : null;
+  if (!t.isCallExpression(init)) return false;
+  const hook = hookNameOf(init, rules);
+  if (hook === REACT_API.useRef) return true;
+  if (hook !== REACT_API.useCallback) return false;
+  return !someNode(init, node => t.isIdentifier(node, { name: refName }));
 }
 
-const freeName = (body: NodePath<BlockStatement>, wanted: string): string =>
-  body.scope.hasOwnBinding(wanted) ? body.scope.generateUid(wanted) : wanted;
-
-// A box of the port's own, which the elements are pointed at
-function declareBox(
+function isForwardedComponentProp(
+  path: NodePath<JSXAttribute>,
   site: IForwardingSite,
-  elements: NodePath<JSXAttribute>[],
-  host: TSType,
-): string {
-  const box = freeName(site.body, 'forwardedNode');
-  const held = t.identifier(box);
-  const current = t.tsPropertySignature(
-    t.identifier('current'),
-    t.tsTypeAnnotation(t.tsUnionType([t.cloneNode(host), t.tsNullKeyword()])),
-  );
-  held.typeAnnotation = t.tsTypeAnnotation(t.tsTypeLiteral([current]));
-  const empty = t.objectExpression([
-    t.objectProperty(t.identifier('current'), t.nullLiteral()),
-  ]);
-  // First of all, as a helper may draw the element before the body reaches its end
-  site.body.unshiftContainer(
-    'body',
-    t.variableDeclaration('const', [t.variableDeclarator(held, empty)]),
-  );
-  for (const element of elements) {
-    element.node.value = t.jsxExpressionContainer(t.identifier(box));
-  }
-  return box;
+  tagOf: ITagOf,
+): boolean {
+  const element = path.parentPath.parentPath?.node;
+  if (!t.isJSXElement(element) || !hasForwardedRef(element, site.props.refName))
+    return false;
+  const { name } = element.openingElement;
+  if (!t.isJSXIdentifier(name) || isHostTag(tagOf(name))) return false;
+  const fn = site.body.parentPath.node;
+  if (!t.isFunction(fn)) return false;
+  const declared = path.scope.getBinding(name.name)?.path.node;
+  return declared === fn.params[0] || declared?.extra?.forwardsHost === true;
 }
 
-// The methods over the box, handed to the caller in place of the forwarded ref
-function declareNodeHandle(
+// Read `$el` on demand because Vue clears the template ref on detach
+function reachComponentProp(
   site: IForwardingSite,
-  box: string,
+  path: NodePath<JSXAttribute>,
   target: IHandleTarget,
 ): IReached {
-  const host = hostNodeType(target.rules.reactivity.hostAdapter);
-  const methods = NODE_METHODS.map(method => methodOn(box, method, host));
-  const handle = {
-    name: freeName(site.body, 'handle'),
-    keys: [...NODE_METHODS],
-    named: new Map<string, string>(),
-    type: null,
-  };
-  site.returned.insertBefore([
-    t.variableDeclaration('const', [
-      t.variableDeclarator(
-        t.identifier(handle.name),
-        t.objectExpression(methods),
-      ),
-    ]),
-    ...target.handOut(handle),
-  ]);
-  site.props.refName = null;
-  return { handle, boxes: [box] };
+  const { key, box, statements } = declareTemplateRefBox(
+    site.body,
+    target.rules,
+    'forwardedChild',
+  );
+  path.node.value = t.stringLiteral(key);
+  site.returned.insertBefore(statements);
+  return declareNodeHandle(site, box, target);
 }
 
-// A ref below the root on a host element is handed out as methods, on anything else it is refused
+function fallbackBelowRoot(
+  site: IForwardingSite,
+  relevant: NodePath<JSXAttribute>[],
+  target: IHandleTarget & IRefsTarget,
+  isSoleUnmerged: boolean,
+): IReached {
+  const [sole] = relevant;
+  const combined =
+    isSoleUnmerged && sole !== undefined && target.isRefRootOnly
+      ? applyCombinedAnimatedRef(site, sole, target.source, target.rules)
+      : null;
+  if (combined !== null) return declareNodeHandle(site, combined, target);
+  return refuse('a forwarded ref below the root: no rule yet');
+}
+
 function reachForwardedRef(
   site: IForwardingSite,
   tagOf: ITagOf,
-  target: IHandleTarget,
+  target: IHandleTarget & IRefsTarget,
   // The component's own box, where it was merged with the forwarded ref
   own: string | null,
 ): IReached {
   const { refName } = site.props;
   if (refName === null) return NOTHING_REACHED;
-  const all = refAttributes(site.returned);
-  if (!all.some(path => isBelowRoot(path, site.returned, tagOf)))
+  const forwardedName = own ?? refName;
+  const relevant = refAttributes(site.returned).filter(
+    path => !isOtherLocalRef(path, forwardedName, refName, target.rules),
+  );
+  if (!relevant.some(path => isBelowRoot(path, site.returned, tagOf)))
     return NOTHING_REACHED;
-  const forwarded = all.filter(path => {
-    const element = path.parentPath.parentPath?.node;
-    return (
-      t.isJSXElement(element) &&
-      hasForwardedRef(element, own ?? refName) &&
-      isHostTag(tagOf(element.openingElement.name))
-    );
-  });
-  if (forwarded.length !== all.length)
-    return refuse('a forwarded ref below the root: no rule yet');
-  const host = hostNodeType(target.rules.reactivity.hostAdapter);
+  const [sole] = relevant;
+  const isSoleUnmerged = own === null && relevant.length === 1;
+  const isComponentProp =
+    isSoleUnmerged &&
+    sole !== undefined &&
+    isForwardedComponentProp(sole, site, tagOf);
+  if (isComponentProp && target.isRefRootOnly)
+    return reachComponentProp(site, sole, target);
+  if (
+    !isComponentProp &&
+    !relevant.every(path => forwardedNativeRef(path, forwardedName, tagOf))
+  )
+    return fallbackBelowRoot(site, relevant, target, isSoleUnmerged);
   return declareNodeHandle(
     site,
-    own ?? declareBox(site, forwarded, host),
+    own ?? declareBox(site, relevant, target.rules),
     target,
   );
 }
@@ -196,14 +222,20 @@ type IRefsInput = {
   fn: NodePath<IFunction>;
   rules: IHandleTarget['rules'];
   tagOf: ITagOf;
+  source?: ISourceContext;
+  file?: string;
+  readFile?: ISourceContext['readFile'];
 };
 
 // `isRefRootOnly` marks Vue, whose caller reaches by itself no node but the root's
 type IRefsTarget = Pick<IHandleTarget, 'handOut' | 'usesDerivedExports'> & {
   isRefRootOnly?: boolean;
+  isChildrenSlot?: boolean;
+  keepsRootRefProps?: boolean;
+  source?: ISourceContext;
 };
 
-function rootHostRef(
+export function rootHostRef(
   returned: NodePath<ReturnStatement>,
   tagOf: ITagOf,
 ): string | null {
@@ -212,6 +244,26 @@ function rootHostRef(
   const tag = tagOf(root.openingElement.name);
   if (tag.kind === TAG_KIND.provider || !isHostTag(tag)) return null;
   return refNameOf(root);
+}
+
+// Vue already forwards the ref to the sole root, so drop prop copies like `innerRef={ref}`
+function dropRootForwardedRefProps(site: IForwardingSite, keep: boolean): void {
+  const { refName } = site.props;
+  if (keep || refName === null) return;
+  const root = site.returned.node.argument;
+  if (!t.isJSXElement(root)) return;
+  const { attributes } = root.openingElement;
+  for (let index = attributes.length - 1; index >= 0; index -= 1) {
+    const attribute = attributes[index];
+    if (!t.isJSXAttribute(attribute) || !t.isJSXIdentifier(attribute.name))
+      continue;
+    if (isRefAttribute(attribute)) continue;
+    if (!t.isJSXExpressionContainer(attribute.value)) continue;
+    const value = unwrapCasts(attribute.value.expression);
+    if (t.isIdentifier(value, { name: refName })) {
+      attributes.splice(index, 1);
+    }
+  }
 }
 
 // The refs first: a handle takes the forwarded one, and the rest are boxes the elements fill
@@ -227,23 +279,46 @@ export function settleRefs(
   const target = {
     rules: input.rules,
     handOut: how.handOut,
+    isRefRootOnly: how.isRefRootOnly,
     attachedRoot,
     usesDerivedExports: how.usesDerivedExports,
+    source: resolveSourceContext(input, how),
   };
-  const declared = declareHandle(input.fn, site.body, site.props, target);
-  const merged = unmergeRefs(site, input.rules);
-  const reached = how.isRefRootOnly
-    ? reachForwardedRef(site, input.tagOf, target, merged)
-    : NOTHING_REACHED;
-  if (how.isRefRootOnly) lowerChildRefs(site.body, input.rules, input.tagOf);
+  const declared =
+    declareHandle(input.fn, site.body, site.props, target) ??
+    (how.isRefRootOnly ? exposeCallbackMethod(site, target) : null);
+  const forwarding =
+    !declared && how.usesDerivedExports
+      ? takeCallbackForwarding(site, target)
+      : null;
+  let merged = unmergeRefs(site, input.rules);
+  let reached = NOTHING_REACHED;
+  if (how.isRefRootOnly) {
+    merged ??= unmergeMemoizedRef(
+      site,
+      input.rules,
+      declaredRefNames(site.body, input.rules),
+    );
+    reached = reachForwardedRef(site, input.tagOf, target, merged);
+    dropRootForwardedRefProps(site, how.keepsRootRefProps === true);
+    lowerChildRefs(site.body, input.rules, input.tagOf);
+    if (how.isChildrenSlot)
+      lowerVueComponentRefs(site, input.rules, input.tagOf);
+  }
+  const skipsRef =
+    how.isRefRootOnly && !how.isChildrenSlot
+      ? (path: NodePath<JSXAttribute>, name: string) =>
+          isHandlelessHookRef(path, name, input.tagOf)
+      : undefined;
   const boxes = new Set([
-    ...localRefNames(site.body, input.rules),
+    ...localRefNames(site.body, input.rules, skipsRef),
     ...reached.boxes,
   ]);
+  const shared = forwarding ? rootHostRef(site.returned, input.tagOf) : merged;
   return {
     handle: declared ?? reached.handle,
     boxes,
-    merged: how.isRefRootOnly ? null : merged,
+    merged: how.isRefRootOnly ? null : shared,
   };
 }
 

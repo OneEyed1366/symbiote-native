@@ -8,6 +8,7 @@ import type {
   Identifier,
   Node,
   Program,
+  SpreadElement,
   TSDeclareFunction,
 } from '@babel/types';
 import { babelTypes as t, parseFile, traverse } from '../../source-graph.ts';
@@ -15,7 +16,19 @@ import { refuse } from '../ledger.ts';
 import { isLocalTypeReference } from '../open-types.ts';
 import { REACT_API, isHookName } from '../react-shapes.ts';
 import type { IReactApi } from '../react-shapes.ts';
+import {
+  classifyReanimatedHooks,
+  isReanimatedHook,
+} from '../reanimated-hooks.ts';
+import { HookCallbacks, inlineCallbacks } from './hook-inputs.ts';
+import { StoreFactories, storeArgumentBox } from './store-arguments.ts';
 import { renderChecksIn } from './render-checks.ts';
+import {
+  isPatternUnused,
+  isSimpleSource,
+  pruneObjectPattern,
+  resolvePattern,
+} from './local-patterns.ts';
 
 // Collect before parameter rewriting wraps types in the target's reactive getter
 export function hookInputTypes(
@@ -40,11 +53,10 @@ export function hookInputTypes(
             return;
           const { typeName } = reference.node;
           if (
-            !t.isIdentifier(typeName) ||
-            isLocalTypeReference(reference.get('typeName'))
+            t.isIdentifier(typeName) &&
+            !isLocalTypeReference(reference.get('typeName'))
           )
-            return;
-          names.add(typeName.name);
+            names.add(typeName.name);
         },
       });
     }
@@ -81,17 +93,28 @@ const INERT_HOOKS: ReadonlySet<string> = new Set<IReactApi>([
 ]);
 
 // Set once per package, before any file of it is ported, because a call and its callee sit apart
+const NO_REST: ReadonlyMap<string, number> = new Map();
+const restByPositions = new WeakMap<IPositions, ReadonlyMap<string, number>>();
 let positionsByHook: IPositions = new Map();
+let restByHook: ReadonlyMap<string, number> = NO_REST;
 
 export function setReactiveParams(positions: IPositions): void {
   positionsByHook = positions;
+  restByHook = restByPositions.get(positions) ?? NO_REST;
 }
 
 export const reactiveParamsOf = (hook: string): ReadonlySet<number> =>
   positionsByHook.get(hook) ?? NO_POSITIONS;
 
-function hookCallName(call: CallExpression): string | null {
-  const { callee } = call;
+// The rest parameter index of a hook when that rest parameter is read over time
+export function reactiveRestOf(hook: string): number | undefined {
+  const index = restByHook.get(hook);
+  return index !== undefined && reactiveParamsOf(hook).has(index)
+    ? index
+    : undefined;
+}
+
+function hookCallName({ callee }: CallExpression): string | null {
   if (t.isIdentifier(callee)) return callee.name;
   return t.isMemberExpression(callee) && t.isIdentifier(callee.property)
     ? callee.property.name
@@ -113,9 +136,7 @@ function holdsReactiveHookCall(node: NodePath): boolean {
   return isFound;
 }
 
-// A component is a function under a capital name, and what it is handed changes between renders
-function isComponentProp({ kind, scope }: Binding): boolean {
-  const owner = scope.path;
+function ownerName(owner: NodePath): string | null {
   const named = owner.isFunctionDeclaration()
     ? owner.node
     : owner.parentPath?.node;
@@ -123,7 +144,13 @@ function isComponentProp({ kind, scope }: Binding): boolean {
     t.isFunctionDeclaration(named) || t.isVariableDeclarator(named)
       ? named.id
       : null;
-  return kind === PARAM_KIND && t.isIdentifier(id) && /^[A-Z]/.test(id.name);
+  return t.isIdentifier(id) ? id.name : null;
+}
+
+// A component is a function under a capital name, and what it is handed changes between renders
+function isComponentProp({ kind, scope }: Binding): boolean {
+  const name = ownerName(scope.path);
+  return kind === PARAM_KIND && name !== null && /^[A-Z]/.test(name);
 }
 
 // Whether a value changes over time: made from a hook's result or a component's prop
@@ -133,17 +160,16 @@ function isMadeByHook(node: NodePath, seen: Set<Binding>): boolean {
     if (!id.isReferencedIdentifier()) return;
     const binding = id.scope.getBinding(id.node.name);
     if (binding === undefined || seen.has(binding)) return;
-    if (isComponentProp(binding)) isMade = true;
-    if (binding.kind === PARAM_KIND) return;
     seen.add(binding);
-    if (!binding.path.isVariableDeclarator()) return;
+    if (isComponentProp(binding)) isMade = true;
+    if (binding.kind === PARAM_KIND || !binding.path.isVariableDeclarator())
+      return;
     const init = binding.path.get('init');
     if (
       init.isExpression() &&
       (holdsReactiveHookCall(init) || isMadeByHook(init, seen))
-    ) {
+    )
       isMade = true;
-    }
   };
   if (node.isIdentifier()) visit(node);
   node.traverse({ Identifier: visit });
@@ -154,61 +180,158 @@ const isFunctionInit = (
   init: NodePath<Expression | null | undefined>,
 ): boolean => init.isArrowFunctionExpression() || init.isFunctionExpression();
 
+type IPosition = { hook: string; index: number };
+
+class HookInputs {
+  readonly declared = new Set<string>();
+  readonly found = new Map<string, Set<number>>();
+  readonly restIndices = new Map<string, number>();
+  private params = new WeakMap<Node, IPosition>();
+  private forwarded = new Map<string, IPosition[]>();
+  private pending: IPosition[] = [];
+
+  declare(hook: string, fn: Node | null | undefined): void {
+    if (!t.isFunction(fn)) return;
+    this.declared.add(hook);
+    fn.params.forEach((param, index) => {
+      this.params.set(param, { hook, index });
+      if (t.isRestElement(param)) this.restIndices.set(hook, index);
+    });
+    for (const { index } of renderChecksIn(fn))
+      this.pending.push({ hook, index });
+  }
+
+  argument(path: NodePath, target: IPosition): void {
+    const seen = new Set<Binding>();
+    if (isMadeByHook(path, seen)) {
+      this.pending.push(target);
+      return;
+    }
+    for (const binding of seen) {
+      const source = this.params.get(binding.path.node);
+      if (!source) continue;
+      const key = `${source.hook}:${source.index}`;
+      const calls = this.forwarded.get(key) ?? [];
+      calls.push(target);
+      this.forwarded.set(key, calls);
+    }
+  }
+
+  private normalize({ hook, index }: IPosition): IPosition {
+    const rest = this.restIndices.get(hook);
+    return rest !== undefined && index >= rest
+      ? { hook, index: rest }
+      : { hook, index };
+  }
+
+  // Follow each reactive position once, even when hooks forward to each other
+  resolve(): void {
+    for (const raw of this.pending) {
+      const { hook, index } = this.normalize(raw);
+      const indices = this.found.get(hook) ?? new Set<number>();
+      if (indices.has(index)) continue;
+      this.found.set(hook, indices.add(index));
+      const calls = this.forwarded.get(`${hook}:${index}`);
+      if (calls) this.pending.push(...calls);
+    }
+  }
+}
+
 // The parameter positions of each hook this package declares that a call hands a made value
 export function reactiveParamsIn(files: readonly string[]): IPositions {
-  const declared = new Set<string>();
-  const found = new Map<string, Set<number>>();
-  const read = (hook: string, index: number) =>
-    found.set(hook, (found.get(hook) ?? new Set()).add(index));
-  // A parameter the hook checks for a change is read over time whatever it is handed
-  const declare = (hook: string, fn: Node | null | undefined) => {
-    declared.add(hook);
-    if (t.isFunction(fn))
-      for (const { index } of renderChecksIn(fn)) read(hook, index);
-  };
+  const inputs = new HookInputs();
+  const callbacks = new HookCallbacks();
+  const stores = new StoreFactories();
   for (const file of files) {
     traverse(parseFile(file), {
+      Program(path) {
+        classifyReanimatedHooks(path);
+      },
       FunctionDeclaration({ node }) {
-        if (node.id && isHookName(node.id.name)) declare(node.id.name, node);
+        stores.record(node);
+        if (node.id && isHookName(node.id.name)) {
+          inputs.declare(node.id.name, node);
+          callbacks.declare(node.id.name, node);
+        }
       },
       VariableDeclarator(path) {
+        stores.hook(path.node);
         const { id, init } = path.node;
         if (
           t.isIdentifier(id) &&
           isHookName(id.name) &&
           isFunctionInit(path.get('init'))
         ) {
-          declare(id.name, init);
+          inputs.declare(id.name, init);
+          callbacks.declare(id.name, path.node);
         }
       },
       CallExpression(path) {
         const { callee } = path.node;
         if (!t.isIdentifier(callee) || !isHookName(callee.name)) return;
         path.get('arguments').forEach((argument, index) => {
-          if (isMadeByHook(argument, new Set())) read(callee.name, index);
+          inputs.argument(argument, { hook: callee.name, index });
+          callbacks.argument(callee.name, index, argument.node);
         });
       },
     });
   }
-  return new Map([...found].filter(([name]) => declared.has(name)));
+  inputs.resolve();
+  const { found, declared, restIndices } = inputs;
+  stores.resolve(found, declared);
+  callbacks.resolve(found);
+  const result = new Map([...found].filter(([name]) => declared.has(name)));
+  restByPositions.set(result, restIndices);
+  return result;
 }
 
-// What a local holds where it is read: its value, or the element of the tuple it is taken from
-function localValue(binding: Binding): Expression {
+function isReactiveGetterCall(
+  callee: Identifier,
+  scope: Scope,
+  kept: ReadonlySet<Node>,
+): boolean {
+  const binding = scope.getBinding(callee.name);
+  // Hoisted hooks reserve a uid before Babel sees the declaration
+  if (!binding)
+    return scope.hasUid(callee.name) && isHookName(callee.name.slice(1));
+  if (kept.has(binding.path.node) || callsHook(binding)) return true;
+  const owner = binding.scope.path;
+  if (
+    binding.kind !== PARAM_KIND ||
+    !owner.isFunction() ||
+    !t.isFunctionParameter(binding.path.node)
+  )
+    return false;
+  const hook = ownerName(owner);
+  const index = owner.node.params.indexOf(binding.path.node);
+  if (hook === null || index < 0) return false;
+  const rest = reactiveRestOf(hook);
+  return (
+    reactiveParamsOf(hook).has(index) || (rest !== undefined && index >= rest)
+  );
+}
+
+// What a local holds where it is read: its value, or the member of the pattern it is taken from
+function localValue(binding: Binding, kept: ReadonlySet<Node>): Expression {
   const declarator = binding.path;
   const { name } = binding.identifier;
-  if (!declarator.isVariableDeclarator() || binding.kind !== 'const') {
+  if (!declarator.isVariableDeclarator() || binding.kind !== 'const')
     return refuse(`hook argument ${name} is not a plain const`);
-  }
   const { id, init } = declarator.node;
   if (!init) return refuse(`hook argument ${name} has no value`);
   if (t.isIdentifier(id)) return t.cloneNode(init);
-  const index = t.isArrayPattern(id)
-    ? id.elements.findIndex(each => t.isIdentifier(each, { name }))
-    : -1;
-  if (index < 0)
+  if (
+    t.isObjectPattern(id) &&
+    !isSimpleSource(init, callee =>
+      isReactiveGetterCall(callee, binding.scope, kept),
+    )
+  )
     return refuse(`hook argument ${name} is taken from a shape with no rule`);
-  return t.memberExpression(t.cloneNode(init), t.numericLiteral(index), true);
+  const resolved = t.isLVal(id)
+    ? resolvePattern(id, t.cloneNode(init), name, binding.scope)
+    : null;
+  if (resolved) return resolved;
+  return refuse(`hook argument ${name} is taken from a shape with no rule`);
 }
 
 // The locals an argument moved into its getter, and the ones a hook made, which stay where they are
@@ -236,9 +359,44 @@ function inlineLocals(
       if (!binding.path.isVariableDeclarator() || callsHook(binding)) return;
       if (inlining.kept.has(binding.path.node)) return;
       inlining.inlined.add(binding.path);
-      id.replaceWith(localValue(binding));
+      const parent = id.parentPath;
+      if (
+        parent?.isObjectProperty() &&
+        parent.node.shorthand &&
+        parent.node.value === id.node
+      )
+        parent.node.shorthand = false;
+      id.replaceWith(localValue(binding, inlining.kept));
     },
   });
+}
+
+// Spread forwarding is kept apart so `boxHookArguments` stays readable
+function boxSpreadArgument(
+  argument: NodePath<SpreadElement>,
+  scope: Scope,
+  wrap: IBox,
+  inlining: IInlining,
+): void {
+  const spreadArg = argument.get('argument');
+  const binding = spreadArg.isIdentifier()
+    ? scope.getBinding(spreadArg.node.name)
+    : undefined;
+  const hook =
+    binding?.kind === PARAM_KIND && binding.path.isRestElement()
+      ? ownerName(binding.scope.path)
+      : null;
+  if (hook !== null && reactiveRestOf(hook) !== undefined) return;
+  const item = scope.generateUidIdentifier('item');
+  const [mapped] = spreadArg.replaceWith(
+    t.callExpression(t.memberExpression(spreadArg.node, t.identifier('map')), [
+      t.arrowFunctionExpression(
+        [item],
+        wrap(t.arrowFunctionExpression([], t.identifier(item.name))),
+      ),
+    ]),
+  );
+  inlineLocals(mapped, scope, inlining);
 }
 
 // Each argument at a position the callee reads over time becomes a getter of its value
@@ -251,12 +409,28 @@ export function boxHookArguments(
   const { callee } = call.node;
   if (!t.isIdentifier(callee)) return;
   const positions = reactiveParamsOf(callee.name);
+  const callbacks = inlineCallbacks(positions);
+  const rest = reactiveRestOf(callee.name);
   call.get('arguments').forEach((argument, index) => {
-    if (!positions.has(index)) return;
+    if (
+      callbacks?.has(index) &&
+      (argument.isArrowFunctionExpression() || argument.isFunctionExpression())
+    ) {
+      inlineLocals(argument, scope, inlining);
+      return;
+    }
+    if (isReanimatedHook(call.node)) return;
+    const isRest = rest !== undefined && index >= rest;
+    if (!positions.has(index) && !isRest) return;
+    const wrap = storeArgumentBox(callee.name) ?? box;
+    if (argument.isSpreadElement() && isRest) {
+      boxSpreadArgument(argument, scope, wrap, inlining);
+      return;
+    }
     if (!argument.isExpression())
       return refuse(`${callee.name} spread argument`);
     const [boxed] = argument.replaceWith(
-      box(t.arrowFunctionExpression([], argument.node)),
+      wrap(t.arrowFunctionExpression([], argument.node)),
     );
     inlineLocals(boxed, scope, inlining);
   });
@@ -274,11 +448,16 @@ export function dropInlinedLocals(
     scope.crawl();
     for (const declarator of inlined) {
       if (!declarator.isVariableDeclarator() || declarator.removed) continue;
-      const names = Object.keys(declarator.getBindingIdentifiers());
-      if (!names.every(name => scope.getBinding(name)?.referenced === false))
+      if (isPatternUnused(declarator.node.id, scope)) {
+        declarator.remove();
+        isDropped = true;
         continue;
-      declarator.remove();
-      isDropped = true;
+      }
+      if (
+        t.isObjectPattern(declarator.node.id) &&
+        pruneObjectPattern(declarator.node.id, scope)
+      )
+        isDropped = true;
     }
   }
 }

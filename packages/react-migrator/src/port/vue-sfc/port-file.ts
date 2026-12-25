@@ -3,10 +3,12 @@ import type { NodePath } from '@babel/traverse';
 import type {
   ExportNamedDeclaration,
   Program,
+  Statement,
   StringLiteral,
 } from '@babel/types';
 import { babelTypes as t, parseFile, someNode } from '../../source-graph.ts';
-import { printModule } from '../codegen.ts';
+import { lowerAnimatedNativeTags } from '../animated-native-tag.ts';
+import { printJavaScript, printModule } from '../codegen.ts';
 import type { IPortEntry } from '../ledger.ts';
 import {
   frameworkImportLines,
@@ -16,8 +18,16 @@ import {
   twinNativeTypes,
 } from '../module-imports.ts';
 import { acceptIgnoredProps, targetRun } from '../printers.ts';
-import { runtimeImportLines, addFlowRuntime } from '../runtime-files.ts';
-import { tagResolver } from '../tags.ts';
+import { retargetPressHandlers } from '../react/press-handler.ts';
+import {
+  runtimeImportLines,
+  addFlowRuntime,
+  lowerLazyDrawer,
+} from '../runtime-files.ts';
+import {
+  inlineAwareTagResolver,
+  lowerInlineNativeDeclarations,
+} from '../port-tag-resolver.ts';
 import { portTsxSites } from '../vue-tsx/sites.ts';
 import type { ITagOfFor } from '../vue-tsx/sites.ts';
 import {
@@ -27,6 +37,8 @@ import {
 } from '../kept-classes.ts';
 import { VUE_RUNTIME, VUE_TYPE_APIS, hookInputTypes } from './hooks.ts';
 import type { IPortRuntime } from './hooks.ts';
+import { lowerDefaultContexts } from './default-context.ts';
+import { lowerContextUses } from './react-use.ts';
 import { TS_EXTENSION, portSites } from './sites.ts';
 import type { IFileScope, ISfcOutput } from './sites.ts';
 import {
@@ -72,7 +84,7 @@ function exportInternals(
   for (const name of unreadTypes(program.node)) internals.add(name);
   for (const name of internals) {
     const declaration =
-      program.scope.getBinding(name)?.path ?? typeDeclarationOf(program, name);
+      typeDeclarationOf(program, name) ?? program.scope.getBinding(name)?.path;
     const statement = declaration?.isVariableDeclarator()
       ? declaration.parentPath
       : declaration;
@@ -88,15 +100,37 @@ function exportInternals(
   }
 }
 
+const isTypeDeclaration = (statement: Statement): boolean => {
+  const declaration = t.isExportNamedDeclaration(statement)
+    ? statement.declaration
+    : statement;
+  return (
+    (t.isExportNamedDeclaration(statement) &&
+      statement.exportKind === TYPE_ONLY) ||
+    t.isTSTypeAliasDeclaration(declaration) ||
+    t.isTSInterfaceDeclaration(declaration)
+  );
+};
+
 // A component the module still reads, as `Object.assign(Box, statics)` does, comes back by import
 function addModuleImports(scope: IFileScope, sfcs: ISfcOutput[]): void {
   const { run, outPath } = scope;
+  pruneUnusedImports(run.program);
   const { body } = run.program.node;
   const own = body.filter(
     each => !t.isExportNamedDeclaration(each) || !each.source,
   );
-  const read = sfcs.filter(({ name }) =>
-    own.some(each => someNode(each, node => t.isIdentifier(node, { name }))),
+  // Skip names already bound as values (e.g. `export const X = _X` from `reExportSfc`)
+  const valueNames = new Set(
+    own
+      .filter(each => !isTypeDeclaration(each))
+      .flatMap(each => declaredName(each).split(','))
+      .filter(name => name !== ''),
+  );
+  const read = sfcs.filter(
+    ({ name }) =>
+      !valueNames.has(name) &&
+      own.some(each => someNode(each, node => t.isIdentifier(node, { name }))),
   );
   prependImports(run.program, [
     ...read.map(
@@ -152,6 +186,11 @@ function fileExports(scope: IFileScope): IFileExports {
     exported.defaultStatics = scope.run.defaultStatics;
   const { program } = scope.run;
   for (const statement of program.node.body) {
+    if (
+      t.isExportDefaultDeclaration(statement) &&
+      statement.declaration.extra?.forwardsHost === true
+    )
+      exported.forwardsDefaultHost = true;
     if (t.isExportNamedDeclaration(statement))
       addExportedNames(statement, exported, scope.state.sfcExtension);
   }
@@ -168,9 +207,9 @@ function fileExports(scope: IFileScope): IFileExports {
 function emptyRun(
   file: string,
   program: NodePath<Program>,
-  target: IPackageState['target'],
+  { target, readFile }: IPackageState,
 ): IFileRun {
-  hoistReactForms(program);
+  hoistReactForms(program, { file, readFile });
   const react = reactBindings(program);
   return {
     file,
@@ -270,7 +309,7 @@ function placeComponents(scope: IFileScope): {
   if (print !== null) {
     const source = { file: run.file, program: run.program, state };
     const tagOfFor: ITagOfFor = nativeLocals =>
-      tagResolver(source, nativeLocals, new Set());
+      inlineAwareTagResolver(source, nativeLocals, new Set());
     const isTsx = portTsxSites(run, {
       tagOfFor,
       state,
@@ -298,6 +337,8 @@ const hasCode = (program: Program): boolean =>
   program.body.some(statement => !t.isImportDeclaration(statement));
 
 function portDeclarations(file: string, state: IPackageState, run: IFileRun) {
+  lowerDefaultContexts(run, state.readFile);
+  lowerContextUses(run, state.readFile);
   alignStaticImports(run.program, file, state.readFile);
   for (const statement of run.program.get('body')) {
     const isReExport =
@@ -309,7 +350,7 @@ function portDeclarations(file: string, state: IPackageState, run: IFileRun) {
     )
       continue;
     guarded(run, statement, () => {
-      const tagOf = tagResolver(
+      const tagOf = inlineAwareTagResolver(
         { file, program: run.program, state },
         new Set(),
         new Set(),
@@ -340,8 +381,11 @@ export function portFile(
   ast = parseFile(file),
 ): IPortedFile {
   ast.program.directives = [];
-  const run = emptyRun(file, programOf(ast), state.target);
+  const run = emptyRun(file, programOf(ast), state);
+  lowerAnimatedNativeTags(run.program, file, state);
+  retargetPressHandlers(run.program, state.intrinsicTags);
   portDeclarations(file, state, run);
+  lowerLazyDrawer(run, state.target);
   // A `.vue` or `.svelte` script is a module of its own, and is retyped where it is printed
   acceptIgnoredProps(run, state.target);
   if (run.print !== null)
@@ -358,8 +402,10 @@ export function portFile(
     sfcRuntime: new Set(),
   };
   const module = { file, program: run.program, state, outPath };
-  twinNativeTypes(module);
+  twinNativeTypes(module, scope.localComponents);
   const { sfcs, isTsx } = placeComponents(scope);
+  lowerInlineNativeDeclarations(run.program);
+  run.portFactoryCalls?.(run.program, file, state.readFile);
   exportInternals(run.program, scope.internals);
   rewriteImports(module);
   // After the imports move, so a hook borrowed from the library is renamed as an own one is
@@ -368,14 +414,15 @@ export function portFile(
   addModuleImports(scope, sfcs);
   // A framework import stays only where the module itself reads the name
   pruneUnusedImports(run.program);
-  const moduleCode = hasCode(ast.program) ? `${printModule(ast)}\n` : null;
-  const exports = fileExports(scope);
-  const runtime = new Set([...run.runtime, ...scope.sfcRuntime]);
   // A render helper may keep its JSX in a module that draws no component
   const holdsJsx = isTsx || someNode(ast.program, node => t.isJSXElement(node));
   const modulePath = holdsJsx
-    ? outPath.replace(/\.ts$/, TSX_EXTENSION)
+    ? outPath.replace(/\.[jt]s$/, TSX_EXTENSION)
     : outPath;
+  const print = modulePath.endsWith('.js') ? printJavaScript : printModule;
+  const moduleCode = hasCode(ast.program) ? `${print(ast)}\n` : null;
+  const exports = fileExports(scope);
+  const runtime = new Set([...run.runtime, ...scope.sfcRuntime]);
   return {
     outPath: modulePath,
     moduleCode,

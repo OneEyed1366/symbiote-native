@@ -1,5 +1,6 @@
 import type { JSXAttribute, JSXElement, ReturnStatement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { lazyNativeViewName } from '../svelte/lazy-native.ts';
 import { refuse } from '../ledger.ts';
 import { PORT_RUNTIME } from '../vue-sfc/hooks.ts';
 import { TAG_KIND } from '../vue-sfc/template.ts';
@@ -52,6 +53,11 @@ export function rewriteSolidElement(
   providers: JSXAttribute[],
 ): void {
   const tag = input.tagOf(node.openingElement.name);
+  if (lazyNativeViewName(tagNameOf(node), input.fn) === 'AndroidDrawerLayout') {
+    renameTag(node, PORT_RUNTIME.drawerLayout);
+    input.rules.runtime.add(PORT_RUNTIME.drawerLayout);
+    return;
+  }
   if (tag.kind === TAG_KIND.provider) {
     providers.push(valueAttribute(node) ?? refuse('Provider without a value'));
     return;

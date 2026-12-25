@@ -1,11 +1,15 @@
-import type { NodePath, Scope } from '@babel/traverse';
-import type { CallExpression, Program } from '@babel/types';
+import type { Binding, NodePath, Scope } from '@babel/traverse';
+import type { CallExpression, Program, TSType } from '@babel/types';
 import { ENGINE } from '../oracle/runtime-mock.ts';
 import {
   babelTypes as t,
   importedNameOf,
   resolveModule,
 } from '../source-graph.ts';
+import { hostTag, lowerNativeTagValues } from './native-tag-values.ts';
+import { keepBareImport, nativeSpecOf } from './native-views.ts';
+import { unwrapCasts } from './react-shapes.ts';
+import { projectScrollFactory } from './svelte/refresh-factory.ts';
 import { PORT_TARGET } from './targets.ts';
 import {
   REACT_NATIVE_MODULE,
@@ -182,6 +186,22 @@ function typeGuardedSource(call: NodePath<CallExpression>): void {
   }
 }
 
+// Adapter `resolveAssetSource` returns `unknown`; RN's asset result carries a string `uri`
+function typeAssetResolution(path: NodePath<CallExpression>): void {
+  if (path.parentPath.isTSAsExpression()) return;
+  const uri = t.tsPropertySignature(
+    t.identifier('uri'),
+    t.tsTypeAnnotation(t.tsStringKeyword()),
+  );
+  const type: TSType = t.tsUnionType([
+    t.tsTypeLiteral([uri]),
+    t.tsNullKeyword(),
+    t.tsUndefinedKeyword(),
+  ]);
+  path.replaceWith(t.tsAsExpression(t.cloneNode(path.node), type));
+  path.skip();
+}
+
 export function lowerImageAssets(program: NodePath<Program>): void {
   const resolver = program.scope.generateUidIdentifier('requireImageAsset');
   let used = false;
@@ -192,7 +212,10 @@ export function lowerImageAssets(program: NodePath<Program>): void {
       const readsUri =
         parent.isMemberExpression({ computed: false }) &&
         t.isIdentifier(parent.node.property, { name: 'uri' });
-      if (!readsUri && !spreadsNumericAsset(path)) return;
+      if (!readsUri && !spreadsNumericAsset(path)) {
+        typeAssetResolution(path);
+        return;
+      }
       if (readsUri) typeGuardedSource(path);
       path.node.callee = t.cloneNode(resolver);
       path.node.arguments.push(t.stringLiteral(readsUri ? 'uri' : 'spread'));
@@ -210,32 +233,122 @@ export function lowerImageAssets(program: NodePath<Program>): void {
   );
 }
 
+function isHostFactory(
+  scope: Scope,
+  name: string,
+  file: string,
+  state: IPackageState,
+): boolean {
+  const factory = scope.getBinding(name)?.path;
+  if (!factory?.isImportDefaultSpecifier()) return false;
+  const declaration = factory.parentPath.node;
+  if (!t.isImportDeclaration(declaration)) return false;
+  const target = resolveModule(file, declaration.source.value);
+  return (
+    target !== null && state.exportsOf.get(target)?.forwardsDefaultHost === true
+  );
+}
+
+function lowerWrappedHost(
+  binding: Binding,
+  file: string,
+  state: IPackageState,
+): void {
+  const { path } = binding;
+  if (!binding.constant || !path.isVariableDeclarator()) return;
+  const { init } = path.node;
+  if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return;
+  if (!isHostFactory(path.scope, init.callee.name, file, state)) return;
+  const [host] = init.arguments;
+  if (!t.isExpression(host)) return;
+  const original = unwrapCasts(host);
+  if (!t.isIdentifier(original)) return;
+  const native = nativeSpecOf(file, original.name, state.readFile);
+  const tag = hostTag(host, path.scope, state) ?? native?.viewName;
+  if (!tag) return;
+  init.arguments[0] = t.stringLiteral(tag);
+  projectScrollFactory(init, tag, file, state);
+  path.node.extra = { ...path.node.extra, forwardsHost: true };
+  if (!native) return;
+  // Registration survives pruning when the last component value becomes a tag
+  const program = path.scope.getProgramParent();
+  program.crawl();
+  if (
+    program.path.isProgram() &&
+    !program.getBinding(original.name)?.referenced
+  )
+    keepBareImport(program.path, original.name);
+}
+
+function isExportedComponent(
+  file: string,
+  binding: NodePath,
+  source: string,
+  state: IPackageState,
+): boolean {
+  if (!binding.isImportSpecifier()) return false;
+  const target = resolveModule(file, source);
+  const exported = target && state.exportsOf.get(target);
+  const name = importedNameOf(binding.node);
+  return (
+    !!exported &&
+    (exported.components.includes(name) ||
+      exported.componentValues?.includes(name) === true)
+  );
+}
+
+function isSvelteAnimatedTarget(
+  path: NodePath<CallExpression>,
+  name: string,
+  context: {
+    program: NodePath<Program>;
+    file: string;
+    state: IPackageState;
+    localComponents?: ReadonlySet<string>;
+  },
+): boolean {
+  const { program, file, state, localComponents } = context;
+  const resolved = path.scope.getBinding(name);
+  if (
+    localComponents?.has(name) &&
+    (!resolved || resolved.scope === program.scope)
+  )
+    return true;
+  const binding = resolved?.path;
+  const declaration = binding?.parentPath?.node;
+  if (!binding || !t.isImportDeclaration(declaration)) return false;
+  if (binding.isImportDefaultSpecifier()) {
+    return (
+      declaration.source.value.endsWith(state.sfcExtension) ||
+      nativeSpecOf(file, name, state.readFile) !== null
+    );
+  }
+  return isExportedComponent(file, binding, declaration.source.value, state);
+}
+
 export function lowerAnimatedImports(
   program: NodePath<Program>,
   file: string,
   state: IPackageState,
+  localComponents?: ReadonlySet<string>,
 ): void {
+  lowerNativeTagValues(program, state);
+  const forwardsVueHost =
+    state.target === PORT_TARGET.vueSfc || state.target === PORT_TARGET.vueTsx;
+  const forwardsCompiledHost =
+    state.target === PORT_TARGET.solid || state.target === PORT_TARGET.svelte;
+  if (forwardsVueHost || forwardsCompiledHost) {
+    for (const binding of Object.values(program.scope.bindings))
+      lowerWrappedHost(binding, file, state);
+  }
   if (state.target !== PORT_TARGET.svelte) return;
+  const context = { program, file, state, localComponents };
   program.traverse({
     CallExpression(path) {
       if (!isNativeMethod(path, 'Animated', 'createAnimatedComponent')) return;
       const [component] = path.node.arguments;
       if (!t.isIdentifier(component)) return;
-      const binding = path.scope.getBinding(component.name)?.path;
-      const declaration = binding?.parentPath?.node;
-      if (!binding?.isImportSpecifier() || !t.isImportDeclaration(declaration))
-        return;
-      const target = resolveModule(file, declaration.source.value);
-      const exported = target && state.exportsOf.get(target);
-      const name = importedNameOf(binding.node);
-      if (
-        !exported ||
-        !(
-          exported.components.includes(name) ||
-          exported.componentValues?.includes(name)
-        )
-      )
-        return;
+      if (!isSvelteAnimatedTarget(path, component.name, context)) return;
       // В Svelte движок привязывает анимируемые значения прямо к нативному узлу
       path.replaceWith(component);
     },

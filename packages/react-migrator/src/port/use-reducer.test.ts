@@ -1,4 +1,8 @@
 // `useReducer` is a state and a function that folds an action into it, which every target can say
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from '@babel/parser';
+import { effectScope } from '@vue/runtime-core';
 import { describe, expect, it } from 'vitest';
 import '../slow-compile.fixture';
 import { typecheckPort } from '../oracle/typecheck';
@@ -50,6 +54,51 @@ const NAMED_REDUCER = [
   '  return { total, add };',
   '}',
 ].join('\n');
+
+describe('useReducer in JavaScript', () => {
+  it('dispatches an action through a named reducer in Vue', async () => {
+    const ported = portSource('reducer-named-js-runtime', {
+      'index.js':
+        "import { useReducer } from 'react'; function fold(sum, step) { return sum + step; } export function useSteps() { const [total, add] = useReducer(fold, 0); return { total, add }; }",
+    });
+    const port: {
+      useSteps: () => { value: { total: number; add: (step: number) => void } };
+    } = await import(/* @vite-ignore */ join(ported.outDir, 'index.js'));
+    const state = effectScope().run(() => port.useSteps());
+    expect(state?.value.total).toBe(0);
+    state?.value.add(3);
+    expect(state?.value.total).toBe(3);
+  });
+
+  it.each(TARGETS)('keeps a named reducer valid JavaScript on %s', target => {
+    const ported = portSource(
+      `reducer-named-js-${target}`,
+      {
+        'index.js': "export { useSteps } from './steps';",
+        'steps.js':
+          "import { useReducer } from 'react'; function fold(sum, step) { return sum + step; } export function useSteps() { const [total, add] = useReducer(fold, 0); return { total, add }; }",
+      },
+      target,
+    );
+    expect(statusOf(ported, 'useSteps')).toBe('ported');
+    const source = readFileSync(join(ported.outDir, 'steps.js'), 'utf8');
+    expect(() => parse(source, { sourceType: 'module' })).not.toThrow();
+  });
+
+  it.each(TARGETS)('ports an untyped reducer to %s', target => {
+    const ported = portSource(
+      `reducer-plain-js-${target}`,
+      {
+        'index.js': "export { useSteps } from './steps';",
+        'steps.js':
+          "import { useReducer } from 'react'; export function useSteps() { const [total, add] = useReducer((sum, step) => sum + step, 0); return { total, add }; }",
+      },
+      target,
+    );
+    expect(statusOf(ported, 'useSteps')).toBe('ported');
+    expect(typecheckPort(ported.outDir, target)).toEqual([]);
+  });
+});
 
 describe.each([
   ['a reducer that takes no action', NO_ACTION, 'useTicks'],

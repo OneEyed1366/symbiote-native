@@ -1,4 +1,13 @@
 // `Children` and `cloneElement` of React, over what a kept class or reader holds as its children
+import {
+  RAW_TEXT_COMPONENT,
+  VOID_COMPONENT,
+  childrenOf,
+  isAnchor,
+  isSymbioteNode,
+  propsOf,
+} from '@symbiote-native/engine';
+import type { ISymbioteNode } from '@symbiote-native/engine';
 import { childKeyPath, keyPrefix, mappedChildKey } from './child-key';
 import { drawData, isDrawnElement, readElementKey } from './ported-component';
 import type { IDrawn } from './ported-component';
@@ -24,28 +33,90 @@ const isChildSource = (value: unknown): value is IChildSource =>
   value !== null &&
   CHILD_ITEMS in value;
 
-export const isValidElement = (value: unknown): value is ChildToken | IDrawn =>
+type IHostElement = ISymbioteNode & { readonly key?: string | null };
+
+// A drawn element sets `type`; a token or a live host node leaves it undefined
+type IElementMatch = (ChildToken | IDrawn | IHostElement) & {
+  readonly type?: string | object;
+};
+
+const isDataElement = (value: unknown): value is ChildToken | IDrawn =>
   isToken(value) || isDrawnElement(value);
 
-function elementKey(element: IElement): string | null {
+const isHostElement = (value: unknown): value is IHostElement =>
+  isSymbioteNode(value) &&
+  !isAnchor(value) &&
+  value.component !== VOID_COMPONENT &&
+  value.component !== RAW_TEXT_COMPONENT;
+
+export const isValidElement = (value: unknown): value is IElementMatch =>
+  isDataElement(value) || isHostElement(value);
+
+function elementKey(element: unknown): string | null {
   if (isToken(element)) return element.key;
   if (isDrawnElement(element)) return element.key ?? null;
-  return readElementKey(element);
+  return typeof element === 'object' && element !== null
+    ? readElementKey(element)
+    : null;
 }
 
-export function cloneElement<TElement extends IElement>(
+function propsOfChildElement(element: unknown): object {
+  return typeof element === 'object' &&
+    element !== null &&
+    'props' in element &&
+    typeof element.props === 'object' &&
+    element.props !== null
+    ? element.props
+    : {};
+}
+
+export function cloneElement<TElement extends IElement | IHostElement>(
   element: TElement,
-  extra?: Partial<TElement['props']>,
-): TElement;
-export function cloneElement(element: IElement, extra?: object): unknown {
+  extra?: TElement extends IElement
+    ? Partial<TElement['props']>
+    : IDrawn['props'],
+  ...extraChildren: unknown[]
+): TElement extends IHostElement ? IDrawn : TElement;
+export function cloneElement(
+  element: unknown,
+  extra?: object,
+  ...extraChildren: unknown[]
+): IElement;
+export function cloneElement(
+  element: unknown,
+  extra?: object,
+  ...extraChildren: unknown[]
+): unknown {
   const key = readElementKey(extra) ?? elementKey(element);
-  const props = { ...element.props, ...extra };
-  if (!isDrawnElement(element)) return new ChildToken(props, key);
-  const children =
-    extra && Object.hasOwn(extra, 'children')
-      ? Reflect.get(extra, 'children')
-      : element.children;
-  return drawData({ ...element, props, key, children });
+  const hasExtraChildren = extraChildren.length > 0;
+  const nextChildren =
+    extraChildren.length === 1 ? extraChildren[0] : extraChildren;
+  let source: IDrawn;
+  if (isHostElement(element)) {
+    source = {
+      type: element.component,
+      props: propsOf(element),
+      children: childrenOf(element),
+    };
+  } else if (isDrawnElement(element)) {
+    source = element;
+  } else {
+    const sourceProps = propsOfChildElement(element);
+    const tokenProps = hasExtraChildren
+      ? { ...sourceProps, ...extra, children: nextChildren }
+      : { ...sourceProps, ...extra };
+    return new ChildToken(tokenProps, key);
+  }
+  const props = hasExtraChildren
+    ? { ...source.props, ...extra, children: nextChildren }
+    : { ...source.props, ...extra };
+  let children: unknown = source.children;
+  if (hasExtraChildren) {
+    children = nextChildren;
+  } else if (extra && Object.hasOwn(extra, 'children')) {
+    children = Reflect.get(extra, 'children');
+  }
+  return drawData({ ...source, props, key, children });
 }
 
 export function indexDrawnChildren(
@@ -83,11 +154,14 @@ function flat(source: unknown, path: string, visit?: IVisit): unknown[] {
   const key =
     path || childKeyPath(element === null ? null : elementKey(element), 0, '');
   if (visit) return visit(source, key);
-  return [element === null ? source : withKey(element, key)];
+  return [isDataElement(source) ? withKey(source, key) : source];
 }
 
 // The callback picks the child type, so the runtime calls it via `Reflect.apply`
-type IRead<TResult> = (child: never, index: number) => TResult;
+type IRead<TChild = unknown, TResult = unknown> = (
+  child: TChild,
+  index: number,
+) => TResult;
 
 function mappedItems(mapped: unknown, child: unknown, key: string): unknown[] {
   if (mapped == null) return [];
@@ -95,12 +169,10 @@ function mappedItems(mapped: unknown, child: unknown, key: string): unknown[] {
     const prefix = keyPrefix(key);
     return flat(mapped, '', (item, nested) => {
       if (item === null) return [];
-      return [
-        isValidElement(item) ? withKey(item, `${prefix}${nested}`) : item,
-      ];
+      return [isDataElement(item) ? withKey(item, `${prefix}${nested}`) : item];
     });
   }
-  if (!isValidElement(mapped)) return [mapped];
+  if (!isDataElement(mapped)) return [mapped];
   const mappedKey = elementKey(mapped);
   const originalKey = isValidElement(child) ? elementKey(child) : null;
   return [withKey(mapped, mappedChildKey(key, originalKey, mappedKey))];
@@ -115,11 +187,11 @@ type IMapped<T, Seen = never> = T extends readonly (infer Item)[]
 type IMapResult<TSource, TResult> =
   TSource extends NonNullable<unknown> ? IMapped<TResult>[] : TSource;
 
-function mapChildren<TSource, TResult>(
+function mapChildren<TSource, TChild = unknown, TResult = unknown>(
   children: TSource,
-  read: IRead<TResult>,
+  read: IRead<TChild, TResult>,
 ): IMapResult<TSource, TResult>;
-function mapChildren(children: unknown, read: IRead<unknown>) {
+function mapChildren(children: unknown, read: IRead<never, unknown>) {
   if (children == null) return children;
   let index = 0;
   return flat(children, '', (child, key) =>
@@ -127,11 +199,42 @@ function mapChildren(children: unknown, read: IRead<unknown>) {
   );
 }
 
+const ONLY_CHILD_ERROR =
+  'React.Children.only expected to receive a single React element child.';
+
+function onlyChild<T>(children: T): T;
+function onlyChild(children: unknown): unknown {
+  if (isChildSource(children)) {
+    const items = children[CHILD_ITEMS];
+    if (Array.isArray(items)) {
+      if (items.length === 1 && isValidElement(items[0])) return items[0];
+      throw new Error(ONLY_CHILD_ERROR);
+    }
+    return onlyChild(items);
+  }
+  if (!isValidElement(children)) throw new Error(ONLY_CHILD_ERROR);
+  return children;
+}
+
+// A host carries its Fabric name in `component`, while a drawn element keeps its original type
+function onlyType(
+  children: unknown,
+): string | { name?: string; displayName?: string } {
+  const child = onlyChild(children);
+  if (isHostElement(child)) return child.component;
+  if (isDrawnElement(child)) return child.type;
+  return 'Unknown';
+}
+
 export const Children = {
+  onlyType,
   map: mapChildren,
-  forEach: (children: unknown, read: IRead<void>): void => {
+  forEach: <TChild = unknown>(
+    children: unknown,
+    read: IRead<TChild, void>,
+  ): void => {
     mapChildren(children, (child, index) => {
-      read(child, index);
+      Reflect.apply(read, undefined, [child, index]);
     });
   },
   count: (children: unknown): number => {
@@ -141,5 +244,6 @@ export const Children = {
     });
     return count;
   },
+  only: onlyChild,
   toArray: (children: unknown) => flat(children, ''),
 };

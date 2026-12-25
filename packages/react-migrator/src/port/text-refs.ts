@@ -12,8 +12,9 @@ import {
 } from './open-types.ts';
 import { REACT_MODULE } from './react-shapes.ts';
 
-export function refersToNativeText(
+export function refersToNativeInstance(
   site: NodePath,
+  imported: string,
   params?: TSTypeParameterInstantiation | null,
 ): boolean {
   const [argument] = params?.params ?? [];
@@ -21,10 +22,17 @@ export function refersToNativeText(
     return false;
   const { name } = argument.typeName;
   return (
-    isNativeImport(site.scope, name, 'Text') &&
+    isNativeImport(site.scope, name, imported) &&
     !hasLocalTypeDeclaration(site, name) &&
     !namesTypeParameter(site, t.tsTypeParameterInstantiation([argument]))
   );
+}
+
+export function refersToNativeText(
+  site: NodePath,
+  params?: TSTypeParameterInstantiation | null,
+): boolean {
+  return refersToNativeInstance(site, 'Text', params);
 }
 
 export function isInnerRef(site: NodePath): boolean {

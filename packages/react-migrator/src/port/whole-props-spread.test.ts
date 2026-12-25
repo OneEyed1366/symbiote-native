@@ -74,6 +74,24 @@ const REST_READ = [
   '}',
 ];
 
+const BODY_REST = [
+  ...HEAD,
+  'type IBoxProps = IProps & { suffix: string; onLayout?: () => void };',
+  'export function Box(props: IBoxProps) {',
+  '  const { suffix, ...rest } = props;',
+  '  const onLayout = () => props.onLayout?.();',
+  '  return <View {...rest} accessibilityHint={`${props.accessibilityLabel}${suffix}`} onLayout={onLayout} />;',
+  '}',
+];
+const REST_MUTATED = [
+  ...HEAD,
+  'export function Box(props: IProps) {',
+  '  const { testID, ...rest } = props;',
+  "  rest.nativeID = 'overwritten';",
+  '  return <View {...rest} testID={testID} accessibilityHint={props.nativeID} />;',
+  '}',
+];
+
 const RESPONDER_REST = [
   "import { View, type ViewProps } from 'react-native';",
   "import type { GestureResponderEvent } from 'react-native';",
@@ -155,6 +173,7 @@ describe.each(TARGETS)('props spread onto the root, in a %s port', target => {
     ['bare', BARE],
     ['read', READ],
     ['overridden', OVERRIDDEN],
+    ['body-rest', BODY_REST],
   ])('is ported where they are %s, and passes tsc', (label, source) => {
     const files = { 'index.tsx': source.join('\n') };
     const ported = portSource(`whole-${label}-${target}`, files, target);
@@ -165,6 +184,7 @@ describe.each(TARGETS)('props spread onto the root, in a %s port', target => {
 
   it.each([
     ['passed', PASSED],
+    ['rest-mutated', REST_MUTATED],
     ['earlier', EARLIER],
     ['shadowed', SHADOWED],
     ['defaulted', DEFAULTED],
@@ -187,11 +207,20 @@ const host = installRecordingFabric();
 describe('props spread onto the root, at run time', () => {
   afterEach(() => unmount(ROOT_TAG));
 
-  it.each([PORT_TARGET.vueSfc, PORT_TARGET.vueTsx])(
-    'reads and forwards a rest prop in %s',
-    async target => {
-      const source = { 'index.tsx': REST_READ.join('\n') };
-      const ported = portSource(`rest-read/${target}`, source, target);
+  it.each([
+    [PORT_TARGET.vueSfc, 'parameter', REST_READ],
+    [PORT_TARGET.vueTsx, 'parameter', REST_READ],
+    [PORT_TARGET.vueSfc, 'body', BODY_REST],
+    [PORT_TARGET.vueTsx, 'body', BODY_REST],
+  ] as const)(
+    'reads and forwards a rest prop in %s from the %s',
+    async (target, location, lines) => {
+      const source = { 'index.tsx': lines.join('\n') };
+      const ported = portSource(
+        `rest-read/${location}/${target}`,
+        source,
+        target,
+      );
       const entry = target === PORT_TARGET.vueTsx ? 'index.tsx' : 'index.ts';
       const { Box }: { Box: Component } = await import(
         /* @vite-ignore */ `${ported.outDir}/${entry}`

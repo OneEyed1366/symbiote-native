@@ -8,7 +8,6 @@ import type {
   Node,
   Statement,
   TSPropertySignature,
-  TSType,
 } from '@babel/types';
 import { babelTypes as t, someNode } from '../source-graph.ts';
 import { shorthandProperty } from './codegen.ts';
@@ -22,11 +21,12 @@ import {
 } from './react-shapes.ts';
 import type { IReactApi } from './react-shapes.ts';
 import { effectOn } from './vue-sfc/render-checks.ts';
+import { onceStatements } from './class-constructor.ts';
+import { heldElement, typeDelegatedRefs } from './delegated-refs.ts';
 
 export const DEFAULT_PROPS = 'defaultProps';
 export const RENDER = 'render';
 const CREATE_REF = 'createRef';
-const ELEMENT_REF = 'ElementRef';
 const CURRENT = 'current';
 const REF = 'ref';
 const CONSTRUCTOR: ClassMethod['kind'] = 'constructor';
@@ -56,16 +56,43 @@ const TOLD: ReadonlySet<string> = new Set<ILifecycle>([
   'componentWillUnmount',
 ]);
 
+const isSpreadDefaults = (node: Node): boolean =>
+  isStaticField(node, DEFAULT_PROPS) &&
+  t.isObjectExpression(node.value) &&
+  node.value.properties.some(each => t.isSpreadElement(each));
+
+const isStaticHelper = (node: Node): boolean => {
+  if (t.isClassMethod(node, { static: true, kind: 'method' })) return true;
+  if (!t.isClassProperty(node) || !node.static) return false;
+  const name = memberName(node);
+  return (
+    name !== DEFAULT_PROPS &&
+    name !== DISPLAY_NAME &&
+    isFunctionValue(node.value)
+  );
+};
+
 export function lifecycleOf(declaration: ClassDeclaration) {
-  const names = declaration.body.body
-    .map(memberName)
-    .filter(name => NO_TWIN.has(name));
+  const { body } = declaration.body;
+  const names = body.map(memberName).filter(name => NO_TWIN.has(name));
   // `createRef` has no runtime in a kept class either
   const hasRef = someNode(declaration, each =>
     t.isIdentifier(each, { name: CREATE_REF }),
   );
+  const hasConstructorState = someNode(
+    declaration,
+    each =>
+      (t.isAssignmentExpression(each) &&
+        thisMemberName(each.left) === 'state') ||
+      thisMemberName(each) === 'setState',
+  );
   return {
-    told: names.filter(name => TOLD.has(name)),
+    told: [
+      ...names.filter(name => TOLD.has(name)),
+      ...(!names.includes('state') && hasConstructorState ? ['state'] : []),
+      ...(body.some(isSpreadDefaults) ? [DEFAULT_PROPS] : []),
+      ...(body.some(isStaticHelper) ? ['static'] : []),
+    ],
     untold: [
       ...names.filter(name => !TOLD.has(name)),
       ...(hasRef ? [CREATE_REF] : []),
@@ -81,44 +108,6 @@ export type IClassParts = {
   members: { name: string; node: IMemberNode }[];
   onMount: Statement[];
 };
-
-// What a constructor does besides `super` and `.bind(this)` runs once, its `props` read as
-// `this.props`. One that touches `this` otherwise is no such code, so null
-function onceStatements(member: NodePath<ClassMethod>): Statement[] | null {
-  const { body, params } = member.node;
-  const own = body.body.filter(statement => {
-    if (!t.isExpressionStatement(statement)) return true;
-    const { expression } = statement;
-    if (t.isCallExpression(expression)) return !t.isSuper(expression.callee);
-    if (
-      !t.isAssignmentExpression(expression) ||
-      !t.isCallExpression(expression.right)
-    )
-      return true;
-    const { callee } = expression.right;
-    return (
-      !t.isMemberExpression(callee) ||
-      !t.isIdentifier(callee.property, { name: 'bind' })
-    );
-  });
-  const isBound = own.some(statement =>
-    someNode(
-      statement,
-      each => t.isThisExpression(each) || t.isReturnStatement(each),
-    ),
-  );
-  if (isBound) return null;
-  const [param] = params;
-  const binding = t.isIdentifier(param)
-    ? member.scope.getBinding(param.name)
-    : undefined;
-  for (const reference of binding?.referencePaths ?? []) {
-    reference.replaceWith(
-      t.memberExpression(t.thisExpression(), t.identifier('props')),
-    );
-  }
-  return own;
-}
 
 const memberName = (node: Node): string =>
   'key' in node && t.isIdentifier(node.key) ? node.key.name : 'of this kind';
@@ -161,15 +150,17 @@ const isStaticField = (node: Node, name: string): node is ClassProperty =>
 export function readClass(
   declaration: NodePath<ClassDeclaration>,
 ): IClassParts {
-  let render: NodePath<ClassMethod> | null = null;
   let declared: Expression | null = t.objectExpression([]);
   let onMount: Statement[] = [];
+  let render: NodePath<ClassMethod> | null = null;
   const others: Node[] = [];
   for (const member of declaration.get('body').get('body')) {
     const { node } = member;
     const isConstructor =
       member.isClassMethod() && member.node.kind === CONSTRUCTOR;
-    const once = isConstructor ? onceStatements(member) : null;
+    const once = isConstructor
+      ? onceStatements(member, declaration.node)
+      : null;
     if (once !== null) {
       onMount = once;
       member.remove();
@@ -238,13 +229,6 @@ function readOf(member: IMember): Expression {
     isCalled(member) || t.isIdentifier(factory, { name: CREATE_REF });
   const name = t.identifier(member.local);
   return isNamed ? name : t.memberExpression(name, t.identifier(CURRENT));
-}
-
-// A `createRef()` box typed `ElementRef<X>` is annotated with the type of what it holds
-function heldElement(written: TSType | null): TSType | null {
-  const name = t.isTSTypeReference(written) ? written.typeName : null;
-  const bare = t.isTSQualifiedName(name) ? name.right : name;
-  return t.isIdentifier(bare, { name: ELEMENT_REF }) ? written : null;
 }
 
 // What a member turns into: a method as a hoisted function, which a field may take, a field as
@@ -381,63 +365,6 @@ export type ILowered = {
   statements: Statement[];
   ref: { name: string; wrapper: string; type: string | null } | null;
 };
-
-// Для `ElementRef<any>` берём только вызовы без аргументов, результат которых класс игнорирует
-function typeDelegatedRefs(
-  declaration: NodePath<ClassDeclaration>,
-  members: ReadonlyMap<string, IMember>,
-): void {
-  const handles = new Map<string, Set<string>>();
-  declaration.traverse({
-    OptionalCallExpression({ node, parent }) {
-      if (!t.isExpressionStatement(parent) || node.arguments.length !== 0)
-        return;
-      const { callee } = node;
-      if (
-        !t.isOptionalMemberExpression(callee) ||
-        callee.computed ||
-        !t.isIdentifier(callee.property)
-      )
-        return;
-      const box = callee.object;
-      if (
-        !t.isMemberExpression(box, { computed: false }) ||
-        !t.isIdentifier(box.property, { name: CURRENT })
-      )
-        return;
-      const field = thisMemberName(box.object);
-      if (!field) return;
-      const methods = handles.get(field) ?? new Set<string>();
-      methods.add(callee.property.name);
-      handles.set(field, methods);
-    },
-  });
-  for (const member of members.values()) {
-    const methods = handles.get(member.name);
-    if (!methods || !t.isClassProperty(member.node)) continue;
-    const annotation = member.node.typeAnnotation;
-    if (!t.isTSTypeAnnotation(annotation)) continue;
-    const type = heldElement(annotation.typeAnnotation);
-    if (
-      !t.isTSTypeReference(type) ||
-      !t.isTSAnyKeyword(type.typeParameters?.params[0])
-    )
-      continue;
-    const signatures = Array.from(methods, name =>
-      t.tsMethodSignature(
-        t.identifier(name),
-        null,
-        [],
-        t.tsTypeAnnotation(t.tsVoidKeyword()),
-      ),
-    );
-    const value = member.node.value;
-    if (t.isCallExpression(value) && !value.typeParameters)
-      value.typeParameters = t.tsTypeParameterInstantiation([
-        t.tsTypeLiteral(signatures),
-      ]);
-  }
-}
 
 // Rewrites each `this.member`, then lists fields, methods and the handle of the public ones
 export function lowerMembers(

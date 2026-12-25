@@ -1,0 +1,149 @@
+// Cohesive statement handlers split from `statements.ts` to keep both files small
+import type { NodePath } from '@babel/traverse';
+import type { Statement } from '@babel/types';
+import { babelTypes as t } from '../../source-graph.ts';
+import { printCode } from '../codegen.ts';
+import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
+import { isHookName } from '../react-shapes.ts';
+import type { ITsxComponentInput } from '../vue-tsx/component.ts';
+import { rewriteComposable } from './composables.ts';
+import { rewriteStoreFactory } from './external-store.ts';
+import { effectRenderChecks } from './render-checks.ts';
+import { isListedExport } from './sfc-imports.ts';
+import { declaredName } from './statement-forms.ts';
+import type { IFileRun } from './statement-forms.ts';
+
+type IFactorySource = Pick<ITsxComponentInput, 'file' | 'readFile' | 'tagOf'>;
+type ILedgerRun = Pick<IFileRun, 'file' | 'components' | 'entries'>;
+
+const LEDGER_LABEL_LENGTH = 60;
+
+// What a static member stood for is reached by its own name from here on
+function exportByName(
+  statement: NodePath<Statement>,
+  name: string,
+  run: IFileRun,
+): void {
+  const site = run.components.find(each => each.name === name);
+  if (site !== undefined) {
+    site.isExported = true;
+    return;
+  }
+  const declared = statement.scope.getBinding(name)?.path;
+  if (declared?.isImportSpecifier() || declared?.isImportDefaultSpecifier()) {
+    const specifier = t.exportSpecifier(t.identifier(name), t.identifier(name));
+    if (!isListedExport(run.program.node, name))
+      statement.insertBefore(t.exportNamedDeclaration(null, [specifier]));
+    return;
+  }
+  const target = declared?.isVariableDeclarator()
+    ? declared.parentPath
+    : declared;
+  if (!target?.isDeclaration())
+    return refuse(`${name} is no declaration of this module`);
+  if (!target.parentPath?.isExportNamedDeclaration())
+    target.replaceWith(t.exportNamedDeclaration(target.node));
+}
+
+// `Bar.reset = reset` hangs a function on a component, which a file of its own cannot carry
+export function dropComponentStatic(
+  statement: NodePath<Statement>,
+  run: IFileRun,
+): string[] | null {
+  const expression = statement.isExpressionStatement()
+    ? statement.node.expression
+    : null;
+  if (!t.isAssignmentExpression(expression)) return null;
+  const { left, right } = expression;
+  if (
+    !t.isMemberExpression(left) ||
+    !t.isIdentifier(left.object) ||
+    !t.isIdentifier(left.property)
+  )
+    return null;
+  const owner = left.object.name;
+  const component = run.components.find(site => site.name === owner);
+  if (!component) return null;
+  const member = `${owner}.${left.property.name}`;
+  if (!t.isIdentifier(right))
+    return refuse(`${member} is no function of this module: no rule`);
+  exportByName(statement, right.name, run);
+  const { body } = run.program.node;
+  if (
+    component.isDefault ||
+    body.some(
+      node =>
+        t.isExportDefaultDeclaration(node) &&
+        t.isIdentifier(node.declaration, { name: owner }),
+    )
+  )
+    (run.defaultStatics ??= new Set()).add(right.name);
+  statement.remove();
+  return [`${member} is the export ${right.name}`];
+}
+
+// A hook, a factory, or markup no rule takes: kept apart so `portStatement` reads as its steps
+export function portByShape(
+  declaration: NodePath<Statement>,
+  run: IFileRun,
+  holdsJsx: boolean,
+  factorySource?: IFactorySource,
+): string[] {
+  const { react, moduleApis: vueApis, runtime, reactivity } = run;
+  const rules = { react, vueApis, runtime, reactivity };
+  if (
+    declaration.isFunctionDeclaration() &&
+    isHookName(declaration.node.id?.name ?? '')
+  ) {
+    effectRenderChecks(declaration.node, react);
+    rewriteComposable(declaration, rules);
+    return [];
+  }
+  if (!holdsJsx) {
+    if (declaration.isFunctionDeclaration())
+      rewriteStoreFactory(declaration, rules);
+    return [];
+  }
+  if (declaration.isFunctionDeclaration())
+    return run.portFactory(declaration, rules, factorySource);
+  return refuse('JSX outside a component or a component factory: no rule');
+}
+
+function record(
+  run: ILedgerRun,
+  name: string,
+  notes: string[],
+  reason?: string,
+): void {
+  const status =
+    reason === undefined ? PORT_STATUS.ported : PORT_STATUS.refused;
+  run.entries.push({
+    file: run.file,
+    name,
+    status,
+    ...(reason ? { reason } : {}),
+    notes,
+  });
+}
+
+// A refusal drops the whole statement and lands in the ledger with its reason
+export function guarded(
+  run: ILedgerRun,
+  statement: NodePath<Statement>,
+  work: () => string[],
+): void {
+  const name = declaredName(statement.node);
+  try {
+    const notes = work();
+    const isCollected = run.components.some(
+      site => site.statement === statement,
+    );
+    if (name !== '' && !isCollected) record(run, name, notes);
+  } catch (error) {
+    if (!(error instanceof PortRefusal)) throw error;
+    const label =
+      name || printCode(statement.node).slice(0, LEDGER_LABEL_LENGTH);
+    record(run, label, [], error.message);
+    statement.remove();
+  }
+}

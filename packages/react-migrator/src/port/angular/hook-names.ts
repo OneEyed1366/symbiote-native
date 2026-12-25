@@ -1,8 +1,8 @@
 // A package's own hooks take the name an Angular developer expects: `useX` is `injectX`
 import type { NodePath } from '@babel/traverse';
-import type { Program, Statement } from '@babel/types';
+import type { Identifier, Program, Statement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { isHookName } from '../react-shapes.ts';
+import { isHookName, TYPE_ONLY } from '../react-shapes.ts';
 
 const HOOK_PREFIX = /^use/;
 const OWN_MODULE = '.';
@@ -32,6 +32,38 @@ function declaredHere(program: NodePath<Program>): string[] {
 export const injectedHookName = (name: string): string =>
   name.replace(HOOK_PREFIX, 'inject');
 
+function isUncomputedKey(path: NodePath<Identifier>): boolean {
+  const KEY = 'key';
+  const parent = path.parentPath;
+  if (path.key !== KEY) return false;
+  if (t.isObjectProperty(parent.node) || t.isObjectMethod(parent.node))
+    return !parent.node.computed;
+  return parent.isTSPropertySignature() || parent.isTSMethodSignature();
+}
+
+function renameHookIdentifier(
+  path: NodePath<Identifier>,
+  names: ReadonlySet<string>,
+): void {
+  const name = path.node.name;
+  if (!names.has(name)) return;
+  if (isUncomputedKey(path)) {
+    const parent = path.parentPath;
+    if (parent.isObjectProperty() && parent.node.shorthand) {
+      parent.node.key = t.identifier(name);
+      parent.node.shorthand = false;
+    }
+    return;
+  }
+  const parent = path.parentPath;
+  if (parent.isImportSpecifier() && path.key === 'imported') {
+    const declaration = parent.parentPath.node;
+    if (!t.isImportDeclaration(declaration)) return;
+    if (!declaration.source.value.startsWith(OWN_MODULE)) return;
+  }
+  path.node.name = injectedHookName(name);
+}
+
 // Every identifier of a renamed hook, so its export keeps no old name behind
 export function renameHooks(program: NodePath<Program>): void {
   program.scope.crawl();
@@ -40,9 +72,25 @@ export function renameHooks(program: NodePath<Program>): void {
     [...declaredHere(program), ...shared].filter(isHookName),
   );
   program.traverse({
-    Identifier: path => {
-      if (names.has(path.node.name))
-        path.node.name = injectedHookName(path.node.name);
+    Identifier: path => renameHookIdentifier(path, names),
+    ExportNamedDeclaration(path) {
+      const { source, specifiers, exportKind } = path.node;
+      if (
+        source?.value !== '@symbiote-native/reanimated/angular' ||
+        exportKind === TYPE_ONLY
+      )
+        return;
+      for (const specifier of specifiers) {
+        if (
+          !t.isExportSpecifier(specifier) ||
+          specifier.exportKind === TYPE_ONLY
+        )
+          continue;
+        const { exported } = specifier;
+        if (t.isIdentifier(exported) && isHookName(exported.name))
+          specifier.exported = t.identifier(injectedHookName(exported.name));
+      }
+      path.skip();
     },
   });
 }

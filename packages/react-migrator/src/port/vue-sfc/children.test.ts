@@ -71,3 +71,99 @@ it('assigns positional keys without collapsing repeated keys from different chil
     null,
   ]);
 });
+
+it('replaces cloned element children when called with extra child arguments', async () => {
+  const ported = portSource(
+    'vue-clone-children',
+    {
+      'index.ts':
+        "import { cloneElement } from 'react'; export const clone = cloneElement;",
+    },
+    PORT_TARGET.vueSfc,
+  );
+  const { clone } = await import(
+    /* @vite-ignore */ join(ported.outDir, ported.entryOut)
+  );
+  const original = h('view', { id: 'a' }, [h('text', 'old')]);
+  const single = h('text', 'new');
+  const replacedSingle: VNode = clone(original, { id: 'b' }, single);
+  expect(replacedSingle.props?.id).toBe('b');
+  expect(replacedSingle.children).toEqual([single]);
+  expect(replacedSingle.shapeFlag & 16).toBe(16);
+
+  const replacedMany: VNode = clone(
+    original,
+    { id: 'c' },
+    h('text', '1'),
+    h('text', '2'),
+  );
+  expect(replacedMany.props?.id).toBe('c');
+  expect(Array.isArray(replacedMany.children)).toBe(true);
+  expect((replacedMany.children as VNode[]).length).toBe(2);
+  expect(replacedMany.shapeFlag & 16).toBe(16);
+
+  const replacedText: VNode = clone(original, { id: 'd' }, 'hello');
+  expect(replacedText.props?.id).toBe('d');
+  expect(replacedText.children).toBe('hello');
+  expect(replacedText.shapeFlag & 8).toBe(8);
+});
+
+it('keeps children readable and re-clonable through props.children like React', async () => {
+  const ported = portSource(
+    'vue-clone-props-children',
+    {
+      'index.ts':
+        "import { Children, cloneElement } from 'react'; export const clone = cloneElement; export const only = Children.only;",
+    },
+    PORT_TARGET.vueSfc,
+  );
+  const { clone, only } = await import(
+    /* @vite-ignore */ join(ported.outDir, ported.entryOut)
+  );
+
+  const inner = h('text', 'inner');
+  const original = h('view', { id: 'a' }, [inner]);
+  const cloned: VNode & { props: Record<string, unknown> } = clone(original, {
+    collapsable: false,
+  });
+  const reCloned: VNode = clone(
+    cloned,
+    { collapsable: false },
+    cloned.props.children,
+  );
+  expect(Array.isArray(reCloned.children)).toBe(true);
+  expect((reCloned.children as VNode[])[0]).toBe(inner);
+
+  const Host = () => null;
+  const componentChild = h(Host, {}, { default: () => [h('text', 'slot')] });
+  const slotCloned: VNode & { props: Record<string, unknown> } = clone(
+    componentChild,
+    {},
+  );
+  const slotOnly: VNode = only(slotCloned.props.children);
+  expect(slotOnly.type).toBe('text');
+  const slotReCloned: VNode = clone(
+    slotCloned,
+    {},
+    slotOnly ? only(slotCloned.props.children) : null,
+  );
+  expect(Array.isArray(slotReCloned.children)).toBe(true);
+});
+
+it('turns a function extra child into a Vue slots object instead of an array of functions', async () => {
+  const ported = portSource(
+    'vue-clone-fn-children',
+    {
+      'index.ts':
+        "import { cloneElement } from 'react'; export const clone = cloneElement;",
+    },
+    PORT_TARGET.vueSfc,
+  );
+  const { clone } = await import(
+    /* @vite-ignore */ join(ported.outDir, ported.entryOut)
+  );
+  const fn = () => [h('text', 'from-slot')];
+  const cloned: VNode = clone(h('view', {}, [h('text', 'old')]), {}, fn);
+  expect(cloned.shapeFlag & 32).toBe(32);
+  expect(cloned.shapeFlag & 16).toBe(0);
+});

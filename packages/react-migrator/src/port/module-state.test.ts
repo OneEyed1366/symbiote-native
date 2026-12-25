@@ -22,6 +22,29 @@ const FILES = {
   ].join('\n'),
 };
 
+it.each([PORT_TARGET.vueSfc, PORT_TARGET.svelte])(
+  'keeps the imported type of a lazily initialized module variable in %s',
+  target => {
+    const port = portSource(
+      `module-state-types/${target}`,
+      {
+        'names.ts': 'export const first = "first";',
+        'index.tsx': `
+          import { View } from 'react-native';
+          import type { first as initial } from './names';
+          let cached: typeof initial | undefined;
+          export function Tag() {
+            if (!cached) cached = 'first';
+            return <View testID={cached} />;
+          }`,
+      },
+      target,
+    );
+    expect(statusOf(port, 'Tag')).toBe('ported');
+    expect(typecheckPort(port.outDir, target)).toEqual([]);
+  },
+);
+
 const ROOT_TAG = 90_850;
 const fabric = installRecordingFabric();
 const tick = (): Promise<void> =>

@@ -4,11 +4,16 @@ import type {
   BlockStatement,
   Expression,
   Function as IFunction,
+  JSXElement,
   Node,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { containsJsx, memoBody } from '../react-shapes.ts';
 import type { IReactBindings } from '../react-shapes.ts';
+import { dataCall, hCall, lowerLocalJsxHelpers } from '../kept-elements.ts';
+import type { ITag } from './template-attributes.ts';
+import type { IHookRules } from './hook-rules.ts';
+import { PORT_RUNTIME, VUE_API } from './runtime-names.ts';
 
 // A function that returns markup is a render helper, which is drawn by calling it
 function isDrawing(node: Expression): boolean {
@@ -60,6 +65,8 @@ function onlyDrawnUse(
 export function inlineMarkupLocals(
   fn: NodePath<IFunction>,
   react: IReactBindings,
+  render: (value: Expression) => Expression | null = value =>
+    isDrawing(value) ? value : null,
 ): void {
   const body = fn.get('body');
   if (!body.isBlockStatement()) return;
@@ -69,13 +76,32 @@ export function inlineMarkupLocals(
     const [declarator, ...more] = statement.node.declarations;
     if (!declarator?.init || more.length > 0 || !t.isIdentifier(declarator.id))
       continue;
-    const drawn = memoValue(declarator.init, react);
-    const use = isDrawing(drawn)
-      ? onlyDrawnUse(body, declarator.id.name, fn.node)
-      : null;
+    const drawn = render(memoValue(declarator.init, react));
+    if (!drawn) continue;
+    const use = onlyDrawnUse(body, declarator.id.name, fn.node);
     // `onlyDrawnUse` has just crawled the scope, so its bindings are current
     if (!use || !readsOnlyConstants(drawn, body.scope)) continue;
     use.replaceWith(drawn);
     statement.remove();
   }
+}
+
+export function lowerBodyRenderHelpers(
+  fn: NodePath<IFunction>,
+  tagOf: (name: JSXElement['openingElement']['name']) => ITag,
+  rules: IHookRules,
+  isData: boolean,
+): void {
+  const body = fn.get('body');
+  if (!body.isBlockStatement()) return;
+  const program = body.scope.getProgramParent().path;
+  if (!program.isProgram()) return;
+  const lowered = lowerLocalJsxHelpers(
+    body,
+    { tagOf, react: rules.react, program },
+    isData ? dataCall : hCall,
+  );
+  if (lowered === 0) return;
+  if (isData) rules.runtime.add(PORT_RUNTIME.drawData);
+  else rules.vueApis.add(VUE_API.h);
 }

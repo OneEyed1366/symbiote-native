@@ -7,6 +7,7 @@ import type {
   TSType,
 } from '@babel/types';
 import { babelTypes as t } from '../source-graph.ts';
+import { apiCall } from './codegen.ts';
 import { blockBody } from './vue-sfc/component.ts';
 import { PORT_RUNTIME } from './vue-sfc/hooks.ts';
 import type { IPortRuntime, IReactivity } from './vue-sfc/hooks.ts';
@@ -72,8 +73,7 @@ export function copiedStateCall(
   runtime: Set<IPortRuntime>,
   start: Expression[],
 ): CallExpression {
-  runtime.add(PORT_RUNTIME.createState);
-  return t.callExpression(t.identifier(PORT_RUNTIME.createState), start);
+  return apiCall(runtime, PORT_RUNTIME.createState, start);
 }
 
 export type IPairDialect = Pick<

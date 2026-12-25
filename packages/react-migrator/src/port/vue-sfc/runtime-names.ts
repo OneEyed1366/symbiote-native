@@ -13,6 +13,9 @@ export const VUE_API = {
   useSlots: 'useSlots',
   useAttrs: 'useAttrs',
   useTemplateRef: 'useTemplateRef',
+  getCurrentInstance: 'getCurrentInstance',
+  onBeforeUpdate: 'onBeforeUpdate',
+  onMounted: 'onMounted',
 } as const;
 export type IVueApi = (typeof VUE_API)[keyof typeof VUE_API];
 export const VUE_TYPE_APIS: ReadonlySet<IVueApi> = new Set([
@@ -31,6 +34,7 @@ export const PORT_RUNTIME = {
   hostRefProp: 'bindHostRefProp',
   forwardHostRefProp: 'forwardHostRefProp',
   nativeView: 'NativeView',
+  drawerLayout: 'DrawerLayout',
   mergeProps: 'mergeProps',
   createState: 'createState',
   setter: 'createSetter',

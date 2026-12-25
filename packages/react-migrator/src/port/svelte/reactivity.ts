@@ -25,8 +25,60 @@ const DERIVED_BY = 'by';
 const rune = (name: string, method: string) =>
   t.memberExpression(t.identifier(name), t.identifier(method));
 
+const METHOD_KIND = 'method';
+
+const isCallbackProperty = (
+  prop: ObjectExpression['properties'][number],
+): boolean =>
+  (t.isObjectProperty(prop) &&
+    !prop.computed &&
+    (t.isArrowFunctionExpression(prop.value) ||
+      t.isFunctionExpression(prop.value))) ||
+  (t.isObjectMethod(prop) && !prop.computed && prop.kind === METHOD_KIND);
+
+function tryRewriteHandlerObject(
+  body: ObjectExpression,
+): ObjectExpression | null {
+  if (!body.properties.some(isCallbackProperty)) return null;
+  const properties: ObjectExpression['properties'] = [];
+  for (const prop of body.properties) {
+    if (isCallbackProperty(prop)) {
+      properties.push(prop);
+      continue;
+    }
+    if (t.isObjectMethod(prop) && prop.kind !== METHOD_KIND) {
+      properties.push(prop);
+      continue;
+    }
+    if (!t.isObjectProperty(prop) || prop.computed) return null;
+    if (!t.isExpression(prop.key) || !t.isExpression(prop.value)) return null;
+    const key = t.isIdentifier(prop.key)
+      ? t.identifier(prop.key.name)
+      : t.cloneNode(prop.key, true);
+    properties.push(
+      t.objectMethod(
+        'get',
+        key,
+        [],
+        t.blockStatement([t.returnStatement(prop.value)]),
+      ),
+    );
+  }
+  return t.objectExpression(properties);
+}
+
 function boxOf(value: Parameters<IReactivity['box']>[0]): ObjectExpression {
   const { body } = value;
+  // A getter loses the listener's contextual parameter types, the closure reads live state itself
+  if (t.isArrowFunctionExpression(body) || t.isFunctionExpression(body))
+    return t.objectExpression([t.objectProperty(t.identifier(CURRENT), body)]);
+  if (t.isObjectExpression(body)) {
+    const rewritten = tryRewriteHandlerObject(body);
+    if (rewritten)
+      return t.objectExpression([
+        t.objectProperty(t.identifier(CURRENT), rewritten),
+      ]);
+  }
   const block = t.isBlockStatement(body)
     ? body
     : t.blockStatement([t.returnStatement(body)]);
@@ -46,7 +98,17 @@ export function svelteReactivity(
   };
   return {
     elementType: () => t.tsUnionType([snippetType(), drawnElementType()]),
-    childType: () => t.tsUnionType([snippetType(), t.tsUndefinedKeyword()]),
+    childType: () =>
+      t.tsUnionType([
+        snippetType(),
+        t.tsUndefinedKeyword(),
+        t.tsStringKeyword(),
+        t.tsNullKeyword(),
+        t.tsBooleanKeyword(),
+        t.tsNumberKeyword(),
+        t.tsBigIntKeyword(),
+      ]),
+    childSlotType: snippetType,
     read: (holder: Expression) =>
       t.memberExpression(holder, t.identifier(CURRENT)),
     local: holder => holder,
@@ -69,8 +131,28 @@ export function svelteReactivity(
     box: boxOf,
     componentType: props =>
       importedType(SVELTE_MODULE, SVELTE_API.component, props),
+    // Каст хост-компонента: `svelte2tsx` проверяет `props` строже, чем JSX в React
+    componentCastType: props =>
+      importedType(
+        SVELTE_MODULE,
+        SVELTE_API.component,
+        t.tsIntersectionType([
+          t.tsTypeReference(
+            t.identifier('Partial'),
+            t.tsTypeParameterInstantiation([props]),
+          ),
+          t.tsTypeReference(
+            t.identifier('Record'),
+            t.tsTypeParameterInstantiation([
+              t.tsStringKeyword(),
+              t.tsUnknownKeyword(),
+            ]),
+          ),
+        ]),
+      ),
     hasContextConsumer: true,
     isChildrenProp: true,
+    isRefProp: true,
     hasChildRegistry: true,
     hasChildReads: true,
     hasTypedElements: true,
@@ -88,5 +170,14 @@ export function svelteReactivity(
   };
 }
 
-export const svelteImportLines = (apis: ReadonlySet<ISvelteApi>): string[] =>
-  frameworkImportLines(apis, TYPE_APIS, SVELTE_MODULE);
+export const svelteImportLines = (
+  apis: ReadonlySet<ISvelteApi>,
+  typeNames?: ReadonlySet<string>,
+): string[] => {
+  const used = typeNames
+    ? new Set(
+        [...apis].filter(name => !TYPE_APIS.has(name) || typeNames.has(name)),
+      )
+    : apis;
+  return frameworkImportLines(used, TYPE_APIS, SVELTE_MODULE);
+};

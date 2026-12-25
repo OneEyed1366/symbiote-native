@@ -15,6 +15,15 @@ import { babelTypes as t } from '../../source-graph.ts';
 import { snapshotReads } from '../pair-reactivity.ts';
 import { PROPS } from '../react-shapes.ts';
 import { hostNodeType, refPropsType } from '../react-types.ts';
+import { forwardCallback } from './callback-forwarding.ts';
+import {
+  bindHookRefs,
+  dynamicRefType,
+  forwardMergedRef,
+  forwardRefAttribute,
+  refAttributeTarget,
+  rewriteRefPropReads,
+} from './hook-ref.ts';
 import { unmergeRefs } from '../vue-sfc/merged-refs.ts';
 import {
   boundName,
@@ -33,17 +42,8 @@ import {
   typeHostRefs,
 } from '../vue-sfc/host-refs.ts';
 import { declareHandle } from '../vue-sfc/imperative-handle.ts';
-import {
-  TAG_KIND,
-  isHostTag,
-  isRefAttribute,
-  spreadsName,
-} from '../vue-sfc/template.ts';
-import {
-  dropForwardedRef,
-  rewritePropReads,
-  withViewChoices,
-} from '../vue-tsx/component.ts';
+import { TAG_KIND, isRefAttribute } from '../vue-sfc/template.ts';
+import { rewritePropReads, withViewChoices } from '../vue-tsx/component.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { keepFollowed, rewriteSolidElement } from './jsx-element.ts';
 import { SOLID_API, solidRefType } from './reactivity.ts';
@@ -53,28 +53,6 @@ const CHILDREN = 'children';
 const REF = 'ref';
 const HOST_MODULE = '@symbiote-native/solid';
 export const SOLID_REF_NOTE = 'the forwarded ref is the `ref` prop';
-
-// A rest spread on the same element carries the caller's `ref`, else it is read off the props
-function forwardRefAttribute(
-  path: NodePath<JSXAttribute>,
-  props: IProps,
-  forwarded: () => Expression,
-) {
-  const element = path.parentPath.parentPath?.node;
-  const isCarried =
-    t.isJSXElement(element) && spreadsName(element, props.restName);
-  const { value } = path.node;
-  const ref = t.isJSXExpressionContainer(value) ? value.expression : null;
-  const isForwarded =
-    isRefAttribute(path.node) &&
-    t.isIdentifier(ref, { name: props.refName ?? undefined });
-  if (isCarried || !isForwarded || props.refName === null) {
-    dropForwardedRef(path, props.refName);
-    return false;
-  }
-  path.node.value = t.jsxExpressionContainer(forwarded());
-  return true;
-}
 
 function forwardNamedRef(
   path: NodePath<JSXAttribute>,
@@ -104,11 +82,9 @@ function bindRefProp(
   input: ITsxComponentInput,
   props: IProps,
 ): boolean {
-  if (!isRefAttribute(path.node)) return false;
-  const { value } = path.node;
-  if (!t.isJSXExpressionContainer(value) || !t.isIdentifier(value.expression))
-    return false;
-  const ref = value.expression;
+  const target = refAttributeTarget(path, input);
+  if (target === null) return false;
+  const { ref, tag } = target;
   if (path.scope.getBinding(ref.name)?.scope !== input.fn.scope) return false;
   if (
     !props.kept.some(
@@ -117,10 +93,7 @@ function bindRefProp(
     )
   )
     return false;
-  const opening = path.parentPath.node;
-  if (!t.isJSXOpeningElement(opening)) return false;
-  const tag = input.tagOf(opening.name);
-  if (tag.kind === TAG_KIND.provider || !isHostTag(tag)) return false;
+  if (tag.kind === TAG_KIND.provider) return false;
   input.rules.runtime.add(PORT_RUNTIME.hostRefProp);
   const read = t.arrowFunctionExpression(
     [],
@@ -140,31 +113,15 @@ type IRefs = {
   local: ReadonlySet<string>;
   // The box that was merged with the forwarded ref, whose node the caller is handed too
   merged: string | null;
+  hookRefs: ReadonlySet<JSXAttribute>;
 };
-
-// Build the merged callback here so the traversal only tracks whether it reads `ref`
-function forwardMergedRef(attribute: JSXAttribute, refs: IRefs): void {
-  const { value } = attribute;
-  const callback = t.isJSXExpressionContainer(value) ? value.expression : null;
-  if (
-    !t.isArrowFunctionExpression(callback) ||
-    !t.isBlockStatement(callback.body)
-  )
-    return;
-  const forward = t.optionalCallExpression(
-    refs.forwarded(),
-    [t.identifier('node')],
-    true,
-  );
-  callback.body.body.push(t.expressionStatement(forward));
-}
 
 // Solid has no attribute fallthrough, so rest props stay a spread
 function rewriteJsx(
   returned: NodePath<ReturnStatement>,
   input: ITsxComponentInput,
   props: IProps,
-  refs: IRefs,
+  refs: IRefs & { apis: Set<ISolidApi> },
 ) {
   const providers: JSXAttribute[] = [];
   let isRefRead = false;
@@ -180,11 +137,12 @@ function rewriteJsx(
       const isShared = t.isIdentifier(held, { name: refs.merged ?? '' });
       if (carryLocalRef(path, refs.local, input.tagOf, { adapter })) {
         if (!isShared) return;
-        forwardMergedRef(path.node, refs);
+        forwardMergedRef(path, refs.forwarded(), refs.apis);
         isRefRead = true;
         return;
       }
-      if (bindRefProp(path, input, props)) return;
+      if (bindRefProp(path, input, props) || refs.hookRefs.has(path.node))
+        return;
       if (
         forwardNamedRef(path, input, props, refs) ||
         forwardRefAttribute(path, props, refs.forwarded)
@@ -200,15 +158,38 @@ type ISignature = {
   propsName: string;
   declaredType: TSTypeAnnotation | null;
   isRefRead: boolean;
+  isRefSplit: boolean;
   // What a `ref` callback is handed, null where the prop is Solid's own `Ref`
   callbackTakes: TSType | null;
   hasParams: boolean;
 };
 
+function hasRefMember(type: TSType): boolean {
+  if (t.isTSTypeLiteral(type)) {
+    return type.members.some(
+      member =>
+        t.isTSPropertySignature(member) &&
+        !member.computed &&
+        t.isIdentifier(member.key, { name: REF }),
+    );
+  }
+  if (t.isTSIntersectionType(type)) {
+    return type.types.some(hasRefMember);
+  }
+  return false;
+}
+
 // React keeps `ref` out of the props type, so a port that reads `props.ref` has to declare it:
 // as a callback for what is handed out, else as Solid's `Ref` of the host node
 function withRefMember(parts: ISignature): TSTypeAnnotation {
   const { declaredType, callbackTakes } = parts;
+  if (
+    callbackTakes === null &&
+    declaredType !== null &&
+    hasRefMember(declaredType.typeAnnotation)
+  ) {
+    return declaredType;
+  }
   let refType: TSType;
   if (callbackTakes === null) {
     refType = solidRefType(hostNodeType(HOST_MODULE));
@@ -238,11 +219,17 @@ function rewriteSignature(
 ) {
   const { props, propsName, declaredType, callbackTakes } = parts;
   // A handle goes out through `props.ref` just as a forwarded ref is read off it
-  const isRefRead = parts.isRefRead || callbackTakes !== null;
+  const isRefRead =
+    parts.isRefRead || parts.isRefSplit || callbackTakes !== null;
   // The destructured names leave with the pattern, so the rest can take its own name again
   const param = t.identifier(propsName);
-  param.typeAnnotation = declaredType;
-  if (isRefRead && (declaredType !== null || callbackTakes !== null)) {
+  param.typeAnnotation =
+    declaredType ??
+    (parts.hasParams ? t.tsTypeAnnotation(t.tsAnyKeyword()) : null);
+  if (
+    isRefRead &&
+    (declaredType !== null || callbackTakes !== null || parts.isRefSplit)
+  ) {
     param.typeAnnotation = withRefMember(parts);
   }
   fn.node.params = [param];
@@ -251,7 +238,7 @@ function rewriteSignature(
   const named = [
     ...props.names,
     ...(props.childrenName === null ? [] : [CHILDREN]),
-    ...(isRefRead ? [REF] : []),
+    ...(isRefRead || parts.isRefSplit ? [REF] : []),
   ];
   // The rest of a React rest spread, with the children in it unless the pattern named them
   if (props.restName !== null) {
@@ -315,18 +302,13 @@ function attachedHandleEffect(
   return t.expressionStatement(effect);
 }
 
-export function portSolidComponent(
-  site: ITsxComponentInput,
-  apis: Set<ISolidApi>,
+// A factory needs the mounted node before it can publish the handle
+function solidHandle(
+  input: ITsxComponentInput,
+  { body, props }: ReturnType<typeof componentShape>,
+  forwardedRef: () => Expression,
 ) {
-  const input = withViewChoices(site);
-  const { fn } = input;
-  const { props, body, returned } = componentShape(fn);
-  const propsName =
-    props.restName === PROPS ? fn.scope.generateUid(PROPS) : PROPS;
-  const forwardedRef = (): Expression =>
-    t.memberExpression(t.identifier(propsName), t.identifier(REF));
-  const handle = declareHandle(fn, body, props, {
+  return declareHandle(input.fn, body, props, {
     rules: input.rules,
     handOut: ({ name }) => [
       t.expressionStatement(
@@ -339,33 +321,79 @@ export function portSolidComponent(
       return [attachedHandleEffect(factory, call, publish, forwardedRef())];
     },
   });
-  const merged = unmergeRefs({ body, props }, input.rules);
-  typeHostRefs(body, returned, input);
-  const refs = {
-    forwarded: forwardedRef,
-    local: localRefNames(body, input.rules),
-    merged,
-  };
-  const { providers, isRefRead } = rewriteJsx(returned, input, props, refs);
-  fn.scope.crawl();
+}
+
+// Kept apart so the main pass stays one readable sequence of porting steps
+function lowerPropsAndSignature(
+  fn: NodePath<IFunction>,
+  body: NodePath<BlockStatement>,
+  apis: Set<ISolidApi>,
+  parts: Omit<ISignature, 'declaredType' | 'isRefSplit' | 'hasParams'> & {
+    input: ITsxComponentInput;
+    forwardedRef: () => Expression;
+  },
+) {
+  const { props, propsName, input, forwardedRef } = parts;
   const children = (): Expression =>
     t.memberExpression(t.identifier(propsName), t.identifier(CHILDREN));
   rewritePropReads(fn, props, { propsName, children });
-  const handleType =
-    handle === null ? null : (handle.type ?? t.tsUnknownKeyword());
-  const callbackTakes =
-    handleType ?? (merged === null ? null : hostNodeType(HOST_MODULE));
-  const parts = {
+  const isRefSplit = rewriteRefPropReads(fn, props.refName, input.rules, () =>
+    t.logicalExpression('??', forwardedRef(), t.nullLiteral()),
+  );
+  return rewriteSignature(fn, body, apis, {
     props,
     propsName,
     declaredType: propsTypeOf(fn),
+    isRefRead: parts.isRefRead,
+    isRefSplit,
+    callbackTakes: parts.callbackTakes,
+    hasParams: fn.node.params.length > 0,
+  });
+}
+
+export function portSolidComponent(
+  site: ITsxComponentInput,
+  apis: Set<ISolidApi>,
+) {
+  const input = withViewChoices(site);
+  const { fn } = input;
+  const shape = componentShape(fn);
+  const { props, body, returned } = shape;
+  const propsName =
+    props.restName === PROPS ? fn.scope.generateUid(PROPS) : PROPS;
+  const forwardedRef = (): Expression =>
+    t.memberExpression(t.identifier(propsName), t.identifier(REF));
+  const handle = solidHandle(input, shape, forwardedRef);
+  const dynamicType = dynamicRefType(fn, props.names, returned.node);
+  const callbackType = handle
+    ? (handle.type ?? t.tsUnknownKeyword())
+    : (forwardCallback(shape, input, apis, forwardedRef) ?? dynamicType);
+  const merged = unmergeRefs(shape, input.rules);
+  typeHostRefs(body, returned, input);
+  const { providers, isRefRead } = rewriteJsx(returned, input, props, {
+    apis,
+    forwarded: forwardedRef,
+    hookRefs: bindHookRefs(returned, input, apis),
+    local: localRefNames(body, input.rules),
+    merged,
+  });
+  fn.scope.crawl();
+  const callbackTakes =
+    callbackType ??
+    (merged === null
+      ? null
+      : t.tsUnionType([hostNodeType(HOST_MODULE), t.tsNullKeyword()]));
+  const params = lowerPropsAndSignature(fn, body, apis, {
+    props,
+    propsName,
+    input,
+    forwardedRef,
     isRefRead,
     callbackTakes,
-    hasParams: fn.node.params.length > 0,
-  };
-  const params = rewriteSignature(fn, body, apis, parts);
+  });
   snapshotReads(fn, rewriteComponentHooks(body, input.rules));
   keepFollowed(providers, returned.node);
   const component = t.arrowFunctionExpression(params, body.node);
+  component.typeParameters = fn.node.typeParameters;
   return { component, notes: props.refName === null ? [] : [SOLID_REF_NOTE] };
 }

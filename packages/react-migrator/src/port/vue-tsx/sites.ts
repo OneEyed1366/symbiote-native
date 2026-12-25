@@ -3,7 +3,12 @@ import type { NodePath } from '@babel/traverse';
 import type { ImportDeclaration, JSXElement, Node } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
-import { nativeSpecOf } from '../native-views.ts';
+import { keepBareImport } from '../native-views.ts';
+import {
+  inlineAwareNativeSpec,
+  lowerInlineNativeDeclarations,
+} from '../inline-native-view.ts';
+export { keepBareImport } from '../native-views.ts';
 import type { INativeSpec } from '../native-views.ts';
 import { lowerChildReads } from '../react-types.ts';
 import {
@@ -12,9 +17,10 @@ import {
   typeDeclarationOf,
 } from '../vue-sfc/sfc-imports.ts';
 import type { IPackageState } from '../vue-sfc/sfc-imports.ts';
-import type { IComponentSite, IFileRun } from '../vue-sfc/statements.ts';
+import type { IComponentSite, IFileRun } from '../vue-sfc/statement-forms.ts';
 import type { ITag } from '../vue-sfc/template.ts';
 import type { ITsxPort, ITsxPrinter } from './component.ts';
+import { expandAdapterOmits } from '../vue-sfc/adapter-omit.ts';
 
 export type ITagOfFor = (
   nativeLocals: Set<string>,
@@ -22,19 +28,6 @@ export type ITagOfFor = (
 
 type INativeView = { spec: INativeSpec; propsAlias: string | null };
 type ISitesModule = Pick<IFileRun, 'file' | 'program'>;
-
-// The import stays bare for the view config its module registers
-export function keepBareImport(
-  program: ISitesModule['program'],
-  local: string,
-): NodePath<ImportDeclaration> | null {
-  const declaration = program.scope.getBinding(local)?.path.parentPath;
-  if (!declaration?.isImportDeclaration()) return null;
-  declaration.node.specifiers = declaration.node.specifiers.filter(
-    each => each.local.name !== local,
-  );
-  return declaration;
-}
 
 // A handler is typed off the spec's props; an import no handler used is pruned later
 function importPropsType(
@@ -60,7 +53,12 @@ export function nativeViewsOf(run: ISitesModule, state: IPackageState) {
   const views = new Map<string, INativeView | null>();
   return (local: string): INativeView | null => {
     if (views.has(local)) return views.get(local) ?? null;
-    const spec = nativeSpecOf(run.file, local, state.readFile);
+    const spec = inlineAwareNativeSpec(
+      run.file,
+      run.program,
+      local,
+      state.readFile,
+    );
     const propsAlias = spec?.propsType
       ? run.program.scope.generateUid(`${local}Props`)
       : null;
@@ -84,10 +82,16 @@ export function bindViewNames(
   names: IViewNames,
 ) {
   const { viewOf, state, outPath, isHeld } = names;
+  if (!isHeld) program.scope.crawl();
   for (const local of locals) {
     const view = viewOf(local);
-    const declaration = view === null ? null : keepBareImport(program, local);
-    if (view === null || declaration === null) continue;
+    if (view === null) continue;
+    const binding = program.scope.getBinding(local);
+    const declaration =
+      !isHeld && binding?.referenced
+        ? binding.path.parentPath
+        : keepBareImport(program, local);
+    if (!declaration?.isImportDeclaration()) continue;
     const specifier = relativeSpecifier(
       outPath,
       state.outPathOf(view.spec.specFile),
@@ -174,6 +178,51 @@ function placePort(
   return !t.isClassDeclaration(component);
 }
 
+// Kept apart so `portTsxSites` stays readable: one step per component site
+function portSite(
+  site: IComponentSite,
+  run: IFileRun,
+  {
+    source,
+    print,
+    tagOf,
+  }: {
+    // Keep shared inputs in sync with the printer as component fields evolve
+    source: Omit<Parameters<ITsxPrinter>[0], 'name' | 'fn' | 'tagOf'>;
+    print: ITsxPrinter;
+    tagOf: ReturnType<ITagOfFor>;
+  },
+): boolean {
+  try {
+    lowerChildReads(site.fn, source.rules);
+    const port = print({
+      ...source,
+      name: site.name,
+      fn: site.fn,
+      tagOf,
+    });
+    refuseLeftoverValues(port, run);
+    const isJsx = placePort(site, port, run.program);
+    run.entries.push({
+      file: run.file,
+      name: site.name,
+      status: PORT_STATUS.ported,
+      notes: port.notes,
+    });
+    return isJsx;
+  } catch (error) {
+    if (!(error instanceof PortRefusal)) throw error;
+    const entry = {
+      file: run.file,
+      name: site.name,
+      status: PORT_STATUS.refused,
+    };
+    run.entries.push({ ...entry, reason: error.message, notes: [] });
+    site.statement.remove();
+    return false;
+  }
+}
+
 // Returns whether the module now holds JSX, so it is written as `.tsx`
 export function portTsxSites(
   run: IFileRun,
@@ -197,32 +246,10 @@ export function portTsxSites(
   };
   let hasJsx = false;
   for (const site of run.components) {
-    try {
-      lowerChildReads(site.fn, rules);
-      const port = print({
-        ...source,
-        name: site.name,
-        fn: site.fn,
-        tagOf: tagOfFor(nativeLocals),
-      });
-      refuseLeftoverValues(port, run);
-      hasJsx = placePort(site, port, run.program) || hasJsx;
-      run.entries.push({
-        file: run.file,
-        name: site.name,
-        status: PORT_STATUS.ported,
-        notes: port.notes,
-      });
-    } catch (error) {
-      if (!(error instanceof PortRefusal)) throw error;
-      const entry = {
-        file: run.file,
-        name: site.name,
-        status: PORT_STATUS.refused,
-      };
-      run.entries.push({ ...entry, reason: error.message, notes: [] });
-      site.statement.remove();
-    }
+    expandAdapterOmits(site.fn, state.adapterModule);
+    hasJsx =
+      portSite(site, run, { source, print, tagOf: tagOfFor(nativeLocals) }) ||
+      hasJsx;
   }
   bindViewNames(run.program, nativeLocals, {
     viewOf,
@@ -230,5 +257,6 @@ export function portTsxSites(
     outPath,
     isHeld: hasJsx,
   });
+  lowerInlineNativeDeclarations(run.program);
   return hasJsx;
 }

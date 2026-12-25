@@ -18,6 +18,8 @@ import { classLineage } from '../package-facts.ts';
 import { thisMemberName } from '../react-shapes.ts';
 import { hostNodeType } from '../react-types.ts';
 import type { IPackageState } from '../vue-sfc/sfc-imports.ts';
+import { preparePressHandlers } from './press-propagation.ts';
+export { preparePressHandlers };
 
 const METHODS = 'NativeMethods';
 type IClass = NodePath<ClassDeclaration>;
@@ -236,5 +238,6 @@ export function prepareClassRefs(files: string[], state: IPackageState) {
       },
     });
   }
+  preparePressHandlers(files, state, parsed);
   return parsed;
 }

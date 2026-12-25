@@ -36,6 +36,24 @@ describe('a derived value in a Svelte port, at run time', () => {
     fabric.reset();
   });
 
+  it('preserves the resolved type of a promise asserted inside a callback', () => {
+    const output = portSource(
+      'svelte-promise-assertion',
+      {
+        'index.tsx': `
+          import { useCallback } from 'react';
+          import { View } from 'react-native';
+          export function Capture() {
+            const capture = useCallback(() => Promise.resolve('file') as Promise<string>, []);
+            return <View onLayout={capture} />;
+          }
+        `,
+      },
+      PORT_TARGET.svelte,
+    );
+    expect(typecheckPort(output.outDir, PORT_TARGET.svelte)).toEqual([]);
+  });
+
   it('updates the same host through an animated component imported under an alias', async () => {
     const output = portSource(
       'svelte-animated-import',

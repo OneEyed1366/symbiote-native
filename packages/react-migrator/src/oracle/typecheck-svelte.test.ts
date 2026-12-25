@@ -25,6 +25,30 @@ describe('the type check of a svelte port', () => {
     ).toEqual([]);
   });
 
+  it('reports malformed markup alongside type errors only in the entry graph', () => {
+    const outDir = ported('svelte-check-entry');
+    const malformed = '{label ?? <Text value={label} />}';
+    writeFileSync(join(outDir, 'Broken.svelte'), malformed);
+    writeFileSync(join(outDir, 'Unused.svelte'), malformed);
+    writeFileSync(join(outDir, 'Box.svelte'), '{missingLabel}');
+    writeFileSync(
+      join(outDir, 'entry.ts'),
+      "export { default as Broken } from './Broken.svelte'; import './Box.svelte';",
+    );
+
+    const errors = typecheckPort(
+      outDir,
+      PORT_TARGET.svelte,
+      {},
+      { entry: 'entry.ts' },
+    ).join('\n');
+
+    expect(errors).toContain('Broken.svelte: Unexpected token');
+    expect(errors).toContain("Box.svelte: Cannot find name 'missingLabel'");
+    expect(errors).not.toContain('Unused.svelte');
+    expect(errors).not.toContain('entry.ts:');
+  });
+
   it('names the component whose markup reads a name that nothing declares', () => {
     const outDir = ported('svelte-check-broken');
     const view = join(outDir, 'Box.svelte');

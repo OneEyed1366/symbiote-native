@@ -1,15 +1,20 @@
 // One source file of the package for the React adapter: upstream's code, a native view's JSX aside
 import type { IModuleFile } from '../module-imports.ts';
 import { babelTypes as t, parseFile } from '../../source-graph.ts';
-import { printModule } from '../codegen.ts';
+import { printJavaScript, printModule } from '../codegen.ts';
 import type { IPortEntry } from '../ledger.ts';
 import {
   retargetLibraryImports,
   retargetNativeImports,
 } from '../module-imports.ts';
-import { NAMESPACE, REACT_MODULE } from '../react-shapes.ts';
+import { NAMESPACE, REACT_MODULE, TYPE_ONLY } from '../react-shapes.ts';
 import { retypeReactHostRefs } from '../react-types.ts';
-import { tagResolver } from '../tags.ts';
+import { retargetReactAnimatedScrollTypes } from '../react-animated-scroll-types.ts';
+import { prepareNativeReferences } from './native-animated-refs.ts';
+import {
+  inlineAwareTagResolver,
+  lowerInlineNativeDeclarations,
+} from '../port-tag-resolver.ts';
 import type { IPortedFile } from '../vue-sfc/port-file.ts';
 type IPackageState = IModuleFile['state'];
 import { guarded, programOf, reactBindings } from '../vue-sfc/statements.ts';
@@ -17,20 +22,51 @@ import { bindViewNames, nativeViewsOf } from '../vue-tsx/sites.ts';
 import { reactViewVisitor } from './views.ts';
 import { prepareFlowViews, projectFlowViewImports } from './flow.ts';
 import { repairLottieTypes } from './lottie-types.ts';
+import {
+  dropAnimatedComponentTypeArgs,
+  keepRnFlatListForScrollWrapper,
+  narrowViewPropsMember,
+  projectTouchableWithoutFeedbackProps,
+  retargetPressHandlers,
+  retypeLocalHostComponentRefs,
+  loosenMergedCreateProps,
+  wrapNativeViewAnimatedArgs,
+} from './press-handler.ts';
 
 const CREATE_ELEMENT = 'createElement';
+
+function bindNativeViews(
+  module: IModuleFile,
+  nativeLocals: ReadonlySet<string>,
+  viewOf: ReturnType<typeof nativeViewsOf>,
+  create: Parameters<typeof wrapNativeViewAnimatedArgs>[2],
+): void {
+  const { program, state, outPath } = module;
+  bindViewNames(program, nativeLocals, {
+    viewOf,
+    state,
+    outPath,
+    isHeld: true,
+  });
+  wrapNativeViewAnimatedArgs(program, nativeLocals, create);
+  const specifier = t.importSpecifier(create, t.identifier(CREATE_ELEMENT));
+  program.unshiftContainer(
+    'body',
+    t.importDeclaration([specifier], t.stringLiteral(REACT_MODULE)),
+  );
+}
 
 // Primitives become host tags and native views calls by name. A statement no rule covers is
 // left out, and the returned ledger says why
 function rewriteViews(module: IModuleFile): IPortEntry[] {
-  const { file, program, state, outPath } = module;
+  const { file, program, state } = module;
   const create = program.scope.hasBinding(CREATE_ELEMENT)
     ? program.scope.generateUidIdentifier(CREATE_ELEMENT)
     : t.identifier(CREATE_ELEMENT);
   const react = reactBindings(program, true);
   prepareFlowViews(program, react);
   const nativeLocals = new Set<string>();
-  const tagOf = tagResolver(module, nativeLocals, new Set());
+  const tagOf = inlineAwareTagResolver(module, nativeLocals, new Set());
   const viewOf = nativeViewsOf(module, state);
   const views = reactViewVisitor({
     adapter: state.adapterModule,
@@ -54,22 +90,39 @@ function rewriteViews(module: IModuleFile): IPortEntry[] {
   if (!program.scope.hasBinding(ambientReact))
     react.set(ambientReact, NAMESPACE);
   retypeReactHostRefs(program, nativeLocals, react, state.adapterModule);
-  if (nativeLocals.size === 0) return ledger.entries;
-  bindViewNames(program, nativeLocals, {
-    viewOf,
-    state,
-    outPath,
-    isHeld: true,
+  retypeLocalHostComponentRefs(program, react, state.adapterModule, {
+    file,
+    readFile: state.readFile,
   });
-  const specifier = t.importSpecifier(create, t.identifier(CREATE_ELEMENT));
-  program.unshiftContainer(
-    'body',
-    t.importDeclaration([specifier], t.stringLiteral(REACT_MODULE)),
-  );
+  if (nativeLocals.size !== 0)
+    bindNativeViews(module, nativeLocals, viewOf, create);
+  lowerInlineNativeDeclarations(program);
   return ledger.entries;
 }
 
-export { prepareClassRefs } from './class-refs.ts';
+export { prepareClassRefs, preparePressHandlers } from './class-refs.ts';
+
+function reactExports(program: IModuleFile['program']): IPortedFile['exports'] {
+  const values: string[] = [];
+  const types: string[] = [];
+  for (const statement of program.node.body) {
+    if (!t.isExportNamedDeclaration(statement)) continue;
+    const into = statement.exportKind === TYPE_ONLY ? types : values;
+    if (statement.declaration) {
+      const bindings = t.getOuterBindingIdentifiers(statement.declaration);
+      into.push(...Object.keys(bindings));
+    }
+    const specifiers = statement.specifiers.filter(item =>
+      t.isExportSpecifier(item),
+    );
+    for (const specifier of specifiers) {
+      if (!t.isIdentifier(specifier.exported)) continue;
+      const names = specifier.exportKind === TYPE_ONLY ? types : into;
+      names.push(specifier.exported.name);
+    }
+  }
+  return { values, types, components: [] };
+}
 
 export function portReactFile(
   file: string,
@@ -79,15 +132,24 @@ export function portReactFile(
   const program = programOf(ast);
   const outPath = state.outPathOf(file);
   repairLottieTypes(program);
+  prepareNativeReferences(program, file, state);
+  dropAnimatedComponentTypeArgs(program);
   const entries = rewriteViews({ file, program, state, outPath });
-  retargetNativeImports(program, state);
+  retargetPressHandlers(program, state.intrinsicTags);
+  retargetNativeImports(program, state, file);
+  keepRnFlatListForScrollWrapper(program, state.adapterModule);
+  narrowViewPropsMember(program, state.adapterModule, 'ref');
+  projectTouchableWithoutFeedbackProps(program, state.adapterModule);
   retargetLibraryImports({ file, program, state, outPath });
+  retargetReactAnimatedScrollTypes(program);
   const runtime = projectFlowViewImports({ file, program, state, outPath });
+  loosenMergedCreateProps(program);
+  const print = outPath.endsWith('.js') ? printJavaScript : printModule;
   return {
     outPath,
-    moduleCode: `${printModule(ast)}\n`,
+    moduleCode: `${print(ast)}\n`,
     sfcs: [],
-    exports: { values: [], types: [], components: [] },
+    exports: reactExports(program),
     entries,
     runtime,
   };

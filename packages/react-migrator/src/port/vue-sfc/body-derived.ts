@@ -2,7 +2,9 @@
 // So a value made from a prop or a state becomes a memo, and what has no memo is refused
 import type { Binding, NodePath } from '@babel/traverse';
 import type {
+  ArrowFunctionExpression,
   BlockStatement,
+  Expression,
   Function as IFunction,
   Node,
   Statement,
@@ -19,7 +21,14 @@ import {
   reactCallName,
 } from '../react-shapes.ts';
 import type { IReactApi } from '../react-shapes.ts';
+import {
+  foldAccumulatedObjects,
+  mergeChainedRest,
+  splitFieldReads,
+} from './body-derived-fold.ts';
+import { flattenNestedProps } from './component-props.ts';
 import { foldEarlyReturns } from './early-returns.ts';
+import { inlineGuardLocal } from '../type-guard-locals.ts';
 import { effectOn } from './render-checks.ts';
 import { destructureWholeProps } from './whole-props.ts';
 
@@ -42,6 +51,7 @@ const FILLERS = [
 const GROWING_CALLS: ReadonlySet<string> = new Set(FILLERS);
 
 const INNER_PROPS = 'innerProps';
+const CURRENT = 'current';
 
 // What a body holds: the values that change, and what each of its functions reads of them
 type IChanging = { values: Set<Binding>; functions: Map<Binding, string[]> };
@@ -70,15 +80,21 @@ const bindingsOf = (path: NodePath): Binding[] =>
     name => path.scope.getBinding(name) ?? [],
   );
 
-// The hook a value calls, `React.useX` read as `useX`
+// The hook a value calls, `React.useX` read as `useX`; `useRef(x).current` is one stable ref too
 function hookOf(
   init: Node | null | undefined,
   react: ReadonlyMap<string, string>,
 ): string | null {
-  if (!t.isCallExpression(init)) return null;
-  const owned = reactCallName(init, react);
-  const name = owned ?? (t.isIdentifier(init.callee) ? init.callee.name : '');
-  return isHookName(name) ? name : null;
+  const isCurrentRead =
+    t.isMemberExpression(init) &&
+    !init.computed &&
+    t.isIdentifier(init.property, { name: CURRENT });
+  const call = isCurrentRead ? init.object : init;
+  if (!t.isCallExpression(call)) return null;
+  const owned = reactCallName(call, react);
+  const name = owned ?? (t.isIdentifier(call.callee) ? call.callee.name : '');
+  if (!isHookName(name)) return null;
+  return isCurrentRead && name !== REACT_API.useRef ? null : name;
 }
 
 // A state nothing sets never changes, so what is made from it may be read once
@@ -123,6 +139,34 @@ function isMountGuard(
   );
 }
 
+// Reuse a zero-arg arrow IIFE as the memo getter directly instead of double-wrapping it
+function toMemoGetter(init: Expression): ArrowFunctionExpression {
+  if (!t.isCallExpression(init) || init.arguments.length > 0)
+    return t.arrowFunctionExpression([], init);
+  const { callee } = init;
+  if (
+    t.isArrowFunctionExpression(callee) &&
+    callee.params.length === 0 &&
+    !callee.async
+  ) {
+    return callee;
+  }
+  return t.arrowFunctionExpression([], init);
+}
+
+// Kept apart so hook tracking stays separate from folding plain derived locals
+function trackHookDeclarator(
+  declarator: NodePath<VariableDeclarator>,
+  hook: string | null,
+  bound: Binding[],
+  changing: IChanging,
+): boolean {
+  if (hook === null) return false;
+  if (changes(declarator, hook))
+    bound.forEach(each => changing.values.add(each));
+  return true;
+}
+
 function memoizeDeclarator(
   declarator: NodePath<VariableDeclarator>,
   changing: IChanging,
@@ -130,14 +174,11 @@ function memoizeDeclarator(
 ): void {
   const hook = hookOf(declarator.node.init, react);
   const bound = bindingsOf(declarator.get('id'));
-  if (hook !== null) {
-    if (changes(declarator, hook))
-      bound.forEach(each => changing.values.add(each));
-    return;
-  }
+  if (trackHookDeclarator(declarator, hook, bound, changing)) return;
   const { id, init } = declarator.node;
   const value = declarator.get('init');
   if (!init || !value.isExpression()) return;
+  if (inlineGuardLocal(declarator)) return;
   const names = reactiveReads(value, changing);
   const [first] = bound;
   // A function reads what it reads when it is called, so it needs no memo of its own
@@ -153,7 +194,7 @@ function memoizeDeclarator(
   }
   if (isMountGuard(first, react)) return;
   react.set(REACT_API.useMemo, REACT_API.useMemo);
-  const getter = t.arrowFunctionExpression([], init);
+  const getter = toMemoGetter(init);
   if (t.isTSTypeAnnotation(id.typeAnnotation)) {
     getter.returnType = id.typeAnnotation;
     delete id.typeAnnotation;
@@ -216,7 +257,9 @@ function repeatOnChange(
   });
   if (names.length === 0 || hookOf(expression, react) !== null || isReturning)
     return;
-  statement.replaceWith(effectOn(statement.node, names, react));
+  const effect = effectOn(statement.node, names, react);
+  effect.extra = { fromRender: true };
+  statement.replaceWith(effect);
   statement.skip();
 }
 
@@ -275,25 +318,6 @@ function foldSteppedLets(
   }
 }
 
-// `const { a, b: c } = x` as one read each, null where it takes more than plain fields of a local
-function fieldReads({ id, init }: VariableDeclarator, own: NodePath['scope']) {
-  if (!t.isObjectPattern(id) || !init) return null;
-  let root: Node = init;
-  while (t.isMemberExpression(root)) root = root.object;
-  if (!t.isIdentifier(root) || own.getBinding(root.name)?.scope !== own)
-    return null;
-  const reads = id.properties.map(property => {
-    if (!t.isObjectProperty(property) || property.computed) return null;
-    const { key, value } = property;
-    if (!t.isIdentifier(key) || !t.isIdentifier(value)) return null;
-    return t.variableDeclarator(
-      value,
-      t.memberExpression(t.cloneNode(init), t.cloneNode(key)),
-    );
-  });
-  return reads.every(each => each !== null) ? reads : null;
-}
-
 // One statement of the body, in order, so a later one sees what an earlier one made changing
 function trackStatement(
   statement: NodePath<Statement>,
@@ -324,7 +348,17 @@ export function memoLocalsFrom(
   body: NodePath<BlockStatement>,
   params: readonly NodePath[],
   react: Map<string, string>,
+  hasJsxExpressions = false,
 ): void {
+  splitFieldReads(body.node, body.scope);
+  body.scope.crawl();
+  foldAccumulatedObjects(body, {
+    react,
+    hookOf,
+    growingCalls: GROWING_CALLS,
+    hasJsxExpressions,
+  });
+  body.scope.crawl();
   const changing: IChanging = {
     values: new Set(params.flatMap(bindingsOf)),
     functions: new Map(),
@@ -337,22 +371,19 @@ export function memoLocalsFrom(
 export function memoDerivedLocals(
   fn: NodePath<IFunction>,
   react: Map<string, string>,
+  hasJsxExpressions = false,
 ): void {
   destructureWholeProps(fn);
+  fn.scope.crawl();
+  mergeChainedRest(fn);
+  flattenNestedProps(fn, react);
   lowerCaughtRender(fn, react);
   fn.scope.crawl();
   const block = fn.node.body;
   // A memo holds one value and a guard moves one `const` at a time: a pattern becomes one per field
   // Props left whole above are left for the refusal, which a split pattern would get past
   if (t.isBlockStatement(block) && !t.isIdentifier(fn.node.params[0])) {
-    block.body = block.body.flatMap(statement => {
-      if (!t.isVariableDeclaration(statement, { kind: 'const' }))
-        return statement;
-      const apart = statement.declarations.flatMap(
-        each => fieldReads(each, fn.scope) ?? each,
-      );
-      return apart.map(each => t.variableDeclaration('const', [each]));
-    });
+    splitFieldReads(block, fn.scope);
     fn.scope.crawl();
   }
   foldEarlyReturns(fn, react);
@@ -373,5 +404,5 @@ export function memoDerivedLocals(
       : INNER_PROPS;
     fn.scope.rename(PROPS, free);
   }
-  memoLocalsFrom(body, props ? [props] : [], react);
+  memoLocalsFrom(body, props ? [props] : [], react, hasJsxExpressions);
 }

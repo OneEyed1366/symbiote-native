@@ -11,7 +11,7 @@ import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse } from '@babel/parser';
 import type { ParserPlugin } from '@babel/parser';
-import type { File, ImportDeclaration, Node } from '@babel/types';
+import type { File, ImportDeclaration, Node, Statement } from '@babel/types';
 import { babelTypes, traverse } from './babel-runtime.ts';
 import { convertFlowToTs } from './flow-to-ts.ts';
 
@@ -42,23 +42,45 @@ export const ENTRY_NAMES = [
 
 export type IReadFile = (file: string) => File;
 
+const TS_DECORATORS: ParserPlugin = [
+  'decorators',
+  { decoratorsBeforeExport: false },
+];
+
 function parserPlugins(file: string): ParserPlugin[] {
   if (file.endsWith('.tsx')) return ['typescript', 'jsx'];
-  return file.endsWith('.ts') ? ['typescript'] : ['flow', 'jsx'];
+  if (file.endsWith('.d.ts'))
+    return [['typescript', { dts: true }], TS_DECORATORS];
+  return file.endsWith('.ts') ? ['typescript', TS_DECORATORS] : ['flow', 'jsx'];
 }
 
 // A port mutates the AST, so parsing always returns a fresh one
-export function parseSource(source: string, file: string): File {
+export function parseSource(
+  source: string,
+  file: string,
+  isUntypedImport?: (specifier: string) => boolean,
+): File {
   const ast = parse(source, {
     sourceType: 'module',
     plugins: parserPlugins(file),
   });
-  if (!file.endsWith('.ts') && !file.endsWith('.tsx')) convertFlowToTs(ast);
+  if (!file.endsWith('.ts') && !file.endsWith('.tsx'))
+    convertFlowToTs(ast, isUntypedImport);
   return ast;
 }
 
 export function parseFile(file: string): File {
-  return parseSource(readFileSync(file, 'utf8'), file);
+  const isUntypedImport = (specifier: string): boolean => {
+    const resolved = resolveModule(file, specifier);
+    if (
+      !resolved?.endsWith('.js') ||
+      existsSync(resolved.replace(/\.js$/, '.d.ts'))
+    )
+      return false;
+    const source = readFileSync(resolved, 'utf8');
+    return !/@flow\b|@(param|returns?|type|template|typedef)\b/.test(source);
+  };
+  return parseSource(readFileSync(file, 'utf8'), file, isUntypedImport);
 }
 
 export function createFileReader(): IReadFile {
@@ -146,6 +168,24 @@ export function importedNameOf(
   return babelTypes.isImportNamespaceSpecifier(specifier)
     ? NAMESPACE_IMPORT
     : DEFAULT_EXPORT;
+}
+
+export function findImportTarget(
+  body: readonly Statement[],
+  name: string,
+): { module: string; imported: string } | null {
+  for (const statement of body) {
+    if (!babelTypes.isImportDeclaration(statement)) continue;
+    const specifier = statement.specifiers.find(
+      each => each.local.name === name,
+    );
+    if (specifier === undefined) continue;
+    return {
+      module: statement.source.value,
+      imported: importedNameOf(specifier),
+    };
+  }
+  return null;
 }
 
 // Every file reached from `roots`, each after the files it leads to

@@ -93,7 +93,10 @@ function thisPropsReads(declaration: NodePath<ClassDeclaration>): IPropsReads {
   return reads;
 }
 
-type IFilled = { defaults: IClassParts['defaults'] } & IUnpacked;
+type IFilled = {
+  defaults: IClassParts['defaults'];
+  asSpread: boolean;
+} & IUnpacked;
 
 const keyNameOf = (entry: ObjectPattern['properties'][number]): string =>
   t.isObjectProperty(entry) && t.isIdentifier(entry.key) ? entry.key.name : '';
@@ -125,7 +128,8 @@ function handOn(wholes: NodePath[], pattern: ObjectPattern, filled: IFilled) {
     wholes.every(each => each.parentPath?.isJSXSpreadAttribute()) && !isLost;
   if (!isSpelled) refuse('class defaultProps where the props are taken whole');
   for (const owner of wholes) owner.replaceWith(t.identifier(PROPS));
-  for (const { spreads, named } of groups) restoreNamed(spreads, named);
+  for (const { spreads, named } of groups)
+    restoreNamed(spreads, named, { asSpread: filled.asSpread });
   pattern.properties.push(t.restElement(t.identifier(PROPS)));
 }
 
@@ -259,9 +263,27 @@ function fallbackPropsParam(
   return param;
 }
 
+// Keep the ref wrapper apart so the ordinary component remains a direct function
+function classWithRef(
+  id: Identifier,
+  param: ObjectPattern | Identifier,
+  body: ReturnType<typeof t.blockStatement>,
+  ref: NonNullable<ReturnType<typeof lowerMembers>['ref']>,
+): Statement {
+  const wrapped = t.callExpression(t.identifier(ref.wrapper), [
+    t.arrowFunctionExpression([param, t.identifier(ref.name)], body),
+  ]);
+  if (ref.type !== null) {
+    const handleType = t.tsTypeReference(t.identifier(ref.type));
+    wrapped.typeParameters = t.tsTypeParameterInstantiation([handleType]);
+  }
+  return t.variableDeclaration('const', [t.variableDeclarator(id, wrapped)]);
+}
+
 export function classAsFunction(
   declaration: NodePath<Statement>,
   react: Map<string, string>,
+  asSpread = false,
 ): NodePath<Statement> {
   // A `declare class` draws nothing, it is retyped with the other types
   if (!declaration.isClassDeclaration() || declaration.node.declare)
@@ -276,7 +298,7 @@ export function classAsFunction(
   const annotation = t.isTSType(propsType)
     ? t.tsTypeAnnotation(propsType)
     : null;
-  const filled = { defaults: parts.defaults, ...unpacked };
+  const filled = { defaults: parts.defaults, ...unpacked, asSpread };
   const param = propsParam(thisPropsReads(declaration), annotation, filled);
   const { render } = parts;
   const original = render.node.body;
@@ -291,22 +313,14 @@ export function classAsFunction(
   if (ref === null || !id) {
     const own = param ?? (annotation === null ? null : fallback);
     const fn = t.functionDeclaration(id, own === null ? [] : [own], body);
+    fn.extra = { ...fn.extra, fromReactClass: true };
     fn.returnType = render.node.returnType;
     fn.typeParameters = typeParameters;
     const [replaced] = declaration.replaceWith(fn);
     return replaced;
   }
-  const params = [param ?? fallback, t.identifier(ref.name)];
-  const wrapped = t.callExpression(t.identifier(ref.wrapper), [
-    t.arrowFunctionExpression(params, body),
-  ]);
-  if (ref.type !== null) {
-    const handleType = t.tsTypeReference(t.identifier(ref.type));
-    wrapped.typeParameters = t.tsTypeParameterInstantiation([handleType]);
-  }
-  const constant = t.variableDeclaration('const', [
-    t.variableDeclarator(id, wrapped),
-  ]);
-  const [replaced] = declaration.replaceWith(constant);
+  const [replaced] = declaration.replaceWith(
+    classWithRef(id, param ?? fallback, body, ref),
+  );
   return replaced;
 }

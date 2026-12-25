@@ -4,6 +4,7 @@ import { babelTypes as t } from '../../source-graph.ts';
 import { apiCall, importedType } from '../codegen.ts';
 import { VUE_API, VUE_RUNTIME } from './hooks.ts';
 import type { IReactivity, IVueApi } from './hooks.ts';
+import { withoutRefType } from './indexed-props.ts';
 
 const VALUE = 'value';
 
@@ -42,7 +43,18 @@ export function vueReactivity(apis: Set<IVueApi>): IReactivity {
       apis.add(VUE_API.vnodeChild);
       return t.tsTypeReference(t.identifier(VUE_API.vnodeChild));
     },
-    componentType: props => importedType(VUE_RUNTIME, VUE_API.component, props),
+    // `Component` includes raw options objects that JSX cannot call or construct
+    componentType: props => {
+      const vueProps = withoutRefType(props);
+      return t.tsUnionType([
+        importedType(VUE_RUNTIME, 'FunctionalComponent', vueProps),
+        importedType(
+          VUE_RUNTIME,
+          'DefineSetupFnComponent',
+          t.cloneNode(vueProps),
+        ),
+      ]);
+    },
     valueType: derived =>
       t.tsIndexedAccessType(derived, t.tsLiteralType(t.stringLiteral(VALUE))),
   };

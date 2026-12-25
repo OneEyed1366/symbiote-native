@@ -9,6 +9,7 @@ import { typeHandlers } from '../vue-tsx/component.ts';
 import { VUE_REF_NOTE, carriedType, stripPatternTypes } from './component.ts';
 import type { IProps, IPropsTyping, ISfcDialect } from './component.ts';
 import { PORT_RUNTIME, VUE_API, VUE_TYPE_APIS } from './hooks.ts';
+import { restPropMembers } from './indexed-props.ts';
 import { vueReactivity } from './reactivity.ts';
 import { writtenMembers } from './sfc-imports.ts';
 import {
@@ -64,26 +65,6 @@ function keepAbsent(pattern: ObjectPattern, members: TSTypeElement[]): void {
   }
 }
 
-function restPropMembers(
-  props: IProps,
-  { declared, requiredRestProps }: IPropsTyping,
-): TSTypeElement[] | null {
-  if (declared === null || requiredRestProps === undefined) return null;
-  return props.names.map(name => {
-    const key = t.tsLiteralType(t.stringLiteral(name));
-    const indexed = t.tsIndexedAccessType(
-      t.cloneNode(declared.typeAnnotation),
-      key,
-    );
-    const member = t.tsPropertySignature(
-      t.identifier(name),
-      t.tsTypeAnnotation(indexed),
-    );
-    member.optional = !requiredRestProps.has(name);
-    return member;
-  });
-}
-
 function propsLine(
   props: IProps,
   _slotName: string | null,
@@ -101,13 +82,24 @@ function propsLine(
   const annotation = selected
     ? t.tsTypeAnnotation(t.tsTypeLiteral(selected))
     : typing.declared;
-  const type = members
+  const isUnion =
+    annotation !== null && t.isTSUnionType(annotation.typeAnnotation);
+  const canCarry =
+    members !== null ||
+    (props.restName === null && annotation !== null && !isUnion);
+  const type = canCarry
     ? carriedType({ ...typing, declared: annotation })
     : null;
   if (members && type) keepAbsent(pattern, members);
-  const declared = type
-    ? `<${printCode(type)}>()`
-    : `(${JSON.stringify(props.names)})`;
+  let declared: string;
+  if (type) {
+    declared = `<${printCode(type)}>()`;
+  } else if (typing.isGeneric) {
+    const fields = props.names.map(name => `${name}?: unknown`).join('; ');
+    declared = `<{ ${fields} }>()`;
+  } else {
+    declared = `(${JSON.stringify(props.names)})`;
+  }
   // Nothing read, so nothing is bound: the line only declares them
   const bound =
     pattern.properties.length === 0 ? '' : `const ${printCode(pattern)} = `;

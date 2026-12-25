@@ -8,12 +8,12 @@
     onNode,
   }: {
     Box: Component<{ label: string }>;
-    onNode: (node: IHostInstance) => void;
+    onNode: (node: IHostInstance | null) => void;
   } = $props();
 
   const take = captureHost(host => {
     const node = hostInstance(host);
-    if (node) onNode(node);
+    onNode(node ?? null);
   });
 </script>
 

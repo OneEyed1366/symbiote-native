@@ -1,0 +1,119 @@
+// Kept apart so content.ts stays readable: computes the props bags and values `setup` returns
+import type { Expression } from '@babel/types';
+import { babelTypes as t } from '../../source-graph.ts';
+import { renderProps } from '../vue-sfc/factory.ts';
+import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
+import {
+  SLOT,
+  isDrawn,
+  isScopedSlot,
+  isSlotBranch,
+  isSlotSelect,
+  isValue,
+} from './content-tree.ts';
+import type { IContent, IDrawn } from './content-tree.ts';
+
+export type IRootView = Pick<
+  IDrawn,
+  'viewName' | 'isHost' | 'isComponent' | 'chosen' | 'ref' | 'element'
+>;
+
+export const NATIVE_PROPS = 'nativeProps';
+export const ROOT_KEY = 'root';
+export const SHOWN = 'isShown';
+export const DYNAMIC_COMPONENT_TYPE = 'isDynamicComponentType';
+
+export const providedName = (context: string): string => `provided${context}`;
+
+function viewValue(view: IRootView, refName: string | null): Expression {
+  const bag = t.objectExpression(
+    renderProps(view.element, view.ref ?? refName),
+  );
+  if (view.chosen === null) return bag;
+  const own = (name: string, value: Expression) =>
+    t.objectProperty(t.identifier(name), value);
+  const type = own('type', t.identifier(view.chosen));
+  return t.objectExpression([
+    type,
+    own('props', bag),
+    own('children', t.arrayExpression([])),
+  ]);
+}
+
+export function rootScopeValues(
+  view: IRootView | null,
+  content: IContent,
+  refName: string | null,
+): (readonly [string, Expression])[] {
+  if (view === null) return contentValues(content, refName);
+  const bag = [NATIVE_PROPS, viewValue(view, refName)] as const;
+  const ref =
+    view.ref === null
+      ? []
+      : [[`${ROOT_KEY}Ref`, t.identifier(view.ref)] as const];
+  return [bag, ...ref, ...contentValues(content, refName)];
+}
+
+function contentValues(
+  content: IContent,
+  refName: string | null,
+): (readonly [string, Expression])[] {
+  const drawn = content.parts.flatMap(part => {
+    if (isValue(part)) {
+      const shown = t.callExpression(t.identifier(PORT_RUNTIME.shownValue), [
+        part.value,
+      ]);
+      return [[`${part.key}Value`, shown] as const];
+    }
+    if (isScopedSlot(part)) return [[`${part.key}State`, part.state] as const];
+    if (isSlotSelect(part)) return [];
+    if (isSlotBranch(part)) {
+      return [...part.thenParts, ...part.elseParts].flatMap(child =>
+        contentValues(
+          { isProjected: false, template: null, parts: [child] },
+          refName,
+        ),
+      );
+    }
+    if (part !== SLOT && 'outlet' in part)
+      return [[`${part.key}Outlet`, part.outlet] as const];
+    if (!isDrawn(part)) return [];
+    const props = [`${part.key}Props`, viewValue(part, refName)] as const;
+    const shown =
+      part.condition === null || part.isClassTest
+        ? []
+        : [[`${part.key}Shown`, part.condition] as const];
+    const ref =
+      part.ref === null
+        ? []
+        : [[`${part.key}Ref`, t.identifier(part.ref)] as const];
+    const type = part.isDynamic
+      ? [
+          [
+            `${part.key}Type`,
+            Object.assign(t.identifier(part.viewName), {
+              extra: { [DYNAMIC_COMPONENT_TYPE]: true },
+            }),
+          ] as const,
+        ]
+      : [];
+    return [
+      props,
+      ...type,
+      ...shown,
+      ...ref,
+      ...contentValues(part.content, refName),
+    ];
+  });
+  const { template } = content;
+  if (template === null) return drawn;
+  const own =
+    template.condition === null ? [] : [[SHOWN, template.condition] as const];
+  return [
+    ...own,
+    ...template.provided.map(
+      each => [providedName(each.context), each.value] as const,
+    ),
+    ...drawn,
+  ];
+}

@@ -22,6 +22,7 @@ import { TAG_KIND, isHostTag, isRefAttribute } from './template.ts';
 import type { ITemplateHost } from './template.ts';
 
 type ITagOf = ITemplateHost['tagOf'];
+const VUE_ADAPTER = '@symbiote-native/vue';
 
 // The top-level `const name = useRef(...)` declarations, read before the hooks are rewritten
 function refDeclarations(body: NodePath<BlockStatement>, rules: IHookRules) {
@@ -99,11 +100,10 @@ function retypeNodeParameter(
   const declared = t.isTSTypeAnnotation(annotation)
     ? annotation.typeAnnotation
     : null;
-  if (
-    !t.isIdentifier(first) ||
-    declared === null ||
-    t.isTSUnknownKeyword(declared)
-  ) {
+  if (!t.isIdentifier(first) || declared === null) {
+    return { isNodeOnly: false };
+  }
+  if (t.isTSUnknownKeyword(declared) || t.isTSAnyKeyword(declared)) {
     return { isNodeOnly: false };
   }
   const isNullable =
@@ -134,7 +134,7 @@ function boxOf(
   if (!t.isFunction(callback)) return null;
   const { hostAdapter } = rules.reactivity;
   const { isNodeOnly } = retypeNodeParameter(callback, hostAdapter);
-  if (hostAdapter === '@symbiote-native/vue') {
+  if (hostAdapter === VUE_ADAPTER) {
     rules.runtime.add(PORT_RUNTIME.committedRef);
     const args: Expression[] = [t.identifier(name)];
     if (!isNodeOnly)
@@ -173,6 +173,7 @@ function boxOf(
 function boxCallbackRefs(
   body: NodePath<BlockStatement>,
   rules: IHookRules,
+  skipsRef?: (path: NodePath<JSXAttribute>, name: string) => boolean,
 ): string[] {
   const boxes = new Map<string, string>();
   const declarations: Statement[] = [];
@@ -181,6 +182,7 @@ function boxCallbackRefs(
       const { value } = path.node;
       const given = t.isJSXExpressionContainer(value) ? value.expression : null;
       if (!isRefAttribute(path.node) || !t.isIdentifier(given)) return;
+      if (skipsRef?.(path, given.name)) return;
       const box =
         boxes.get(given.name) ?? path.scope.generateUid(`${given.name}Box`);
       if (!boxes.has(given.name)) {
@@ -198,15 +200,27 @@ function boxCallbackRefs(
   return [...boxes.values()];
 }
 
-export function localRefNames(
+export function declaredRefNames(
   body: NodePath<BlockStatement>,
   rules: IHookRules,
 ): Set<string> {
-  const callbacks = boxCallbackRefs(body, rules);
-  return new Set([
-    ...refDeclarations(body, rules).map(({ name }) => name),
-    ...callbacks,
-  ]);
+  return new Set(refDeclarations(body, rules).map(({ name }) => name));
+}
+
+export function localRefNames(
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+  skipsRef?: (path: NodePath<JSXAttribute>, name: string) => boolean,
+): Set<string> {
+  const callbacks = boxCallbackRefs(body, rules, skipsRef);
+  const names = declaredRefNames(body, rules);
+  // Both Vue printers bind `node` as the parameter of the generated ref callback
+  if (rules.reactivity.hostAdapter === VUE_ADAPTER && names.delete('node')) {
+    const name = body.scope.generateUid('nodeRef');
+    body.scope.rename('node', name);
+    names.add(name);
+  }
+  return new Set([...names, ...callbacks]);
 }
 
 // The box and tag of a local `ref={box}` attribute, null for any other attribute
@@ -240,6 +254,18 @@ function hostRefBox(
 
 // A walk meets an element again once a Provider around it is replaced
 const carried = new WeakSet<JSXAttribute>();
+
+export function nativeRefCleanup(box: Expression, value: Expression) {
+  const current = t.memberExpression(t.cloneNode(box), t.identifier('current'));
+  const clear = t.assignmentExpression('=', current, t.nullLiteral());
+  const ownsNode = t.binaryExpression(
+    '===',
+    t.cloneNode(current),
+    t.cloneNode(value),
+  );
+  const release = t.ifStatement(ownsNode, t.expressionStatement(clear));
+  return t.blockStatement([release]);
+}
 
 // `ref={box}` on a host tag (or a Solid child with a handle) becomes a function ref storing it
 export function carryLocalRef(
@@ -283,10 +309,14 @@ export function carryLocalRef(
     t.memberExpression(found.box, t.identifier('current')),
     value,
   );
-  const callback = t.arrowFunctionExpression(
-    [param],
-    t.blockStatement([t.expressionStatement(store)]),
-  );
+  const body: Statement[] = [t.expressionStatement(store)];
+  if ('adapter' in target && found.tag.kind === TAG_KIND.native)
+    body.push(
+      t.returnStatement(
+        t.arrowFunctionExpression([], nativeRefCleanup(found.box, value)),
+      ),
+    );
+  const callback = t.arrowFunctionExpression([param], t.blockStatement(body));
   path.node.value = t.jsxExpressionContainer(callback);
   return true;
 }

@@ -1,5 +1,6 @@
 // Prints ported AST back to source, with or without its TypeScript syntax
 import { createRequire } from 'node:module';
+import ts from 'typescript';
 import type { GeneratorOptions } from '@babel/generator';
 import type { NodePath } from '@babel/traverse';
 import type {
@@ -24,7 +25,7 @@ export const printCode = (node: Node, options?: GeneratorOptions): string =>
 const TS_DIRECTIVE = /^[\s/*]*@ts-(?:ignore|expect-error)\b/;
 const KEPT_COMMENT = new RegExp(`${TS_DIRECTIVE.source}|@license|@preserve`);
 const shouldPrintComment = (comment: string): boolean =>
-  KEPT_COMMENT.test(comment);
+  comment.startsWith('*') || KEPT_COMMENT.test(comment);
 
 export function drawnElementType(): TSType {
   const member = (name: string, type: TSType, isOptional = false) => {
@@ -54,6 +55,18 @@ export function printModule(module: Node): string {
   );
   return generate(module, { shouldPrintComment, retainLines: hasDirective })
     .code;
+}
+
+export function printJavaScript(module: Node): string {
+  return ts
+    .transpileModule(printModule(module), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.ESNext,
+        verbatimModuleSyntax: true,
+      },
+    })
+    .outputText.trimEnd();
 }
 
 // A framework API called by name, noted so the file imports it
@@ -120,15 +133,14 @@ export function optionalPropType(name: string, type: TSType) {
 }
 
 // `attrs` переносим отдельно, т.к. типы `class` и `style` в Vue шире нативных
+export function attrsType(valueType: TSType = t.tsUnknownKeyword()): TSType {
+  const args = t.tsTypeParameterInstantiation([t.tsStringKeyword(), valueType]);
+  return t.tsTypeReference(t.identifier('Record'), args);
+}
+
 export function restAttributes(name: string, attrs: Expression) {
   const rest = t.identifier(name);
-  const args = t.tsTypeParameterInstantiation([
-    t.tsStringKeyword(),
-    t.tsUnknownKeyword(),
-  ]);
-  rest.typeAnnotation = t.tsTypeAnnotation(
-    t.tsTypeReference(t.identifier('Record'), args),
-  );
+  rest.typeAnnotation = t.tsTypeAnnotation(attrsType());
   return t.variableDeclaration('const', [t.variableDeclarator(rest, attrs)]);
 }
 
@@ -148,6 +160,7 @@ const TYPE_FIELDS = [
 type ITypeField = (typeof TYPE_FIELDS)[number];
 
 export const KEEP_TYPE_ARGUMENT = 'portedTypeArgument';
+export const KEEP_LOCAL_TYPE_QUERY = 'portedLocalTypeQuery';
 
 function unwrapTypeExpression(
   path: NodePath,
@@ -199,11 +212,30 @@ const BUILT_IN_TYPES: ReadonlySet<string> = new Set([
 // Says whether a script can name all of these types, and notes them for its import lines
 export type ITypeCarrier = (names: string[]) => boolean;
 
+// Global runtime values safe to reference via `typeof` after moving into an SFC script
+const GLOBAL_TYPE_QUERIES: ReadonlySet<string> = new Set([
+  'setTimeout',
+  'setInterval',
+  'clearTimeout',
+  'clearInterval',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'queueMicrotask',
+] as const satisfies readonly string[]);
+
 function canCarryType(type: Node, carry: ITypeCarrier | undefined): boolean {
   const kinds = new Set<string>();
   const names: string[] = [];
   t.traverseFast(type, each => {
-    if (t.isTSTypeQuery(each) && t.isTSImportType(each.exprName)) return;
+    if (
+      t.isTSTypeQuery(each) &&
+      (each.extra?.[KEEP_LOCAL_TYPE_QUERY] === true ||
+        t.isTSImportType(each.exprName) ||
+        (t.isIdentifier(each.exprName) &&
+          GLOBAL_TYPE_QUERIES.has(each.exprName.name)))
+    ) {
+      return;
+    }
     kinds.add(each.type);
     if (!t.isTSTypeReference(each)) return;
     let root = each.typeName;
@@ -240,7 +272,11 @@ function stripInside(holder: Statement, carry?: ITypeCarrier): void {
   traverse(holder, {
     noScope: true,
     enter(path) {
-      if (path.isTSTypeAnnotation() || path.isTSTypeParameterInstantiation()) {
+      // `as` stores its type directly without a `TSTypeAnnotation` wrapper
+      if (
+        path.key === 'typeAnnotation' ||
+        path.isTSTypeParameterInstantiation()
+      ) {
         path.skip();
         return;
       }

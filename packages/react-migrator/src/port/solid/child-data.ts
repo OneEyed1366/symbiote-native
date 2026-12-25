@@ -7,6 +7,8 @@ import {
 } from '../../source-graph.ts';
 import { exportTarget } from '../native-views.ts';
 import {
+  childCallbackReferences,
+  childrenMethod,
   isReactChildrenToArray,
   typeChildInputs,
   typeOpaqueReactNode,
@@ -63,6 +65,9 @@ function drawsChildren(
   let readsArray = false;
   let clones = false;
   path.traverse({
+    Class(cls) {
+      cls.skip();
+    },
     CallExpression(call) {
       if (isReactChildrenToArray(call, run.react)) readsArray = true;
       if (reactCallName(call.node, run.react) === PORT_RUNTIME.cloneElement)
@@ -129,7 +134,11 @@ export function readsPageData(
   );
 }
 
-function isChildDataReader(path: NodePath<JSXElement>, run: IKeptRun): boolean {
+function isChildDataReader(
+  path: NodePath<JSXElement>,
+  run: IKeptRun,
+  isDeferred: boolean,
+): boolean {
   const { name } = path.node.openingElement;
   if (!t.isJSXIdentifier(name) || !path.node.children.length) return false;
   const component = resolveDeclaration(
@@ -137,9 +146,25 @@ function isChildDataReader(path: NodePath<JSXElement>, run: IKeptRun): boolean {
     run.readFile,
   );
   if (!component) return false;
+  const react = reactBindings(component.program);
   let reads = false;
   component.statement.traverse({
     CallExpression(call) {
+      if (isDeferred) {
+        const references = childCallbackReferences(
+          call,
+          childrenMethod(call, react),
+          1,
+        );
+        reads ||= references.some(reference => {
+          const parent = reference.parentPath;
+          return (
+            parent?.isMemberExpression({ computed: false }) &&
+            parent.node.object === reference.node &&
+            t.isIdentifier(parent.node.property, { name: 'type' })
+          );
+        });
+      }
       reads ||= readsPageData(call, {
         file: component.file,
         readFile: run.readFile,
@@ -149,7 +174,7 @@ function isChildDataReader(path: NodePath<JSXElement>, run: IKeptRun): boolean {
   return reads;
 }
 
-function deferred(value: Expression, run: IKeptRun) {
+export function deferred(value: Expression, run: Pick<IKeptRun, 'runtime'>) {
   run.runtime.add(PORT_RUNTIME.drawNode);
   return t.callExpression(t.identifier(PORT_RUNTIME.drawNode), [
     t.arrowFunctionExpression([], value),
@@ -312,7 +337,7 @@ export function lowerPageInputs(
   if (!isDeferred) lowerStaticChild(statement, run, false);
   statement.traverse({
     JSXElement(path) {
-      if (!isChildDataReader(path, run)) return;
+      if (!isChildDataReader(path, run, isDeferred)) return;
       const children = t.react
         .buildChildren(path.node)
         .filter(each => t.isExpression(each));

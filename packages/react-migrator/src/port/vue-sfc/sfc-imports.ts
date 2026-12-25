@@ -1,4 +1,3 @@
-// The imports a ported SFC needs, read off the bindings its setup and template use
 import { dirname, relative } from 'node:path';
 import type { Binding, NodePath } from '@babel/traverse';
 import type {
@@ -17,12 +16,16 @@ import {
   resolveModule,
 } from '../../source-graph.ts';
 import type { IReadFile } from '../../source-graph.ts';
-import { printModule } from '../codegen.ts';
+import { printModuleState, takeOwnState } from '../module-state.ts';
 import type { ITypeCarrier } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import { importOf } from '../native-views.ts';
 import { TYPE_ONLY, isComponentName } from '../react-shapes.ts';
-import type { IPortTarget } from '../targets.ts';
+import {
+  REANIMATED_MODULE,
+  REANIMATED_PACKAGE,
+} from '../reanimated-package.ts';
+import type { IPackageState } from './package-state.ts';
 
 export const REACT_NATIVE_MODULE = 'react-native';
 export { TYPE_ONLY };
@@ -30,51 +33,13 @@ export const IMPORT_BINDING = 'module';
 // `Counter.svelte.ts` would hide behind the component `Counter.svelte`, a name with a dot cannot
 export const RUNE_EXTENSION = '.runes.svelte.ts';
 
-export type IFileExports = {
-  values: string[];
-  types: string[];
-  components: string[];
-  componentValues?: string[];
-  defaultStatics?: Set<string>;
-};
-
-// `expo-modules-core` as installed, which some of a package's hooks are borrowed from
-export type ILibrary = {
-  dir: string;
-  // Every name the library exports -> the file that declares it
-  declaredIn: ReadonlyMap<string, string>;
-  // The files among those that run on React
-  hookFiles: ReadonlySet<string>;
-};
-
-// A hook `react-native` ships, under the name the adapter gives it. With a `field` the adapter
-// ships a service instead, and the hook call reads that field of it
-export type IHookTwin = { name: string; field?: string };
-
-// What a port knows about the package while it walks it, dependencies first
-export type IPackageState = {
-  target: IPortTarget;
-  // What a component file of this target is named
-  sfcExtension: string;
-  root: string;
-  readFile: IReadFile;
-  exportsOf: Map<string, IFileExports>;
-  outPathOf: (sourceFile: string) => string;
-  // Sources whose port holds a rune: `outPathOf` ends each of them with `.svelte.ts`
-  runeModules: Set<string>;
-  adapterModule: string;
-  adapterExports: ReadonlySet<string>;
-  adapterTypes: ReadonlySet<string>;
-  // React Native types the adapter names other than `I<Name>`
-  typeTwins: Readonly<Record<string, string>>;
-  hookTwins: Readonly<Record<string, IHookTwin>>;
-  intrinsicTags: ReadonlySet<string>;
-  library: ILibrary | null;
-  // Upstream package -> the package of ours that is already ported by hand, imported in its place
-  siblings: Readonly<Record<string, string>>;
-  // What each of those packages of ours exports, by its name in this repo
-  siblingExports: Readonly<Record<string, ReadonlySet<string>>>;
-};
+// Keep package metadata independent of SFC import emission
+export type {
+  IFileExports,
+  ILibrary,
+  IHookTwin,
+  IPackageState,
+} from './package-state.ts';
 
 export type ISfcScope = {
   file: string;
@@ -178,12 +143,17 @@ function importLine(binding: Binding, local: string, scope: ISfcScope): string {
   const source = declaration.source.value;
   if (scope.nativeLocals.has(local)) return `import '${source}';`;
   const imported = importedNameOfBinding(binding);
+  if (source === REANIMATED_MODULE) {
+    const adapter = REANIMATED_PACKAGE.get(scope.state.target);
+    if (adapter) return namedImport(local, imported, adapter);
+  }
   const vueFile = componentFile(scope, source, imported);
   if (vueFile !== null) return `import ${local} from '${vueFile}';`;
   const isPackageComponent =
     isComponentName(local) &&
     !source.startsWith('.') &&
-    source !== REACT_NATIVE_MODULE;
+    source !== REACT_NATIVE_MODULE &&
+    source !== scope.state.adapterModule;
   if (isPackageComponent)
     refuse(`${local} from ${source} renders a React component`);
   const moved = runeSpecifier(scope.file, source, scope.state);
@@ -207,31 +177,6 @@ export function ambientStatementOf(
     const { declarations } = statement;
     return declarations.some(({ id }) => t.isIdentifier(id, { name }));
   });
-}
-
-// A `let` the component alone writes cannot be imported, so it moves into the component file
-function takeOwnState(
-  program: NodePath<Program>,
-  name: string,
-): Statement | null {
-  const binding = program.scope.getBinding(name);
-  if (binding?.kind !== 'let' || binding.constantViolations.length === 0)
-    return null;
-  const declaration = binding.path.parentPath;
-  if (
-    !declaration?.isVariableDeclaration() ||
-    !declaration.parentPath.isProgram()
-  )
-    return null;
-  const uses = [...binding.referencePaths, ...binding.constantViolations];
-  const owners = new Set(
-    uses.map(use => use.find(at => at.parentPath?.isProgram() === true)),
-  );
-  if (owners.size !== 1 || declaration.node.declarations.length !== 1)
-    return null;
-  const { node } = declaration;
-  declaration.remove();
-  return node;
 }
 
 function staticBindings({ body }: Program) {
@@ -392,8 +337,8 @@ export function unreadTypes(program: Program): string[] {
   });
 }
 
-// A script can name a type of this module, one of a module beside it, one TypeScript ships, or
-// one the adapter exports
+// A script can name a type of this module, one beside it, one TypeScript ships,
+// one the adapter exports, or a `react-native` type without an adapter twin
 export function typeCarrier(
   program: NodePath<Program>,
   into: Set<string>,
@@ -402,7 +347,11 @@ export function typeCarrier(
     const { body } = program.node;
     const isForeign = names.some(name => {
       const source = importOf(body, name)?.source.value;
-      return source !== undefined && !/^(\.|@symbiote-native\/)/.test(source);
+      return (
+        source !== undefined &&
+        source !== REACT_NATIVE_MODULE &&
+        !/^(\.|@symbiote-native\/)/.test(source)
+      );
     });
     if (!isForeign) for (const name of names) into.add(name);
     return !isForeign;
@@ -445,8 +394,9 @@ export function sfcImportLines(
   scope: ISfcScope,
 ): { lines: string[]; fromModule: string[]; moduleScript: string } {
   const lines: string[] = [];
-  const fromModule: string[] = [];
   const globals: string[] = [];
+  const moduleTypes = new Set<string>();
+  const fromModule: string[] = [];
   for (const name of [...names].sort()) {
     if (scope.localComponents.has(name)) {
       lines.push(`import ${name} from './${name}${scope.state.sfcExtension}';`);
@@ -457,7 +407,7 @@ export function sfcImportLines(
       ambientStatementOf(scope.program, name) ??
       takeOwnState(scope.program, name);
     if (own) {
-      globals.push(printModule(own));
+      globals.push(printModuleState(own, moduleTypes));
       continue;
     }
     const binding = scope.program.scope.getBinding(name);
@@ -471,9 +421,11 @@ export function sfcImportLines(
       `import { ${fromModule.join(', ')} } from '${scope.moduleSpecifier}';`,
     );
   }
-  const types = typeImports(scope, names);
+  const shared = typeImports({ ...scope, typeNames: moduleTypes }, new Set());
+  globals.unshift(...shared.lines);
+  const types = typeImports(scope, new Set([...names, ...moduleTypes]));
   lines.push(...types.lines);
-  fromModule.push(...types.declaredHere);
+  fromModule.push(...types.declaredHere, ...shared.declaredHere);
   const declared = `${scope.moduleScriptTag}\n${globals.join('\n')}\n</script>\n\n`;
   return {
     lines,

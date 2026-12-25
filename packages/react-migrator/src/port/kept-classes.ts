@@ -2,36 +2,33 @@
 import type { NodePath } from '@babel/traverse';
 import type {
   ClassDeclaration,
-  Expression,
-  JSXElement,
   Node,
-  Program,
   Statement,
+  TSTypeReference,
 } from '@babel/types';
 import { babelTypes as t, importedNameOf, someNode } from '../source-graph.ts';
-import type { IReadFile } from '../source-graph.ts';
-import { COMPONENT_BASES, extendsReactComponent } from './class-components.ts';
-import type { IKeptParts, IKeptPort } from './class-components.ts';
+import { CHILDREN } from './factory-children-helpers.ts';
+import { extendsReactComponent } from './class-components.ts';
+import type { IKeptParts } from './class-components.ts';
 import { RENDER, lifecycleOf } from './class-members.ts';
+import { dataCall, drawnCall, hCall, lowerElements } from './kept-elements.ts';
+import { prepareKeptTags } from './kept-member-tags.ts';
+import type { IKeptRun } from './kept-elements.ts';
+import {
+  readsOnlyChild,
+  readsPropsChildren,
+  typeOnlyChild,
+} from './kept-only-child.ts';
 import { refuse } from './ledger.ts';
-import { importOf } from './native-views.ts';
+
 import { drawnClassImported, keptClassOf } from './package-facts.ts';
-import { NAMESPACE, PROPS, REACT_MODULE, containsJsx } from './react-shapes.ts';
+import { containsJsx } from './react-shapes.ts';
 import { isComponentName, isHookName, isWrapperCall } from './react-shapes.ts';
 import type { IReactBindings } from './react-shapes.ts';
 import { PROPS_OF } from './react-types.ts';
 import { PORT_TARGET } from './targets.ts';
 import type { IPortTarget } from './targets.ts';
 import { PORT_RUNTIME, VUE_API } from './vue-sfc/runtime-names.ts';
-import type { IPortRuntime, IVueApi } from './vue-sfc/runtime-names.ts';
-import {
-  KEY_PROP,
-  TAG_KIND,
-  attributeValue,
-  isHostTag,
-} from './vue-sfc/template.ts';
-import type { ITag } from './vue-sfc/template.ts';
-import { keepBareImport } from './vue-tsx/sites.ts';
 import {
   lowerDrawnHook,
   lowerPageInputs,
@@ -39,9 +36,12 @@ import {
   renameHostTags,
 } from './solid/child-data.ts';
 
+export type { IKeptRun } from './kept-elements.ts';
+
 type IDrawnNames = { name: string; element: string };
 // What the component of a class is written from, beside its names
-type IKeptNames = IDrawnNames & Pick<IKeptParts, 'propsType' | 'base' | 'open'>;
+type IKeptNames = IDrawnNames &
+  Pick<IKeptParts, 'propsType' | 'base' | 'open'> & { readsChildren?: boolean };
 
 const RUNNABLE: ReadonlySet<IPortTarget> = new Set([
   PORT_TARGET.vueSfc,
@@ -59,162 +59,6 @@ const KEPT_HELPER_TARGETS: ReadonlySet<IPortTarget> = new Set([
   ...DATA_HELPER_TARGETS,
 ]);
 const KEPT_CLASS_TARGETS: ReadonlySet<IPortTarget> = KEPT_HELPER_TARGETS;
-
-export type IKeptRun = {
-  file: string;
-  readFile: IReadFile;
-  portKept?: IKeptPort;
-  program: NodePath<Program>;
-  target: IPortTarget;
-  react: IReactBindings;
-  runtime: Set<IPortRuntime>;
-  moduleApis: Set<IVueApi>;
-  tagOf: (name: JSXElement['openingElement']['name']) => ITag;
-};
-
-// What an element draws and the props it takes, its children aside
-function elementOf({ openingElement }: JSXElement, { tagOf }: IKeptRun) {
-  const { name, attributes } = openingElement;
-  const tag = tagOf(name);
-  if (tag.kind === TAG_KIND.provider || !t.isJSXIdentifier(name)) {
-    return refuse('a kept render draws a context or a member tag: no rule yet');
-  }
-  const viewName = tag.kind === TAG_KIND.native ? tag.viewName : tag.name;
-  // A component of the package is drawn by its value, a host one by its view name
-  const type = isHostTag(tag)
-    ? t.stringLiteral(viewName)
-    : t.identifier(name.name);
-  const props = attributes.map(each => {
-    if (t.isJSXSpreadAttribute(each)) return t.spreadElement(each.argument);
-    const written = String(each.name.name);
-    const key = t.isValidIdentifier(written)
-      ? t.identifier(written)
-      : t.stringLiteral(written);
-    return t.objectProperty(
-      key,
-      attributeValue(each) ?? t.booleanLiteral(true),
-    );
-  });
-  return { type, props: t.objectExpression(props) };
-}
-
-type IParts = ReturnType<typeof elementOf> & { written: Expression[] };
-
-const FRAGMENT = 'Fragment';
-
-// A lowered element is an expression, which a JSX parent takes in braces
-function swapElement(path: NodePath, lowered: Expression): void {
-  const isJsxChild =
-    path.parentPath?.isJSXElement() || path.parentPath?.isJSXFragment();
-  path.replaceWith(isJsxChild ? t.jsxExpressionContainer(lowered) : lowered);
-}
-
-// Inner elements first, so what is written under one is an expression by the time it is read
-function lowerElements(
-  scope: NodePath,
-  run: IKeptRun,
-  build: (parts: IParts) => Expression,
-): void {
-  const specs = new Set<string>();
-  scope.traverse({
-    JSXOpeningElement({ node: { name } }) {
-      if (t.isJSXIdentifier(name) && run.tagOf(name).kind === TAG_KIND.native)
-        specs.add(name.name);
-    },
-  });
-  // A fragment is its children as a list, which both drawings take
-  scope.traverse({
-    JSXFragment: {
-      exit(path) {
-        const written = t.react
-          .buildChildren(path.node)
-          .filter(each => t.isExpression(each));
-        swapElement(path, t.arrayExpression(written));
-      },
-    },
-    JSXElement: {
-      exit(path) {
-        const written = t.react
-          .buildChildren(path.node)
-          .filter(each => t.isExpression(each));
-        // `<Fragment>` or `<React.Fragment>` draws nothing of its own
-        const { name } = path.node.openingElement;
-        const tag = t.isJSXMemberExpression(name) ? name.property : name;
-        const owner = t.isJSXMemberExpression(name) ? name.object : name;
-        const bound = t.isJSXIdentifier(owner)
-          ? run.react.get(owner.name)
-          : undefined;
-        const isFragment =
-          owner === name
-            ? bound === FRAGMENT
-            : bound === NAMESPACE && t.isJSXIdentifier(tag, { name: FRAGMENT });
-        const lowered = isFragment
-          ? t.arrayExpression(written)
-          : build({ ...elementOf(path.node, run), written });
-        swapElement(path, lowered);
-      },
-    },
-  });
-  // The spec module registers the view as it loads, so its import stays once no tag names it
-  run.program.scope.crawl();
-  for (const local of specs) {
-    if (!run.program.scope.getBinding(local)?.referenced)
-      keepBareImport(run.program, local);
-  }
-}
-
-// An element of a kept `render` is data its component draws
-function elementData({ type, props, written }: IParts): Expression {
-  const inside = written.length === 1 ? written[0] : t.arrayExpression(written);
-  return t.objectExpression([
-    t.objectProperty(t.identifier('type'), type),
-    t.objectProperty(t.identifier(PROPS), props),
-    ...(written.length === 0
-      ? []
-      : [t.objectProperty(t.identifier('children'), inside)]),
-  ]);
-}
-
-function drawnCall(parts: IParts): Expression {
-  const method = t.memberExpression(t.thisExpression(), t.identifier('drawn'));
-  return t.callExpression(method, [elementData(parts)]);
-}
-
-// A helper has no `this`, so it marks its data with the function the class method is
-function dataCall(parts: IParts): Expression {
-  return t.callExpression(t.identifier(PORT_RUNTIME.drawData), [
-    elementData(parts),
-  ]);
-}
-
-// A host tag takes its children as they are, a component as its default slot
-function hCall({ type, props, written }: IParts): Expression {
-  for (const property of props.properties) {
-    if (
-      !t.isObjectProperty(property) ||
-      !t.isIdentifier(property.key, { name: KEY_PROP })
-    )
-      continue;
-    if (
-      t.isMemberExpression(property.value) ||
-      t.isOptionalMemberExpression(property.value)
-    ) {
-      property.value = t.logicalExpression(
-        '??',
-        property.value,
-        t.unaryExpression('void', t.numericLiteral(0)),
-      );
-    }
-  }
-  const list = t.arrayExpression(written);
-  const filled = t.arrowFunctionExpression([], list);
-  const slot = t.objectExpression([
-    t.objectProperty(t.identifier('default'), filled),
-  ]);
-  const inside = t.isStringLiteral(type) ? list : slot;
-  const args = written.length === 0 ? [type, props] : [type, props, inside];
-  return t.callExpression(t.identifier(VUE_API.h), args);
-}
 
 // A function handed to a call, as a `map` callback is, draws for that call and is no component
 function callbacksIn(body: Node, react: IReactBindings): Set<Node> {
@@ -303,41 +147,26 @@ function useElement(local: string, drawn: string, run: IKeptRun): string {
   return element;
 }
 
-// A drawn class gives up its name to the component made of it, and every type of it follows
-function renameDrawn(
-  declaration: ClassDeclaration,
-  run: IKeptRun,
-  isDrawn: boolean,
-) {
-  const name = declaration.id?.name ?? '';
-  const element = isDrawn ? elementNameOf(name) : name;
-  declaration.id = t.identifier(element);
-  run.program.traverse({
-    TSTypeReference(path) {
-      const { typeName, typeParameters } = path.node;
-      if (t.isIdentifier(typeName, { name }))
-        path.node.typeName = t.identifier(element);
-      // `ComponentProps<typeof Own>` is what the constructor takes, `Own` being no React class now
-      const bare = t.isTSQualifiedName(typeName) ? typeName.right : typeName;
-      const [own] = typeParameters?.params ?? [];
-      if (!t.isIdentifier(bare, { name: PROPS_OF }) || !t.isTSTypeQuery(own))
-        return;
-      if (!t.isIdentifier(own.exprName, { name })) return;
-      const constructs = t.identifier('ConstructorParameters');
-      const taken = t.tsTypeReference(
-        constructs,
-        t.tsTypeParameterInstantiation([own]),
-      );
-      path.replaceWith(
-        t.tsIndexedAccessType(taken, t.tsLiteralType(t.numericLiteral(0))),
-      );
-    },
-    TSTypeQuery({ node }) {
-      if (t.isIdentifier(node.exprName, { name }))
-        node.exprName = t.identifier(element);
-    },
-  });
-  // `Path | null` of an imported kept class is the type of the class, not of its component
+// `ComponentProps<typeof Own>` is what the constructor takes, `Own` being no React class now
+function rewritePropsOf(path: NodePath<TSTypeReference>, name: string): void {
+  const { typeName, typeParameters } = path.node;
+  const bare = t.isTSQualifiedName(typeName) ? typeName.right : typeName;
+  const [own] = typeParameters?.params ?? [];
+  if (!t.isIdentifier(bare, { name: PROPS_OF }) || !t.isTSTypeQuery(own))
+    return;
+  if (!t.isIdentifier(own.exprName, { name })) return;
+  const constructs = t.identifier('ConstructorParameters');
+  const taken = t.tsTypeReference(
+    constructs,
+    t.tsTypeParameterInstantiation([own]),
+  );
+  path.replaceWith(
+    t.tsIndexedAccessType(taken, t.tsLiteralType(t.numericLiteral(0))),
+  );
+}
+
+// `Path | null` of an imported kept class is the type of the class, not of its component
+function renameImportedDrawnTypes(run: IKeptRun): void {
   run.program.traverse({
     TSTypeReference({ node }) {
       const { typeName } = node;
@@ -356,37 +185,33 @@ function renameDrawn(
         node.typeName = t.identifier(useElement(typeName.name, drawn, run));
     },
   });
+}
+
+// Kept apart from the type rewrites above so renaming a drawn class reads as one sequence
+function renameDrawn(
+  declaration: ClassDeclaration,
+  run: IKeptRun,
+  isDrawn: boolean,
+) {
+  const name = declaration.id?.name ?? '';
+  const element = isDrawn ? elementNameOf(name) : name;
+  declaration.id = t.identifier(element);
+  run.program.traverse({
+    TSTypeReference(path) {
+      if (t.isIdentifier(path.node.typeName, { name }))
+        path.node.typeName = t.identifier(element);
+      rewritePropsOf(path, name);
+    },
+    TSTypeQuery({ node }) {
+      if (t.isIdentifier(node.exprName, { name }))
+        node.exprName = t.identifier(element);
+    },
+  });
+  renameImportedDrawnTypes(run);
   return { name, element };
 }
 
-// `parent?: Component` names an instance of a class, which is a `PortedComponent` in a port
-export function retypeInstances(
-  statement: NodePath<Statement>,
-  run: IKeptRun,
-): void {
-  if (!KEPT_CLASS_TARGETS.has(run.target)) return;
-  statement.traverse({
-    TSTypeReference({ node, parentPath }) {
-      // A props type only: a component's own signature is left to its target
-      const isTyped =
-        parentPath.isTSTypeAnnotation() || parentPath.isTSAsExpression();
-      if (!isTyped && !parentPath.isTSUnionType()) return;
-      const { typeName } = node;
-      const isQualified = t.isTSQualifiedName(typeName);
-      const from = isQualified ? typeName.left : typeName;
-      const named = isQualified ? typeName.right : typeName;
-      if (!t.isIdentifier(from) || !t.isIdentifier(named)) return;
-      if (!COMPONENT_BASES.has(named.name)) return;
-      if (
-        importOf(run.program.node.body, from.name)?.source.value !==
-        REACT_MODULE
-      )
-        return;
-      node.typeName = t.identifier(PORT_RUNTIME.portedComponent);
-      run.runtime.add(PORT_RUNTIME.portedComponent);
-    },
-  });
-}
+export { retypeInstances } from './kept-instance-types.ts';
 
 // The component of a class: a constant made at run time, or a class a target writes out
 function componentOf(names: IKeptNames, run: IKeptRun) {
@@ -395,6 +220,7 @@ function componentOf(names: IKeptNames, run: IKeptRun) {
     run.runtime.add(PORT_RUNTIME.keptElement);
     const made = t.callExpression(t.identifier(PORT_RUNTIME.keptElement), [
       t.identifier(element),
+      ...(names.readsChildren ? [t.booleanLiteral(true)] : []),
     ]);
     return t.variableDeclaration('const', [
       t.variableDeclarator(t.identifier(name), made),
@@ -429,14 +255,57 @@ function declareKept(
   statement.insertAfter(after);
 }
 
+const NO_CHILDREN_ON_PROPS_TARGETS: ReadonlySet<IPortTarget> = new Set([
+  PORT_TARGET.vueSfc,
+  PORT_TARGET.vueTsx,
+  PORT_TARGET.angular,
+]);
+
+function widenPropsForChildren(
+  declaration: NodePath<ClassDeclaration>,
+  run: IKeptRun,
+): void {
+  const { node } = declaration;
+  const readsSource = typeOnlyChild(declaration, run);
+  if (!readsSource && !NO_CHILDREN_ON_PROPS_TARGETS.has(run.target)) return;
+  const typeParams = node.superTypeParameters;
+  const first = typeParams?.params[0];
+  if (!typeParams || !t.isTSType(first) || !readsPropsChildren(node.body))
+    return;
+  const childrenField = Object.assign(
+    t.tsPropertySignature(
+      t.identifier(CHILDREN),
+      t.tsTypeAnnotation(t.tsUnknownKeyword()),
+    ),
+    { optional: true },
+  );
+  // Solid and Svelte pass a child source here, even when the public prop names a snippet
+  const own = readsSource
+    ? t.tsTypeReference(
+        t.identifier('Omit'),
+        t.tsTypeParameterInstantiation([
+          first,
+          t.tsLiteralType(t.stringLiteral(CHILDREN)),
+        ]),
+      )
+    : first;
+  typeParams.params[0] = t.tsIntersectionType([
+    own,
+    t.tsTypeLiteral([childrenField]),
+  ]);
+}
+
 // The class extends what the port has in place of `React.Component`, or the element of its base,
 // whose component then hands its inputs on
 function rebase(
-  node: ClassDeclaration,
+  declaration: NodePath<ClassDeclaration>,
   drawnBase: string | null,
   run: IKeptRun,
 ) {
+  const { node } = declaration;
   if (extendsReactComponent(node.superClass, run.react)) {
+    // Vue and Angular `IViewProps` omit `children`, though `PortedComponent` receives it at runtime
+    widenPropsForChildren(declaration, run);
     node.superClass = t.identifier(PORT_RUNTIME.portedComponent);
     run.runtime.add(PORT_RUNTIME.portedComponent);
   }
@@ -445,6 +314,39 @@ function rebase(
   const element = useElement(component, drawnBase, run);
   node.superClass = t.identifier(element);
   return { component, element };
+}
+
+function prepareKeptMember(
+  member: NodePath,
+  isRender: boolean,
+  isBasePortedComponent: boolean,
+): void {
+  if (member.isClassMethod()) {
+    // `PortedComponent` does not declare `render`, so `override` is invalid on direct subclasses
+    if (isRender && isBasePortedComponent) member.node.override = false;
+    // `React.ReactNode` is not what a kept render or helper method hands back
+    member.node.returnType = null;
+    return;
+  }
+  if (member.isClassProperty() && t.isFunction(member.node.value)) {
+    member.node.value.returnType = null;
+    member.node.typeAnnotation = null;
+  }
+}
+
+function lowerKeptMember(
+  member: NodePath,
+  run: IKeptRun,
+  isBasePortedComponent: boolean,
+): void {
+  if (!member.isClassMethod() && !member.isClassProperty()) return;
+  const isRender =
+    member.isClassMethod() && t.isIdentifier(member.node.key, { name: RENDER });
+  if (!isRender && !containsJsx(member.node)) return;
+  prepareKeptMember(member, isRender, isBasePortedComponent);
+  const isStatic = Boolean(member.node.static);
+  lowerElements(member, run, isStatic ? dataCall : drawnCall);
+  if (isStatic) run.runtime.add(PORT_RUNTIME.drawData);
 }
 
 // Returns what is left to do once the rest of the port has taken the class
@@ -462,22 +364,15 @@ export function lowerKeptClass(statement: NodePath<Statement>, run: IKeptRun) {
   const [untold] = lifecycleOf(node).untold;
   if (untold !== undefined)
     refuse(`class component member ${untold} has no rule`);
-  const render = declaration
-    .get('body')
-    .get('body')
-    .find(
-      member =>
-        member.isClassMethod() &&
-        t.isIdentifier(member.node.key, { name: RENDER }),
-    );
   const propsType = node.superTypeParameters?.params.find(each =>
     t.isTSType(each),
   );
-  const base = rebase(node, found.drawnBase, run);
-  if (render?.isClassMethod()) {
-    // `React.ReactNode` is not what a kept `render` hands back
-    render.node.returnType = null;
-    lowerElements(render, run, drawnCall);
+  const readsChildren =
+    run.target === PORT_TARGET.svelte && readsOnlyChild(declaration, run.react);
+  const base = rebase(declaration, found.drawnBase, run);
+  prepareKeptTags(declaration, run.program, run.react);
+  for (const member of declaration.get('body').get('body')) {
+    lowerKeptMember(member, run, base === undefined);
   }
   const declared = t.isTSTypeParameterDeclaration(node.typeParameters)
     ? node.typeParameters.params
@@ -486,6 +381,7 @@ export function lowerKeptClass(statement: NodePath<Statement>, run: IKeptRun) {
     ...renameDrawn(node, run, found.isDrawn),
     propsType,
     base,
+    readsChildren,
     open: declared.map(each => each.name),
   };
   return found.isDrawn ? () => declareKept(statement, run, names) : undefined;

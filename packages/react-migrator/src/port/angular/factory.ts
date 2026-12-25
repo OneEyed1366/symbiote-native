@@ -12,10 +12,12 @@ import {
   factoryParts,
   type ITextFactory,
 } from '../named-factory.ts';
+import { isDisplayNameBlock } from '../react-shapes.ts';
 import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
 import { refuseLostRef, renderProps } from '../vue-sfc/factory.ts';
 import { rewriteComponentHooks } from '../vue-sfc/hooks.ts';
 import type { IHookRules } from '../vue-sfc/hooks.ts';
+import { portFactoryChildren } from './factory-children.ts';
 import { parsedClass } from './parsed-class.ts';
 import { ANGULAR_API } from './reactivity.ts';
 import type { IAngularApi } from './reactivity.ts';
@@ -63,32 +65,79 @@ export function portAngularConsumer(
   ]);
 }
 
+const SIMPLE_OUTLET_TEMPLATE =
+  '<ng-container [ngComponentOutlet]="component" [ngComponentOutletInputs]="outletInputs()" />';
+const SIMPLE_OUTLET_MEMBERS = [
+  '@Input() inputs?: Record<string, unknown>;',
+  '@ViewChild(NgComponentOutlet) private outlet?: NgComponentOutlet<unknown>;',
+  'outletInputs(): Record<string, unknown> { return { ...this.inputs, ...this.added() }; }',
+];
+
 // The class takes what the caller of the returned component passed, and adds what the factory did.
 // It is built whole here, so the factory port below reads as its checks and one swap
-function outletClass(factory: string, setup: BlockStatement) {
+function outletClass(
+  factory: string,
+  setup: BlockStatement,
+  {
+    template = SIMPLE_OUTLET_TEMPLATE,
+    members = SIMPLE_OUTLET_MEMBERS,
+    defaultInstance = true,
+  }: {
+    template?: string;
+    members?: string[];
+    defaultInstance?: boolean;
+  } = {},
+) {
   const name = `${factory.charAt(0).toUpperCase()}${factory.slice(1)}`;
-  const outlet =
-    '[ngComponentOutlet]="component" [ngComponentOutletInputs]="outletInputs()"';
+  const instanceLine = defaultInstance
+    ? [
+        '  // The wrapped component, where the ref React forwarded went',
+        '  get instance(): unknown { return this.outlet?.componentInstance; }',
+      ]
+    : [];
   const component = parsedClass([
-    ...decorator(
-      name,
-      ANGULAR_API.componentOutlet,
-      `<ng-container ${outlet} />`,
-    ),
+    ...decorator(name, ANGULAR_API.componentOutlet, template),
     `class ${name} {`,
     '  @Input() component: Type<unknown> | null = null;',
-    '  @Input() inputs?: Record<string, unknown>;',
-    '  @ViewChild(NgComponentOutlet) private outlet?: NgComponentOutlet<unknown>;',
-    `  private readonly added = this.${SETUP}();`,
-    '  // The wrapped component, where the ref React forwarded went',
-    '  get instance(): unknown { return this.outlet?.componentInstance; }',
-    '  outletInputs(): Record<string, unknown> { return { ...this.inputs, ...this.added() }; }',
+    ...members.map(line => `  ${line}`),
+    `  protected readonly added = this.${SETUP}();`,
+    ...instanceLine,
     '}',
   ]);
   component.body.body.push(
     t.classMethod('method', t.identifier(SETUP), [], setup),
   );
   return { name, component };
+}
+
+function finishOutlet(
+  fn: NodePath<FunctionDeclaration>,
+  setup: BlockStatement,
+  apis: Set<IAngularApi>,
+  options: {
+    hasRef: boolean;
+    template?: string;
+    members?: string[];
+    defaultInstance?: boolean;
+    typeParameters?: FunctionDeclaration['typeParameters'];
+  },
+) {
+  const declared =
+    fn.node.id?.name ?? refuse('a component factory without a name');
+  const { name, component } = outletClass(declared, setup, options);
+  if (options.typeParameters) component.typeParameters = options.typeParameters;
+  fn.replaceWith(component);
+  const own = [ANGULAR_API.component, ANGULAR_API.input, ANGULAR_API.viewChild];
+  for (const api of [
+    ...own,
+    ANGULAR_API.componentType,
+    ANGULAR_API.componentOutlet,
+  ])
+    apis.add(api);
+  const renamed = `exported as \`${name}\`, which takes the wrapped class as \`[component]\``;
+  return options.hasRef
+    ? [renamed, 'a caller reaches the wrapped component as `instance`']
+    : [renamed];
 }
 
 function angularText(
@@ -140,7 +189,21 @@ export function portAngularFactory(
   rules: IHookRules,
   apis: Set<IAngularApi>,
 ) {
-  const parts = factoryParts(fn, rules);
+  const parts = factoryParts(fn, rules, { allowsChildren: true });
+  const { element } = parts.view;
+  if (element.children.length) {
+    const { template, members, ref, defaultInstance, typeParameters } =
+      portFactoryChildren(fn, parts, rules, apis);
+    for (const step of fn.get('body').get('body'))
+      if (isDisplayNameBlock(step.node)) step.remove();
+    return finishOutlet(fn, parts.wrapper.body.node, apis, {
+      hasRef: ref !== null,
+      template,
+      members,
+      defaultInstance,
+      typeParameters,
+    });
+  }
   if (parts.local) return angularText(fn, parts.local, rules);
   return angularWrapper(fn, parts, rules, apis);
 }
@@ -175,19 +238,5 @@ function angularWrapper(
   if (inner.scope.getBinding(propsName)?.referencePaths.length)
     refuse('a factory that reads its props');
   rewriteComponentHooks(body, rules);
-  const declared =
-    fn.node.id?.name ?? refuse('a component factory without a name');
-  const { name, component } = outletClass(declared, body.node);
-  fn.replaceWith(component);
-  const own = [ANGULAR_API.component, ANGULAR_API.input, ANGULAR_API.viewChild];
-  for (const api of [
-    ...own,
-    ANGULAR_API.componentType,
-    ANGULAR_API.componentOutlet,
-  ])
-    apis.add(api);
-  const renamed = `exported as \`${name}\`, which takes the wrapped class as \`[component]\``;
-  return refName === null
-    ? [renamed]
-    : [renamed, 'a caller reaches the wrapped component as `instance`'];
+  return finishOutlet(fn, body.node, apis, { hasRef: refName !== null });
 }

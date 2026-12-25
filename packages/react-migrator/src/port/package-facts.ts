@@ -95,6 +95,23 @@ export function classLineage(file: string, name: string): string[] {
   return keys;
 }
 
+export function exposesKeptClass(
+  file: string,
+  name: string,
+  declaration: Node | undefined,
+): boolean {
+  const isDrawnAt = (target: string, imported: string): boolean => {
+    const found = classes.get(keyOf(target, imported));
+    return found !== undefined && kept.get(found.key)?.isDrawn === true;
+  };
+  if (!t.isImportDeclaration(declaration)) return isDrawnAt(file, name);
+  const target = resolveModule(file, declaration.source.value);
+  if (!target) return false;
+  return declaration.specifiers.some(specifier =>
+    isDrawnAt(target, importedNameOf(specifier) || name),
+  );
+}
+
 export const keptClassOf = (
   file: string,
   name: string,
@@ -168,9 +185,6 @@ function classesIn(file: string, ast: File): [string, IFound][] {
   const byDefault = ast.program.body.find(each =>
     t.isExportDefaultDeclaration(each),
   );
-  const exported = t.isExportDefaultDeclaration(byDefault)
-    ? byDefault.declaration
-    : null;
   return ast.program.body.flatMap((statement): [string, IFound][] => {
     const declaration = classOf(statement);
     const name = declaration?.id?.name;
@@ -191,7 +205,8 @@ function classesIn(file: string, ast: File): [string, IFound][] {
     };
     const isDefault =
       statement === byDefault ||
-      (t.isIdentifier(exported) && exported.name === name);
+      (t.isExportDefaultDeclaration(byDefault) &&
+        t.isIdentifier(byDefault.declaration, { name }));
     const own: [string, IFound] = [found.key, found];
     return isDefault ? [own, [keyOf(file, DEFAULT_EXPORT), found]] : [own];
   });
@@ -229,14 +244,8 @@ function keptClassesIn(
   return result;
 }
 
-export function readPackageFacts(
-  files: string[],
-  readFile: IReadFile,
-): IReadFile {
+function collectRejections(files: string[], readFile: IReadFile): Set<string> {
   const rejections = new Set<string>();
-  setReactiveParams(reactiveParamsIn(files));
-  classes = new Map(files.flatMap(file => classesIn(file, readFile(file))));
-  kept = keptClassesIn(classes);
   for (const file of files) {
     const ast = readFile(file);
     const imports = importsOf(ast.program);
@@ -255,6 +264,17 @@ export function readPackageFacts(
       rejections,
     );
   }
+  return rejections;
+}
+
+export function readPackageFacts(
+  files: string[],
+  readFile: IReadFile,
+): IReadFile {
+  const rejections = collectRejections(files, readFile);
+  setReactiveParams(reactiveParamsIn(files));
+  classes = new Map(files.flatMap(file => classesIn(file, readFile(file))));
+  kept = keptClassesIn(classes);
   handles = new Set(files.flatMap(file => handlesIn(file, readFile(file))));
   const platform = platformInputs();
   const typeColors = colorInputs(files, readFile, platform.collect);

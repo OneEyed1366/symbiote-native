@@ -55,8 +55,18 @@ export function buildAngularPort(
     // Vitest runs the adapter in JIT, whose `ɵfac` getter an AOT subclass cannot assign over
     useDefineForClassFields: true,
   });
+  const declarations = filesUnder(sourceDir).filter(
+    file =>
+      file.endsWith('.d.ts') && !file.split(/[\\/]/).includes('node_modules'),
+  );
+  const rootNames = [
+    ...new Set([
+      ...entries.map(entry => join(sourceDir, entry)),
+      ...declarations,
+    ]),
+  ];
   const result = performCompilation({
-    rootNames: entries.map(entry => join(sourceDir, entry)),
+    rootNames,
     options: config.options,
   });
   const diagnostics = [...config.errors, ...result.diagnostics].map(each =>

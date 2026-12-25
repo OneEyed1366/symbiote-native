@@ -1,29 +1,50 @@
 // The members of a props type, followed through the package's own declarations: each is an input
+import type { NodePath } from '@babel/traverse';
 import type {
+  Function as IFunction,
   Statement,
   TSInterfaceDeclaration,
   TSType,
   TSTypeAliasDeclaration,
   TSTypeElement,
+  TSTypeParameterDeclaration,
+  TSTypeReference,
 } from '@babel/types';
-import {
-  babelTypes as t,
-  importedNameOf,
-  resolveModule,
-} from '../../source-graph.ts';
+import { babelTypes as t, resolveModule } from '../../source-graph.ts';
 import type { IReadFile } from '../../source-graph.ts';
 import { optionalPropType, printCode } from '../codegen.ts';
-import { propsTypeOf, type IProps } from '../vue-sfc/component.ts';
+import {
+  fcDeclaratorRef,
+  propsTypeOf,
+  type IProps,
+} from '../vue-sfc/component.ts';
 import { readsPageData } from '../solid/child-data.ts';
 import { restChildReads } from '../vue-sfc/slot-reads.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { refuse } from '../ledger.ts';
 import { REACT_NATIVE_MODULE } from '../vue-sfc/sfc-imports.ts';
 import { baseInputNames, responderInputNames } from './base-inputs.ts';
+import { nativePropNames } from './prop-names-native.ts';
+import {
+  componentPropsMembers,
+  findImportTarget,
+  findReExport,
+} from './prop-names-typeof.ts';
+import {
+  conditionalMembers,
+  mappedMembers,
+  wrappedMembers,
+  type IPropMember,
+  type IPropTypeOps,
+} from './prop-names-mapped.ts';
+import { resolveOwnPackageEntry } from './prop-names-self.ts';
 import { FRAMEWORK_MEMBERS } from '../vue-sfc/statements.ts';
 
-// The `react-native` type whose members `SymbioteElement` already declares as inputs
+export type { IPropMember };
+
+// `react-native` types whose members `SymbioteElement` already declares as inputs
 const ELEMENT_PROPS = 'ViewProps';
+const ACCESSIBILITY_PROPS = 'AccessibilityProps';
 const RESPONDER_PROPS = 'GestureResponderHandlers';
 
 export type ITypeSource = {
@@ -32,9 +53,17 @@ export type ITypeSource = {
   open?: readonly string[];
 };
 
+type IBoundType = { type: TSType; source: IWalkSource };
+type IWalkSource = ITypeSource & {
+  typeArgs?: ReadonlyMap<string, IBoundType>;
+  commonUnion?: boolean;
+};
+
 type ITypeDeclaration = TSInterfaceDeclaration | TSTypeAliasDeclaration;
 
-export type IPropMember = { name: string; isRequired: boolean };
+type IResolvedType =
+  | { kind: 'decl'; declaration: ITypeDeclaration; source: IWalkSource }
+  | { kind: 'native'; members: IPropMember[] };
 
 // A member the walk missed would get no input, and a static attribute for it would vanish
 const unlisted = (what: string): never =>
@@ -55,8 +84,10 @@ function memberOf(member: TSTypeElement): IPropMember {
 function declarationNamed(
   body: Statement[],
   name: string,
+  exportedOnly: boolean,
 ): ITypeDeclaration | null {
   for (const statement of body) {
+    if (exportedOnly && !t.isExportNamedDeclaration(statement)) continue;
     const declaration = t.isExportNamedDeclaration(statement)
       ? statement.declaration
       : statement;
@@ -68,120 +99,232 @@ function declarationNamed(
   return null;
 }
 
-function importedMembers(name: string, source: ITypeSource): IPropMember[] {
-  const imports = source
-    .readFile(source.file)
-    .program.body.filter(each => t.isImportDeclaration(each));
-  for (const declaration of imports) {
-    const specifier = declaration.specifiers.find(
-      each => each.local.name === name,
-    );
-    if (specifier === undefined) continue;
-    const imported = importedNameOf(specifier);
-    // Flow's react-native imports `ViewProps` from a file of its own, which is the same type
-    const module = declaration.source.value;
-    const isNative =
-      module === REACT_NATIVE_MODULE ||
-      module.startsWith(`${REACT_NATIVE_MODULE}/`);
-    if (isNative && imported === ELEMENT_PROPS) return [];
-    if (isNative && imported === RESPONDER_PROPS) {
-      return responderInputNames().map(handler => ({
-        name: handler,
-        isRequired: false,
-      }));
-    }
-    const target = resolveModule(source.file, declaration.source.value);
-    return target === null
-      ? unlisted(`props base ${name}`)
-      : namedMembers(imported, { ...source, file: target });
+function nativeModuleMembers(
+  module: string,
+  imported: string,
+): IPropMember[] | null {
+  // Flow's react-native imports `ViewProps` from a file of its own, which is the same type
+  const isNative =
+    module === REACT_NATIVE_MODULE ||
+    module.startsWith(`${REACT_NATIVE_MODULE}/`);
+  if (!isNative) return null;
+  if (imported === ELEMENT_PROPS || imported === ACCESSIBILITY_PROPS) return [];
+  if (imported === RESPONDER_PROPS) {
+    return responderInputNames().map(handler => ({
+      name: handler,
+      isRequired: false,
+    }));
   }
-  return unlisted(`props base ${name}`);
+  return nativePropNames(imported);
 }
 
-function namedMembers(name: string, source: ITypeSource): IPropMember[] {
-  const declaration = declarationNamed(
-    source.readFile(source.file).program.body,
-    name,
+function followModuleExport(
+  module: string,
+  imported: string,
+  source: IWalkSource,
+  visited: Set<string>,
+): IResolvedType | null {
+  const native = nativeModuleMembers(module, imported);
+  if (native !== null) return { kind: 'native', members: native };
+  const target =
+    resolveModule(source.file, module) ??
+    resolveOwnPackageEntry(source.file, module);
+  if (target === null) return null;
+  return resolveNamedType(
+    imported,
+    { ...source, file: target, typeArgs: undefined },
+    visited,
+    true,
   );
-  if (declaration === null) return importedMembers(name, source);
-  if (t.isTSTypeAliasDeclaration(declaration))
-    return typeMemberNames(declaration.typeAnnotation, source);
-  const inherited = (declaration.extends ?? []).flatMap(base => {
-    const isPlain = t.isIdentifier(base.expression) && !base.typeParameters;
-    return isPlain && t.isIdentifier(base.expression)
-      ? namedMembers(base.expression.name, source)
-      : unlisted(`interface ${name}`);
-  });
+}
+
+function resolveReExport(
+  body: Statement[],
+  name: string,
+  source: IWalkSource,
+  visited: Set<string>,
+): IResolvedType | null {
+  const reExport = findReExport(body, name);
+  if (reExport === null) return null;
+  return reExport.module
+    ? followModuleExport(reExport.module, reExport.localName, source, visited)
+    : resolveNamedType(reExport.localName, source, visited, false);
+}
+
+function resolveExportAll(
+  body: Statement[],
+  name: string,
+  source: IWalkSource,
+  visited: Set<string>,
+): IResolvedType | null {
+  for (const statement of body) {
+    if (!t.isExportAllDeclaration(statement)) continue;
+    const target = resolveModule(source.file, statement.source.value);
+    if (target === null) continue;
+    const found = resolveNamedType(
+      name,
+      { ...source, file: target, typeArgs: undefined },
+      visited,
+      true,
+    );
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function resolveNamedType(
+  name: string,
+  source: IWalkSource,
+  visited: Set<string>,
+  exportedOnly: boolean,
+): IResolvedType | null {
+  const key = `${source.file}\0${name}`;
+  if (visited.has(key)) return null;
+  visited.add(key);
+
+  const body = source.readFile(source.file).program.body;
+  const declaration = declarationNamed(body, name, exportedOnly);
+  if (declaration !== null) {
+    return {
+      kind: 'decl',
+      declaration,
+      source: { ...source, typeArgs: undefined },
+    };
+  }
+  const reExported = resolveReExport(body, name, source, visited);
+  if (reExported !== null) return reExported;
+  if (exportedOnly) return resolveExportAll(body, name, source, visited);
+  const imported = findImportTarget(body, name);
+  return imported === null
+    ? null
+    : followModuleExport(imported.module, imported.imported, source, visited);
+}
+
+function bindTypeArgs(
+  typeParameters: TSTypeParameterDeclaration | null | undefined,
+  args: readonly TSType[],
+  callerSource: IWalkSource,
+  declSource: IWalkSource,
+): ReadonlyMap<string, IBoundType> | undefined {
+  const params = typeParameters?.params;
+  if (!params || params.length === 0) return undefined;
+  const bound = new Map<string, IBoundType>();
+  for (let i = 0; i < params.length; i++) {
+    const param = params[i];
+    if (!param) continue;
+    const arg = args[i];
+    if (arg !== undefined) {
+      bound.set(param.name, { type: arg, source: callerSource });
+    } else if (param.default) {
+      bound.set(param.name, { type: param.default, source: declSource });
+    }
+  }
+  return bound;
+}
+
+function namedMembers(
+  type: TSTypeReference,
+  source: IWalkSource,
+): IPropMember[] {
+  if (!t.isIdentifier(type.typeName))
+    return unlisted(`props type ${printCode(type)}`);
+  const { name } = type.typeName;
+  const args = type.typeParameters?.params ?? [];
+  if (args.length === 0) {
+    const bound = source.typeArgs?.get(name);
+    if (bound !== undefined) return typeMemberNames(bound.type, bound.source);
+    if (source.open?.includes(name)) return [];
+  }
+  const resolved = resolveNamedType(name, source, new Set(), false);
+  if (resolved === null) return unlisted(`props base ${name}`);
+  if (resolved.kind === 'native') return resolved.members;
+
+  const { declaration, source: declSource } = resolved;
+  const typeArgs = bindTypeArgs(
+    declaration.typeParameters,
+    args,
+    source,
+    declSource,
+  );
+  const nextSource: IWalkSource = { ...declSource, typeArgs };
+
+  if (t.isTSTypeAliasDeclaration(declaration)) {
+    return typeMemberNames(declaration.typeAnnotation, nextSource);
+  }
+  const inherited = (declaration.extends ?? []).flatMap(base =>
+    typeMemberNames(
+      t.tsTypeReference(base.expression, base.typeParameters),
+      nextSource,
+    ),
+  );
   return [...inherited, ...declaration.body.body.map(memberOf)];
 }
 
-// TypeScript's wrappers that keep every member name, and what each does to a member
-const MEMBER_WRAPPERS = new Map<string, (member: IPropMember) => IPropMember>([
-  ['Readonly', member => member],
-  ['Partial', member => ({ ...member, isRequired: false })],
-  ['Required', member => ({ ...member, isRequired: true })],
-]);
+const typeOps: IPropTypeOps<IWalkSource> = {
+  membersOf: typeMemberNames,
+  boundOf: (name, source) => source.typeArgs?.get(name),
+  isOpen: (name, source) => Boolean(source.open?.includes(name)),
+  resolveType: (name, args, source) => {
+    const resolved = resolveNamedType(name, source, new Set(), false);
+    if (resolved === null) return null;
+    if ('members' in resolved) return { isNative: true };
+    const typeArgs = bindTypeArgs(
+      resolved.declaration.typeParameters,
+      args,
+      source,
+      resolved.source,
+    );
+    return {
+      isNative: false,
+      key: `${resolved.source.file}\0${resolved.declaration.id.name}`,
+      declaration: resolved.declaration,
+      source: { ...resolved.source, typeArgs },
+    };
+  },
+  unlisted,
+};
 
-// `Omit` drops the members its keys name and `Pick` keeps only those
-const KEY_FILTERS = new Map<string, (isNamed: boolean) => boolean>([
-  ['Omit', isNamed => !isNamed],
-  ['Pick', isNamed => isNamed],
-]);
-
-// The names a key type stands for: literals, unions of them, and the keys of an object type
-function keyNames(type: TSType): string[] | null {
-  if (t.isTSLiteralType(type))
-    return t.isStringLiteral(type.literal) ? [type.literal.value] : null;
-  const operand =
-    t.isTSTypeOperator(type) && type.operator === 'keyof'
-      ? type.typeAnnotation
-      : null;
-  if (t.isTSTypeLiteral(operand))
-    return operand.members.map(member => memberOf(member).name);
-  if (!t.isTSUnionType(type)) return null;
-  const names: string[] = [];
-  for (const each of type.types) {
-    const inner = keyNames(each);
-    if (inner === null) return null;
-    names.push(...inner);
-  }
-  return names;
-}
-
-// The members of `Readonly<X>`, `Omit<X, K>` and the like, or null for any other type
-function wrappedMembers(
-  type: TSType,
-  source: ITypeSource,
-): IPropMember[] | null {
-  if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName)) return null;
-  const { name } = type.typeName;
-  const [wrapped, keys] = type.typeParameters?.params ?? [];
-  if (wrapped === undefined) return null;
-  const wrapper = MEMBER_WRAPPERS.get(name);
-  if (wrapper) return typeMemberNames(wrapped, source).map(wrapper);
-  const keep = KEY_FILTERS.get(name);
-  if (keep === undefined) return null;
-  const names = keys === undefined ? null : keyNames(keys);
-  if (names === null) return unlisted(`props type ${printCode(type)}`);
-  return typeMemberNames(wrapped, source).filter(member =>
-    keep(names.includes(member.name)),
+function unionMembers(types: TSType[], source: IWalkSource): IPropMember[] {
+  const branches = types.map(branch => {
+    const map = new Map<string, boolean>();
+    for (const { name, isRequired } of typeMemberNames(branch, source)) {
+      map.set(name, isRequired || map.get(name) === true);
+    }
+    return map;
+  });
+  const names = new Set(branches.flatMap(branch => [...branch.keys()]));
+  return [...names].flatMap(name =>
+    source.commonUnion && !branches.every(branch => branch.has(name))
+      ? []
+      : [
+          {
+            name,
+            isRequired: branches.every(branch => branch.get(name) === true),
+          },
+        ],
   );
 }
 
-function typeMemberNames(type: TSType, source: ITypeSource): IPropMember[] {
+function typeMemberNames(type: TSType, source: IWalkSource): IPropMember[] {
+  if (t.isTSParenthesizedType(type))
+    return typeMemberNames(type.typeAnnotation, source);
   if (t.isTSTypeLiteral(type)) return type.members.map(memberOf);
+  if (t.isTSMappedType(type)) return mappedMembers(type, source, typeOps);
+  if (t.isTSConditionalType(type))
+    return conditionalMembers(type, source, typeOps);
   if (t.isTSIntersectionType(type))
     return type.types.flatMap(each => typeMemberNames(each, source));
-  const wrapped = wrappedMembers(type, source);
+  if (t.isTSUnionType(type)) return unionMembers(type.types, source);
+  const wrapped = wrappedMembers(type, source, typeOps);
   if (wrapped !== null) return wrapped;
-  const isPlainName =
-    t.isTSTypeReference(type) &&
-    !type.typeParameters &&
-    t.isIdentifier(type.typeName);
-  if (isPlainName && t.isIdentifier(type.typeName)) {
-    return source.open?.includes(type.typeName.name)
-      ? []
-      : namedMembers(type.typeName.name, source);
+  if (t.isTSTypeReference(type)) {
+    const fromValue = componentPropsMembers(type, source, {
+      membersOf: typeMemberNames,
+      bindTypeArgs,
+      unlisted,
+    });
+    if (fromValue !== null) return fromValue;
+    return namedMembers(type, source);
   }
   return unlisted(`props type ${printCode(type)}`);
 }
@@ -193,13 +336,18 @@ export const declaredInputs = (
 ): IPropMember[] =>
   hasView ? inputs.filter(({ name }) => !baseInputNames().has(name)) : inputs;
 
+function propsTypeForInputs(fn: NodePath<IFunction>): TSType {
+  const declared = propsTypeOf(fn);
+  if (declared !== null) return declared.typeAnnotation;
+  if (fcDeclaratorRef(fn) !== null) return t.tsTypeLiteral([]);
+  if (fn.node.params.length === 0) return t.tsTypeLiteral([]);
+  if (fn.node.extra?.fromReactClass) return t.tsAnyKeyword();
+  return refuse('no props type to list the inputs from');
+}
+
 export function componentInputs(input: ITsxComponentInput, props: IProps) {
   const { fn, rules } = input;
-  const empty = fn.node.params.length === 0 ? t.tsTypeLiteral([]) : undefined;
-  const type =
-    propsTypeOf(fn)?.typeAnnotation ??
-    empty ??
-    refuse('no props type to list the inputs from');
+  const type = propsTypeForInputs(fn);
   const inputs = t.isTSAnyKeyword(type)
     ? props.names.map(name => ({ name, isRequired: false }))
     : inputsOf(type, input);
@@ -229,9 +377,16 @@ export function componentInputs(input: ITsxComponentInput, props: IProps) {
 }
 
 // `children` и `ref` по умолчанию передаются через шаблон
-export function inputsOf(type: TSType, source: ITypeSource): IPropMember[] {
+export function inputsOf(
+  type: TSType,
+  source: ITypeSource,
+  options?: { commonUnion?: boolean },
+): IPropMember[] {
   const members = new Map<string, boolean>();
-  for (const { name, isRequired } of typeMemberNames(type, source)) {
+  for (const { name, isRequired } of typeMemberNames(type, {
+    ...source,
+    ...options,
+  })) {
     if (!FRAMEWORK_MEMBERS.has(name))
       members.set(name, isRequired || members.get(name) === true);
   }

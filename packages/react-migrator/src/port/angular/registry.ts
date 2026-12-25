@@ -15,6 +15,7 @@ export function registryLines(
   name: string,
   isHeadless: boolean,
   readsChildren: boolean,
+  tracksProjected = false,
 ): IRegistryLines {
   const provider = `{ provide: ${PORT_RUNTIME.portedChild}, useExisting: forwardRef(() => ${name}) }`;
   const query = `contentChildren(${PORT_RUNTIME.portedChild})`;
@@ -23,13 +24,19 @@ export function registryLines(
     providers.push(
       `{ provide: ${PORT_RUNTIME.portedChild}.reader, useValue: true }`,
     );
+  const members = [
+    ...(readsChildren
+      ? [`  protected override readonly registered = ${query};`]
+      : []),
+    ...(tracksProjected
+      ? ['  protected override readonly tracksProjected = true;']
+      : []),
+  ];
   return {
     decorator: providers.length
       ? [`  providers: [${providers.join(', ')}],`]
       : [],
-    members: readsChildren
-      ? [`  protected override readonly registered = ${query};`]
-      : [],
+    members,
     apis: [
       ...(isHeadless ? [ANGULAR_API.forwardRef] : []),
       ...(readsChildren ? [ANGULAR_API.contentChildren] : []),

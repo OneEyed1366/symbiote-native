@@ -1,3 +1,8 @@
+const SCROLL_HOSTS = ['scroll-view', 'horizontal-scroll-view'] as const;
+type IScrollHost = (typeof SCROLL_HOSTS)[number];
+export const isScrollHost = (name: string): name is IScrollHost =>
+  SCROLL_HOSTS.some(host => host === name);
+
 // What a kept class extends in place of `React.Component`: its `props`, `defaultProps` behind them
 export type IDrawn = {
   // A view name, or the component of another class
@@ -84,18 +89,56 @@ function filled(live: unknown, defaults: object | undefined): unknown {
 
 type IUpdate<TProps, TState> =
   | Partial<TState>
-  | ((state: unknown, props: TProps) => Partial<TState> | null)
+  | ((
+      state: Readonly<TState>,
+      props: Readonly<TProps>,
+    ) => Partial<TState> | null)
   | null;
+
+const FUNCTION_STATIC_KEYS = [
+  'length',
+  'name',
+  'prototype',
+  'arguments',
+  'caller',
+] as const;
+type IFunctionStaticKey = (typeof FUNCTION_STATIC_KEYS)[number];
+const FUNCTION_STATICS: ReadonlySet<PropertyKey> = new Set<IFunctionStaticKey>(
+  FUNCTION_STATIC_KEYS,
+);
+
+// Copies static fields and methods from a kept class onto its exported wrapper component
+export function copyStatics<TTarget extends object, TSource extends object>(
+  target: TTarget,
+  source: TSource,
+): TTarget & Omit<TSource, 'prototype'>;
+export function copyStatics(target: object, source: object): object {
+  let current: object | null = source;
+  while (
+    current !== null &&
+    current !== PortedComponent &&
+    current !== Function.prototype &&
+    current !== Object.prototype
+  ) {
+    for (const key of Reflect.ownKeys(current)) {
+      if (FUNCTION_STATICS.has(key) || Object.hasOwn(target, key)) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(current, key);
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+    }
+    current = Object.getPrototypeOf(current);
+  }
+  return target;
+}
 
 export class PortedComponent<TProps = object, TState = object> {
   static defaultProps: object | undefined;
   readonly props: TProps;
-  state: unknown;
+  state!: Readonly<TState>;
   // What `componentDidUpdate` gets as the previous pair
-  private seen: [TProps, unknown] | undefined;
+  private seen: [TProps, Readonly<TState>] | undefined;
 
   componentDidMount?(): void;
-  componentDidUpdate?(prevProps: TProps, prevState: unknown): void;
+  componentDidUpdate?(prevProps: TProps, prevState: Readonly<TState>): void;
   componentWillUnmount?(): void;
 
   constructor(props: TProps) {
@@ -106,12 +149,28 @@ export class PortedComponent<TProps = object, TState = object> {
   forceUpdate = (): void => {};
 
   // Merged at once, so a read after it sees the new state
-  setState(update: IUpdate<TProps, TState>): void {
+  setState(update: IUpdate<TProps, TState>, callback?: () => void): void {
     const next =
       typeof update === 'function' ? update(this.state, this.props) : update;
-    if (next === null) return;
+    if (next === null) {
+      callback?.();
+      return;
+    }
     this.state = Object.assign({}, this.state, next);
     this.forceUpdate();
+    callback?.();
+  }
+
+  // React derives state from props right before each render, including the first one
+  applyDerivedState(): void {
+    const ctor: unknown = this.constructor;
+    if (typeof ctor !== 'function') return;
+    const derive: unknown = Reflect.get(ctor, 'getDerivedStateFromProps');
+    if (typeof derive !== 'function') return;
+    const next: unknown = Reflect.apply(derive, ctor, [this.props, this.state]);
+    if (typeof next === 'object' && next !== null) {
+      this.state = Object.assign({}, this.state, next);
+    }
   }
 
   reportMounted(): void {
@@ -127,4 +186,10 @@ export class PortedComponent<TProps = object, TState = object> {
 
   // What `render` hands back in place of an element, typed so its `ref` has a parameter type
   drawn: (element: IDrawn) => IDrawn = drawData;
+}
+
+// A kept render under React runs after `getDerivedStateFromProps` has merged into `state`
+export function renderPorted(self: IDrawing): unknown {
+  if (self instanceof PortedComponent) self.applyDerivedState();
+  return self.render();
 }

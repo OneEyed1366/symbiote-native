@@ -1,4 +1,8 @@
 // What differs per target once a file is parsed: reactivity, the factory port, the component port
+import type { NodePath } from '@babel/traverse';
+import type { Node, Program } from '@babel/types';
+import { lowerAngularContextProviders } from './angular/context-provider.ts';
+import { alignAngularNativeCommandRefs } from './angular/native-command-refs.ts';
 import { angularRun } from './angular/run.ts';
 import { solidRun } from './solid/run.ts';
 import { svelteSfcDialect } from './svelte/dialect.ts';
@@ -13,7 +17,11 @@ import { portVueFactory } from './vue-sfc/text-factory.ts';
 import { vueReactivity } from './vue-sfc/reactivity.ts';
 import type { IVueApi } from './vue-sfc/hooks.ts';
 import type { IFileRun, ITargetRun } from './vue-sfc/statements.ts';
-import { babelTypes as t } from '../source-graph.ts';
+import {
+  babelTypes as t,
+  createFileReader,
+  type IReadFile,
+} from '../source-graph.ts';
 import { portTsxComponent } from './vue-tsx/component.ts';
 import type { ITsxPrinter } from './vue-tsx/component.ts';
 
@@ -32,9 +40,14 @@ function ignoresProps({ fn }: IFileRun['components'][number]): boolean {
 }
 
 export function acceptIgnoredProps(
-  { program, components }: IFileRun,
+  { file, program, components }: IFileRun,
   target: IPortTarget,
 ): void {
+  if (target === PORT_TARGET.vueSfc || target === PORT_TARGET.svelte) {
+    const readFile = createFileReader();
+    for (const { fn } of components)
+      lowerAngularContextProviders(fn, file, readFile);
+  }
   if (
     !program.node.extra?.fromFlow ||
     (target !== PORT_TARGET.solid && target !== PORT_TARGET.svelte)
@@ -85,7 +98,37 @@ function svelteRun(): ITargetRun {
   };
 }
 
-export function targetRun(
+const ANGULAR_ADAPTER = '@symbiote-native/angular';
+
+function alignCommandHostRefs(
+  program: NodePath<Program>,
+  file: string,
+  readFile: IReadFile,
+  adapter: string,
+): void {
+  const existing = new Set<Node>();
+  program.traverse({
+    TSImportType(path) {
+      if (path.node.argument.value === ANGULAR_ADAPTER) {
+        existing.add(path.node);
+      }
+    },
+  });
+  alignAngularNativeCommandRefs(program, file, readFile);
+  program.traverse({
+    TSImportType(path) {
+      if (
+        !existing.has(path.node) &&
+        path.node.argument.value === ANGULAR_ADAPTER &&
+        t.isIdentifier(path.node.qualifier, { name: 'IHostInstance' })
+      ) {
+        path.node.argument = t.stringLiteral(adapter);
+      }
+    },
+  });
+}
+
+function targetRunFor(
   target: IPortTarget,
   input: Pick<IFileRun, 'program' | 'react'>,
 ): ITargetRun {
@@ -105,4 +148,28 @@ export function targetRun(
         'a React port keeps upstream code, no printer rewrites it',
       );
   }
+}
+
+export function targetRun(
+  target: IPortTarget,
+  input: Pick<IFileRun, 'program' | 'react'>,
+): ITargetRun {
+  const run = targetRunFor(target, input);
+  const adapter = run.reactivity.hostAdapter;
+  if (adapter === ANGULAR_ADAPTER) return run;
+  const existingFactoryCalls = run.portFactoryCalls;
+  const existingPrint = run.print;
+  return {
+    ...run,
+    print: existingPrint
+      ? site => {
+          lowerAngularContextProviders(site.fn, site.file, site.readFile);
+          return existingPrint(site);
+        }
+      : null,
+    portFactoryCalls: (program, file, readFile) => {
+      alignCommandHostRefs(program, file, readFile, adapter);
+      existingFactoryCalls?.(program, file, readFile);
+    },
+  };
 }

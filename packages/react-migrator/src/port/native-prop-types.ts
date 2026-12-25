@@ -1,13 +1,24 @@
 import { parse } from '@babel/parser';
 import type { NodePath } from '@babel/traverse';
-import type { ImportDeclaration, Program, Statement } from '@babel/types';
+import type {
+  ImportDeclaration,
+  Program,
+  Statement,
+  TSType,
+  TSTypeParameterInstantiation,
+} from '@babel/types';
 import {
   babelTypes as t,
   importedNameOf,
   resolveModule,
   someNode,
 } from '../source-graph.ts';
-import { isNativeCodegenCall, nativeSpecOf } from './native-views.ts';
+import {
+  exportedSpec,
+  isNativeCodegenCall,
+  nativeSpecOf,
+  requiredDefault,
+} from './native-views.ts';
 import { REACT_NATIVE_MODULE, TYPE_ONLY } from './vue-sfc/sfc-imports.ts';
 
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
@@ -143,4 +154,104 @@ export function projectCodegenEvents(site: INativeTypeSite): void {
       hasProjectedProps = true;
   }
   if (hasProjectedProps) retargetNativeEventAnnotations(site);
+}
+
+const FC_SHORT = 'FC' as const;
+const FC_FULL = 'FunctionComponent' as const;
+
+function singleFcParams(type: TSType): TSTypeParameterInstantiation[] {
+  const isRef = t.isTSTypeReference(type);
+  const isImport = t.isTSImportType(type);
+  const params = isRef || isImport ? type.typeParameters : undefined;
+  if (params?.params.length !== 1) return [];
+  const names: readonly string[] = isImport
+    ? ['Component', 'FunctionalComponent', 'DefineSetupFnComponent']
+    : [FC_SHORT, FC_FULL];
+  const refName =
+    isRef && t.isTSTypeReference(type) ? type.typeName : undefined;
+  const importName =
+    isImport && t.isTSImportType(type) ? type.qualifier : undefined;
+  const nameNode = refName ?? importName;
+  const bare = t.isTSQualifiedName(nameNode) ? nameNode.right : nameNode;
+  if (!t.isIdentifier(bare)) return [];
+  return names.includes(bare.name) ? [params] : [];
+}
+
+function hasExportedName(body: readonly Statement[], name: string): boolean {
+  return body.some(statement => {
+    if (!t.isExportNamedDeclaration(statement)) return false;
+    const { declaration, specifiers } = statement;
+    if (
+      (t.isTSInterfaceDeclaration(declaration) ||
+        t.isTSTypeAliasDeclaration(declaration)) &&
+      declaration.id.name === name
+    )
+      return true;
+    return specifiers.some(
+      spec =>
+        t.isExportSpecifier(spec) && t.isIdentifier(spec.exported, { name }),
+    );
+  });
+}
+
+function widenSpecParams(
+  paramsList: readonly TSTypeParameterInstantiation[],
+  specPath: string,
+  propsType: string,
+): void {
+  const specProps = t.tsImportType(
+    t.stringLiteral(specPath),
+    t.identifier(propsType),
+  );
+  const keysOfProps = t.tsTypeOperator(
+    t.cloneNode(paramsList[0].params[0], true),
+  );
+  keysOfProps.operator = 'keyof';
+  const omitted = t.tsTypeReference(
+    t.identifier('Omit'),
+    t.tsTypeParameterInstantiation([specProps, keysOfProps]),
+  );
+  const fromSpec = t.tsTypeReference(
+    t.identifier('Partial'),
+    t.tsTypeParameterInstantiation([omitted]),
+  );
+  for (const params of paramsList)
+    params.params[0] = t.tsIntersectionType([
+      params.params[0],
+      t.cloneNode(fromSpec, true),
+    ]);
+}
+
+// A native spec default bound to a narrower `FC<P>` also accepts the spec's optional props
+export function includeSpecBindingProps(
+  program: NodePath<Program>,
+  file: string,
+  state: IPackageState,
+): void {
+  program.traverse({
+    VariableDeclarator(path) {
+      if (path.scope !== path.scope.getProgramParent()) return;
+      const { init } = path.node;
+      if (!init) return;
+      const specPath = requiredDefault(program.node.body, init);
+      if (specPath === null || !t.isIdentifier(path.node.id)) return;
+      const specFile = resolveModule(file, specPath);
+      const spec = specFile
+        ? exportedSpec(specFile, 'default', state.readFile, 0)
+        : null;
+      if (!spec?.propsType || !specFile) return;
+      if (
+        !hasExportedName(state.readFile(specFile).program.body, spec.propsType)
+      )
+        return;
+      const annotation = path.node.id.typeAnnotation;
+      if (!t.isTSTypeAnnotation(annotation)) return;
+      const type = annotation.typeAnnotation;
+      const lists = (t.isTSUnionType(type) ? type.types : [type]).map(
+        singleFcParams,
+      );
+      if (!lists.every(list => list.length === 1)) return;
+      widenSpecParams(lists.flat(), specPath, spec.propsType);
+    },
+  });
 }

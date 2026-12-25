@@ -140,6 +140,16 @@ const CASES = [
     'type L = { run(string): void };',
     'type L = { run(arg0: string): void; };',
   ],
+  [
+    'an untyped function',
+    'type Fn = Function;',
+    'type Fn = (...args: any[]) => any;',
+  ],
+  [
+    'a nullable untyped function',
+    'type MaybeFn = ?Function;',
+    'type MaybeFn = ((...args: any[]) => any) | null | undefined;',
+  ],
 ];
 
 describe('a Flow file read as TypeScript', () => {

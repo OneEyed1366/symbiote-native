@@ -4,17 +4,24 @@ import type {
   Identifier,
   JSXElement,
   ObjectMember,
+  Program,
   SpreadElement,
   TSType,
 } from '@babel/types';
-import { babelTypes as t, someNode } from '../../source-graph.ts';
+import {
+  babelTypes as t,
+  importedNameOf,
+  someNode,
+} from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 import type { IReactBindings } from '../react-shapes.ts';
-import { importedType } from '../codegen.ts';
+import { importedType, optionalPropType } from '../codegen.ts';
 import { isCreateContext, REACT_MODULE } from '../react-shapes.ts';
 import { nativeFlowRef } from './flow-hooks.ts';
+import { dropFeedbackStyle } from './feedback-style.ts';
 import { hostNodeType } from '../react-types.ts';
 import { lowerViewChoices } from '../vue-sfc/chosen-views.ts';
+import { REACT_NATIVE_MODULE } from '../vue-sfc/sfc-imports.ts';
 import { TAG_KIND, attributeValue, refValueOf } from '../vue-sfc/template.ts';
 import type { ITemplateHost } from '../vue-sfc/template.ts';
 import { renameTag, tagNameOf, typeHandlers } from '../vue-tsx/component.ts';
@@ -35,6 +42,206 @@ function viewProp(
     key,
     attributeValue(attribute) ?? t.booleanLiteral(true),
   );
+}
+
+const REFRESH_CONTROL_PROP = 'refreshControl';
+const SCROLL_VIEW_PROPS_TYPE = 'ScrollViewProps';
+const SCROLL_TAG = 'scroll-view';
+const HORIZONTAL_SCROLL_TAG = 'horizontal-scroll-view';
+const loweredScrollElements = new WeakSet<JSXElement>();
+const widenedScrollPrograms = new WeakSet<Program>();
+
+function scrollPropsAliasDeclaration(local: string, base: Identifier) {
+  const refreshType = t.tsUnionType([
+    importedType(REACT_MODULE, 'ReactElement'),
+    t.tsNullKeyword(),
+  ]);
+  return t.tsTypeAliasDeclaration(
+    t.identifier(local),
+    null,
+    t.tsIntersectionType([
+      t.tsTypeReference(base),
+      optionalPropType(REFRESH_CONTROL_PROP, refreshType),
+    ]),
+  );
+}
+
+// `IScrollViewProps` omits `refreshControl`, so files that lower it keep the prop locally
+function widenScrollViewPropsType(programPath: NodePath): void {
+  if (!programPath.isProgram() || widenedScrollPrograms.has(programPath.node)) {
+    return;
+  }
+  widenedScrollPrograms.add(programPath.node);
+  for (const statementPath of programPath.get('body')) {
+    if (!statementPath.isImportDeclaration()) continue;
+    if (statementPath.node.source.value !== REACT_NATIVE_MODULE) continue;
+    const aliases = statementPath.node.specifiers.flatMap(specifier => {
+      if (
+        !t.isImportSpecifier(specifier) ||
+        importedNameOf(specifier) !== SCROLL_VIEW_PROPS_TYPE
+      ) {
+        return [];
+      }
+      const base = programPath.scope.generateUidIdentifier(
+        SCROLL_VIEW_PROPS_TYPE,
+      );
+      const local = specifier.local.name;
+      specifier.local = t.cloneNode(base);
+      return [scrollPropsAliasDeclaration(local, base)];
+    });
+    if (aliases.length > 0) statementPath.insertAfter(aliases);
+  }
+}
+
+function isRefreshControlAttribute(
+  attribute: JSXElement['openingElement']['attributes'][number],
+): boolean {
+  return (
+    t.isJSXAttribute(attribute) &&
+    t.isJSXIdentifier(attribute.name, { name: REFRESH_CONTROL_PROP })
+  );
+}
+
+// Engine expects `refreshControl` as the first child of `<scroll-view>`, not as a prop
+function lowerDirectRefreshControl(node: JSXElement): void {
+  const attributes = node.openingElement.attributes;
+  let refreshAttr: JSXElement['openingElement']['attributes'][number] | null =
+    null;
+  node.openingElement.attributes = attributes.filter(attribute => {
+    if (isRefreshControlAttribute(attribute)) {
+      refreshAttr = attribute;
+      return false;
+    }
+    return true;
+  });
+  if (refreshAttr === null || !t.isJSXAttribute(refreshAttr)) return;
+  const value = attributeValue(refreshAttr);
+  if (!value) return;
+  node.openingElement.selfClosing = false;
+  node.closingElement ??= t.jsxClosingElement(
+    t.cloneNode(node.openingElement.name),
+  );
+  node.children.unshift(t.jsxExpressionContainer(value));
+}
+
+function splitScrollAttributes(
+  attributes: JSXElement['openingElement']['attributes'],
+): {
+  keyAttrs: JSXElement['openingElement']['attributes'];
+  mergedProps: (ObjectMember | SpreadElement)[];
+} {
+  const keyAttrs: JSXElement['openingElement']['attributes'] = [];
+  const mergedProps: (ObjectMember | SpreadElement)[] = [];
+  for (const attribute of attributes) {
+    if (
+      t.isJSXAttribute(attribute) &&
+      t.isJSXIdentifier(attribute.name, { name: 'key' })
+    ) {
+      keyAttrs.push(attribute);
+      continue;
+    }
+    mergedProps.push(viewProp(attribute));
+  }
+  return { keyAttrs, mergedProps };
+}
+
+// `Object.assign` preserves spread order without TS2783 when a spread follows `refreshControl`
+function mergedScrollPropsExpr(mergedProps: (ObjectMember | SpreadElement)[]) {
+  const refreshIndex = mergedProps.findIndex(
+    prop =>
+      t.isObjectProperty(prop) &&
+      !prop.computed &&
+      t.isIdentifier(prop.key, { name: REFRESH_CONTROL_PROP }),
+  );
+  const shouldUseAssign =
+    refreshIndex !== -1 &&
+    mergedProps.slice(refreshIndex + 1).some(prop => t.isSpreadElement(prop));
+  if (!shouldUseAssign) return t.objectExpression(mergedProps);
+  const args: (
+    ReturnType<typeof t.objectExpression> | SpreadElement['argument']
+  )[] = [t.objectExpression([])];
+  for (const prop of mergedProps) {
+    args.push(
+      t.isSpreadElement(prop) ? prop.argument : t.objectExpression([prop]),
+    );
+  }
+  return t.callExpression(
+    t.memberExpression(t.identifier('Object'), t.identifier('assign')),
+    args,
+  );
+}
+
+// Spread order decides which `refreshControl` wins when spread and explicit attrs mix
+function lowerSpreadRefreshControl(
+  path: NodePath<JSXElement>,
+  tagName: string,
+): void {
+  const { node } = path;
+  const { keyAttrs, mergedProps } = splitScrollAttributes(
+    node.openingElement.attributes,
+  );
+  const refreshId = path.scope.generateUidIdentifier(REFRESH_CONTROL_PROP);
+  const restId = path.scope.generateUidIdentifier('scrollProps');
+  const tagIdent = t.jsxIdentifier(tagName);
+  const opening = t.jsxOpeningElement(
+    tagIdent,
+    [...keyAttrs, t.jsxSpreadAttribute(t.cloneNode(restId))],
+    false,
+  );
+  const lowered = t.jsxElement(
+    opening,
+    t.jsxClosingElement(t.cloneNode(tagIdent)),
+    [t.jsxExpressionContainer(t.cloneNode(refreshId)), ...node.children],
+    false,
+  );
+  loweredScrollElements.add(lowered);
+  const destructure = t.variableDeclaration('const', [
+    t.variableDeclarator(
+      t.objectPattern([
+        t.objectProperty(
+          t.identifier(REFRESH_CONTROL_PROP),
+          t.cloneNode(refreshId),
+        ),
+        t.restElement(t.cloneNode(restId)),
+      ]),
+      mergedScrollPropsExpr(mergedProps),
+    ),
+  ]);
+  const call = t.callExpression(
+    t.arrowFunctionExpression(
+      [],
+      t.blockStatement([destructure, t.returnStatement(lowered)]),
+    ),
+    [],
+  );
+  const isJsxChild =
+    path.parentPath.isJSXElement() || path.parentPath.isJSXFragment();
+  path.replaceWith(isJsxChild ? t.jsxExpressionContainer(call) : call);
+}
+
+function lowerScrollRefreshControl(
+  path: NodePath<JSXElement>,
+  tagName: string,
+): void {
+  if (
+    (tagName !== SCROLL_TAG && tagName !== HORIZONTAL_SCROLL_TAG) ||
+    loweredScrollElements.has(path.node)
+  )
+    return;
+  const attributes = path.node.openingElement.attributes;
+  const hasRefreshProp = attributes.some(isRefreshControlAttribute);
+  const hasSpread = attributes.some(attribute =>
+    t.isJSXSpreadAttribute(attribute),
+  );
+  if (hasSpread) {
+    lowerSpreadRefreshControl(path, tagName);
+    widenScrollViewPropsType(path.scope.getProgramParent().path);
+    return;
+  }
+  if (hasRefreshProp) {
+    lowerDirectRefreshControl(path.node);
+    widenScrollViewPropsType(path.scope.getProgramParent().path);
+  }
 }
 
 // TypeScript takes no view-name string as a JSX tag, so React creates the view by that name
@@ -196,7 +403,11 @@ export function reactViewVisitor({
         if (tag.kind === TAG_KIND.provider) return;
         if (tag.kind === TAG_KIND.component) {
           renameTag(path.node, tag.name);
-          if (!tag.isView) return;
+          if (!tag.isView) {
+            dropFeedbackStyle(path, tag.name);
+            lowerScrollRefreshControl(path, tag.name);
+            return;
+          }
         }
         const isNativeSpec = tag.kind === TAG_KIND.native;
         const propsAlias = isNativeSpec

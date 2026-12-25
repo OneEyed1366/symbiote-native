@@ -10,6 +10,7 @@ import type {
   ReturnStatement,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import type { ISfcSource } from './sfc-source.ts';
 import { refuse } from '../ledger.ts';
 import { containsJsx, isHeadless, memoBody } from '../react-shapes.ts';
 import { blockBody } from './block-body.ts';
@@ -17,7 +18,6 @@ import {
   CHILDREN_PROP,
   boundName,
   printSfcSetup,
-  propsTypeOf,
   readProps,
 } from './component-props.ts';
 import type { IProps, IPropsTyping } from './component-props.ts';
@@ -26,13 +26,17 @@ import {
   customHookName,
   rewriteComponentHooks,
 } from './hooks.ts';
+
 import { typeHostRefs } from './host-refs.ts';
-import { ambientStatementOf, writtenMembers } from './sfc-imports.ts';
+import { ambientStatementOf } from './sfc-imports.ts';
+import { nodePropsOf } from './node-props.ts';
 import type { IHandleTarget } from './imperative-handle.ts';
 import type { IHookRules, IReactivity, IVueApi } from './hooks.ts';
-import { settleRefs } from './forwarded-ref.ts';
+import { normalizeForwardedRef, settleRefs } from './forwarded-ref.ts';
+import { lowerSlotFallbacks } from './slot-fallback.ts';
 import { settleProps } from './slot-reads.ts';
 import { jsxToTemplate, soleChild, spreadsName } from './template.ts';
+import { lowerScrollRefresh } from './scroll-refresh.ts';
 import type { ITag, ITemplateDialect, ITemplateHost } from './template.ts';
 import { destructureRestReads, destructureWholeProps } from './whole-props.ts';
 
@@ -42,6 +46,7 @@ export {
   boundName,
   carriedType,
   dropChildrenMember,
+  fcDeclaratorRef,
   propKey,
   propsTypeOf,
   stripPatternTypes,
@@ -99,10 +104,12 @@ export type IComponentInput = {
   program: NodePath<Program>;
   rules: IHookRules;
   tagOf: (name: JSXElement['openingElement']['name']) => ITag;
+  source?: ISfcSource;
   requiredRestProps?: ReadonlySet<string>;
 };
 
 export type IComponentPort = {
+  generics?: string;
   setup: string;
   template: string;
   programNames: Set<string>;
@@ -165,24 +172,6 @@ type ISetup = {
   provides: IProvides;
   refs: { boxes: ReadonlySet<string>; merged: string | null };
 };
-
-// The members of the props type that hold an element, by the name the target gives that type
-function nodePropsOf(
-  { fn, program }: IComponentInput,
-  nodeTypes: readonly string[],
-): Set<string> {
-  const members = writtenMembers(propsTypeOf(fn), program) ?? [];
-  return new Set(
-    members.flatMap(member => {
-      if (!t.isTSPropertySignature(member) || !t.isIdentifier(member.key))
-        return [];
-      const type = member.typeAnnotation?.typeAnnotation;
-      if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName))
-        return [];
-      return nodeTypes.includes(type.typeName.name) ? [member.key.name] : [];
-    }),
-  );
-}
 
 function nodeValuesOf(
   input: IComponentInput,
@@ -252,7 +241,7 @@ function setupHost({
   let slotName: string | null = null;
   const slot = (): string => {
     slotName = props.childrenName ?? CHILDREN_PROP;
-    return dialect.slot(slotName);
+    return dialect.slot(slotName, host);
   };
   const propNames = new Set(
     props.kept.flatMap(each =>
@@ -292,6 +281,7 @@ export function componentShape(
     options?.declaresRestReads === true && destructureRestReads(fn);
   destructureWholeProps(fn);
   const props = readProps(fn.node);
+  normalizeForwardedRef(fn, props.refName);
   const body = blockBody(fn);
   return {
     props,
@@ -324,16 +314,19 @@ export function isSpreadBelowRoot(
 export const noInheritAttrs = () =>
   t.objectProperty(t.identifier('inheritAttrs'), t.booleanLiteral(false));
 
-// The one case where a component writes its caller's attributes below the root
 function disableInheritedAttrs(
   body: NodePath<BlockStatement>,
   host: ITemplateHost,
   root: Expression,
   restAttrs: string | undefined,
 ): void {
-  if (restAttrs === undefined || !isSpreadBelowRoot(root, host.restName))
-    return;
-  host.writtenRest = restAttrs;
+  if (
+    host.writtenRest === undefined &&
+    restAttrs !== undefined &&
+    isSpreadBelowRoot(root, host.restName)
+  )
+    host.writtenRest = restAttrs;
+  if (host.writtenRest === undefined) return;
   const options = t.objectExpression([noInheritAttrs()]);
   const defined = t.callExpression(t.identifier('defineOptions'), [options]);
   body.unshiftContainer('body', t.expressionStatement(defined));
@@ -343,15 +336,20 @@ export function portComponent(
   input: IComponentInput,
   dialect: ISfcDialect,
 ): IComponentPort {
+  if (dialect.isChildrenSlot)
+    lowerScrollRefresh(input.fn, input.rules.runtime, true);
   const shape = componentShape(input.fn, {
     declaresRestReads: input.requiredRestProps !== undefined,
   });
   const { props, body, returned } = shape;
-  settleProps(
-    { fn: input.fn, body, vueApis: input.rules.vueApis },
-    props,
-    dialect,
-  );
+  if (dialect.isChildrenSlot && props.childrenName !== null)
+    lowerSlotFallbacks(returned, props.childrenName);
+  const scriptProps: Parameters<typeof settleProps>[0] = {
+    fn: input.fn,
+    body,
+    vueApis: input.rules.vueApis,
+  };
+  settleProps(scriptProps, props, dialect);
   dialect.lowerChildren?.(body, props, input.rules);
   const refs = settleRefs(shape, input, dialect);
   typeHostRefs(body, returned, input);
@@ -364,6 +362,8 @@ export function portComponent(
     provides,
     refs,
   });
+  if (scriptProps.holdsAttrsRest === true && host.restName !== null)
+    host.writtenRest = host.restName;
   // Rewritten first where the template reads state as the script does
   if (!dialect.isTemplateUnwrapping) rewriteComponentHooks(body, input.rules);
   const programNames = new Set<string>();
