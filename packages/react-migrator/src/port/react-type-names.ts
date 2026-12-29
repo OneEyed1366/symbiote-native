@@ -80,6 +80,19 @@ export function drawnName(
   return reactTypeName(reference, react) ?? '';
 }
 
+// The single type argument of a React type named in `names`, if there is exactly one
+export function drawnTypeArgument(
+  type: TSType | undefined,
+  react: IReactBindings,
+  site: NodePath,
+  names: ReadonlySet<string>,
+): TSType | null {
+  if (!type || !t.isTSTypeReference(type)) return null;
+  if (type.typeParameters?.params.length !== 1) return null;
+  if (!names.has(drawnName(type, react, site))) return null;
+  return type.typeParameters.params[0];
+}
+
 export function twinOf(
   reference: TSTypeReference,
   name: string,

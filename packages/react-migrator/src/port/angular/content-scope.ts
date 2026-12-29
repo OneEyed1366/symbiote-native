@@ -142,8 +142,14 @@ function partValues(
       ...branchValues(part.elseParts, guards),
     ];
   }
-  if (part !== SLOT && 'outlet' in part)
-    return [[`${part.key}Outlet`, part.outlet] as const];
+  if (part !== SLOT && 'outlet' in part) {
+    const own: (readonly [string, Expression])[] = [
+      [`${part.key}Outlet`, part.outlet],
+    ];
+    return part.ref == null
+      ? own
+      : [...own, [`${part.key}Ref`, t.identifier(part.ref)]];
+  }
   if (!isDrawn(part)) return [];
   return drawnPartValues(part, refName, guards);
 }

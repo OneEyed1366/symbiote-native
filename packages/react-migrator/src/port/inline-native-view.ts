@@ -1,6 +1,8 @@
 // Inline `requireNativeComponent` const bindings name a native view like a spec module does
-import type { NodePath } from '@babel/traverse';
+import type { NodePath, Scope } from '@babel/traverse';
 import type {
+  JSXClosingElement,
+  JSXOpeningElement,
   Program,
   VariableDeclaration,
   VariableDeclarator,
@@ -20,6 +22,57 @@ function factoryViewName(declarator: VariableDeclarator): string | null {
   if (!isNativeCodegenCall(call)) return null;
   const [arg] = call.arguments;
   return t.isStringLiteral(arg) ? arg.value : null;
+}
+
+function localConstImportTarget(scope: Scope, name: string): string | null {
+  const binding = scope.getBinding(name);
+  if (!binding?.constant || !binding.path.isVariableDeclarator()) return null;
+  const init = binding.path.node.init;
+  if (init === null || init === undefined) return null;
+  const value = unwrapCasts(init);
+  if (!t.isIdentifier(value) || value.name === name) return null;
+  const target = scope.getBinding(value.name)?.path;
+  return target?.isImportDefaultSpecifier() || target?.isImportSpecifier()
+    ? value.name
+    : null;
+}
+
+// `<Alias>` of `const Alias = NativeSpec as Cast` draws the import itself, as `<NativeSpec>` does
+function rewriteAliasTag(
+  path: NodePath<JSXOpeningElement | JSXClosingElement>,
+  aliases: Set<NodePath<VariableDeclarator>>,
+): void {
+  const name = path.node.name;
+  if (!t.isJSXIdentifier(name)) return;
+  const target = localConstImportTarget(path.scope, name.name);
+  if (target === null) return;
+  path.node.name = t.jsxIdentifier(target);
+  const declarator = path.scope.getBinding(name.name)?.path;
+  if (declarator?.isVariableDeclarator()) aliases.add(declarator);
+}
+
+function dropUnusedDeclarators(
+  program: NodePath<Program>,
+  aliases: Set<NodePath<VariableDeclarator>>,
+): void {
+  program.scope.crawl();
+  for (const path of aliases) {
+    const id = path.node.id;
+    if (!t.isIdentifier(id)) continue;
+    if (program.scope.getBinding(id.name)?.referenced) continue;
+    const parent = path.parentPath;
+    if (parent.isVariableDeclaration() && parent.node.declarations.length === 1)
+      parent.remove();
+  }
+}
+
+export function inlineImportedTagAliases(program: NodePath<Program>): void {
+  const aliases = new Set<NodePath<VariableDeclarator>>();
+  program.traverse({
+    JSXOpeningElement: path => rewriteAliasTag(path, aliases),
+    JSXClosingElement: path => rewriteAliasTag(path, aliases),
+  });
+  dropUnusedDeclarators(program, aliases);
 }
 
 export function inlineNativeSpecOf(

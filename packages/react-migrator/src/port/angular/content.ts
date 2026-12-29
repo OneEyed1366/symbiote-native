@@ -10,7 +10,7 @@ import { ANGULAR_API } from './reactivity.ts';
 import type { IAngularApi } from './reactivity.ts';
 import { PROJECTED, renderContent } from './content-markup.ts';
 import { scopedSlotMember } from './scoped-children.ts';
-import { refLines } from './content-refs.ts';
+import { localOutletRefLines, refLines } from './content-refs.ts';
 import type { IRefHolder } from './content-refs.ts';
 import { projectionLines } from './dynamic-tag.ts';
 import {
@@ -279,6 +279,14 @@ function destroyLines(holders: readonly IRefHolder[]): string[] {
     : ['  ngOnDestroy(): void {', ...destroy, '  }'];
 }
 
+const localOutletRefKeys = (content: IContent): string[] =>
+  content.parts.flatMap(part => [
+    ...(part !== SLOT && 'outlet' in part && part.ref != null
+      ? [part.key]
+      : []),
+    ...partContents(part).flatMap(localOutletRefKeys),
+  ]);
+
 function rootRefLines(root: IRoot): string[] {
   const holders = refsIn(root);
   // A chosen view swaps its node with the choice, so the refs are handed it again after each check
@@ -290,6 +298,7 @@ function rootRefLines(root: IRoot): string[] {
   );
   const sync = [
     ...chosen.map(({ key }) => `    this.${key}Sync();`),
+    ...localOutletRefKeys(root.content).map(key => `    this.${key}Sync();`),
     ...projected.map(key => `    this.${key}View?.detectChanges();`),
   ];
   const check =
@@ -304,6 +313,7 @@ function rootRefLines(root: IRoot): string[] {
   return [
     ...projected.flatMap(projectionLines),
     ...holders.flatMap(refLines),
+    ...localOutletRefKeys(root.content).flatMap(localOutletRefLines),
     ...check,
     ...destroyLines(holders),
   ];
@@ -367,12 +377,14 @@ export function contentApis(root: IRoot): IAngularApi[] {
     drawnIn(root.content, part => (hasDynamicContent(part) ? [part.key] : []))
       .length > 0;
   const tagRead = hasTag ? [ANGULAR_API.elementRef] : [];
+  const hasLocalRefs = localOutletRefKeys(root.content).length > 0;
   const hostRead =
-    refs.length > 0 ? [...tagRead, ANGULAR_API.hostInstance] : [];
-  const queries =
-    refs.length === 0 && !hasDynamicProjection
-      ? []
-      : [ANGULAR_API.viewChild, ...hostRead];
+    refs.length > 0 || hasLocalRefs
+      ? [...tagRead, ANGULAR_API.hostInstance]
+      : [];
+  const needsViewChild =
+    refs.length > 0 || hasDynamicProjection || hasLocalRefs;
+  const queries = needsViewChild ? [ANGULAR_API.viewChild, ...hostRead] : [];
   const dynamic = hasDynamicProjection
     ? [ANGULAR_API.inject, ANGULAR_API.destroyRef, ANGULAR_API.templateRef]
     : [];

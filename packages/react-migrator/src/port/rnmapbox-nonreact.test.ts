@@ -37,7 +37,10 @@ describe('wave2a static assets and rnmapbox non-react root causes', () => {
     const outDir = join(root, 'out');
     mkdirSync(join(srcDir, 'assets'), { recursive: true });
     writeFileSync(join(srcDir, 'index.ts'), 'export const value = 1;\n');
-    writeFileSync(join(srcDir, 'assets', 'png.d.ts'), 'declare module "*.png";\n');
+    writeFileSync(
+      join(srcDir, 'assets', 'png.d.ts'),
+      'declare module "*.png";\n',
+    );
     writeFileSync(join(srcDir, 'assets', 'heading.png'), PNG_BYTES);
 
     const report = portPackage(srcDir, outDir, PORT_TARGET.react);
@@ -66,7 +69,11 @@ export function nativeRef<P extends {}>(
 `,
     };
 
-    const ported = portSource('rnmapbox-component-type', files, PORT_TARGET.vueTsx);
+    const ported = portSource(
+      'rnmapbox-component-type',
+      files,
+      PORT_TARGET.vueTsx,
+    );
     const refused = ported.entries.filter(entry => entry.status === 'refused');
     expect(refused).toEqual([]);
   });
@@ -84,7 +91,11 @@ export type MapboxGLEvent<
 `,
     };
 
-    const ported = portSource('rnmapbox-synthetic-event', files, PORT_TARGET.vueTsx);
+    const ported = portSource(
+      'rnmapbox-synthetic-event',
+      files,
+      PORT_TARGET.vueTsx,
+    );
     const refused = ported.entries.filter(entry => entry.status === 'refused');
     expect(refused).toEqual([]);
   });
@@ -109,7 +120,11 @@ export function Consumer() {
 `,
     };
 
-    const ported = portSource('rnmapbox-usecontext-destructured', files, PORT_TARGET.vueTsx);
+    const ported = portSource(
+      'rnmapbox-usecontext-destructured',
+      files,
+      PORT_TARGET.vueTsx,
+    );
     const refused = ported.entries.filter(entry => entry.status === 'refused');
     expect(refused).toEqual([]);
     const out = readFileSync(join(ported.outDir, 'Consumer.tsx'), 'utf8');
@@ -131,7 +146,10 @@ function refusalsOf(ported: ReturnType<typeof portSource>) {
     .map(entry => `${entry.name}: ${entry.reason}`);
 }
 
-function readOut(ported: ReturnType<typeof portSource>, baseName: string): string {
+function readOut(
+  ported: ReturnType<typeof portSource>,
+  baseName: string,
+): string {
   for (const ext of ['.tsx', '.ts', '.vue', '.svelte']) {
     const file = join(ported.outDir, `${baseName}${ext}`);
     if (existsSync(file)) return readFileSync(file, 'utf8');
@@ -160,7 +178,11 @@ export default class FillLayer extends AbstractLayer<Props> {
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-layer-props-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-layer-props-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       expect(readOut(ported, 'Layer')).not.toContain('React.ComponentProps');
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
@@ -196,7 +218,9 @@ export default class UserLocation extends React.PureComponent<{ androidRenderMod
     for (const target of NON_REACT_TARGETS) {
       const ported = portSource(`rnmapbox-puck-props-${target}`, files, target);
       expect(refusalsOf(ported)).toEqual([]);
-      expect(readOut(ported, 'UserLocation')).not.toContain('React.ComponentProps');
+      expect(readOut(ported, 'UserLocation')).not.toContain(
+        'React.ComponentProps',
+      );
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
   });
@@ -225,7 +249,11 @@ export function cloneReactChildrenWithProps(
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-clone-children-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-clone-children-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       const out = readOut(ported, 'index');
       expect(out).toContain('cloneElement');
@@ -283,7 +311,11 @@ export function StyleImport(props: { id: string }) {
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-ctx-default-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-ctx-default-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
@@ -318,12 +350,25 @@ export const {
 `,
     };
     const names = [
-      'OfflinePackDownloadState', 'LineJoin', 'StyleSource', 'TileServers',
-      'removeCustomHeader', 'setAccessToken', 'setWellKnownTileServer', 'clearData',
-      'getAccessToken', 'setTelemetryEnabled', 'setConnected', 'setLanguage',
+      'OfflinePackDownloadState',
+      'LineJoin',
+      'StyleSource',
+      'TileServers',
+      'removeCustomHeader',
+      'setAccessToken',
+      'setWellKnownTileServer',
+      'clearData',
+      'getAccessToken',
+      'setTelemetryEnabled',
+      'setConnected',
+      'setLanguage',
     ];
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-star-destructured-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-star-destructured-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       const upstream = resolve(dirname(ported.outDir), 'in', 'index.ts');
       const copyEntry = join(ported.outDir, ported.entryOut);
@@ -365,7 +410,11 @@ export const TerrainLike = memo((props: Props) => {
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-props-spread-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-props-spread-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
@@ -408,7 +457,11 @@ export const NestedDestructure = forwardRef<{ read: () => string }, Props>((prop
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-props-forward-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-props-forward-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
@@ -427,7 +480,130 @@ export default memo((props: Props) => {
 `,
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`rnmapbox-default-memo-${target}`, files, target);
+      const ported = portSource(
+        `rnmapbox-default-memo-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+});
+
+describe('wave2a rnmapbox remaining refusal root causes', () => {
+  const SPEC_FILE = `
+import type { HostComponent, ViewProps } from 'react-native';
+import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+export interface BoxProps extends ViewProps {}
+export default codegenNativeComponent<BoxProps>('TestBox') as HostComponent<BoxProps>;
+`;
+
+  it('binds local refs from a useRef wrapper and an aliased native view', () => {
+    const files = {
+      'index.ts': `export { Lightish } from './Lightish';\nexport { Viewportish } from './Viewportish';`,
+      'specs/BoxNativeComponent.ts': SPEC_FILE,
+      'nativeRef.ts': `export default function nativeRef<T>(box: T): T { return box; }`,
+      'Lightish.tsx': `
+import { forwardRef, useRef } from 'react';
+import NativeBox from './specs/BoxNativeComponent';
+import nativeRef from './nativeRef';
+export const Lightish = forwardRef<unknown, { testID?: string }>((props, _ref) => {
+  const boxRef = nativeRef(useRef(null));
+  return (
+    // @ts-expect-error suppressed upstream codegen mismatch
+    <NativeBox ref={boxRef} testID={props.testID} />
+  );
+});
+`,
+      'Viewportish.tsx': `
+import { useRef } from 'react';
+import NativeBox, { type BoxProps } from './specs/BoxNativeComponent';
+const AliasedBox = NativeBox;
+export const Viewportish = (props: BoxProps) => {
+  const boxRef = useRef(null);
+  return <AliasedBox {...props} ref={boxRef} />;
+};
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-local-ref-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('accepts useCallback on a named function in useImperativeHandle members', () => {
+    const files = {
+      'index.ts': `export { HandleComp } from './HandleComp';`,
+      'HandleComp.tsx': `
+import { forwardRef, useCallback, useImperativeHandle } from 'react';
+import { View } from 'react-native';
+export const HandleComp = forwardRef<{ run: (v: number) => number }, { base?: number }>((props, ref) => {
+  const inner = (v: number) => v + (props.base ?? 0);
+  const run = useCallback(inner, [props.base]);
+  useImperativeHandle(ref, () => ({ run }));
+  return <View />;
+});
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-handle-cb-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('normalizes React.Fragment with a static key attribute', () => {
+    const files = {
+      'index.ts': `export { KeyedFrag } from './KeyedFrag';`,
+      'KeyedFrag.tsx': `
+import React from 'react';
+import { View, Text } from 'react-native';
+export const KeyedFrag = () => (
+  <React.Fragment key="wrapper-key">
+    <View />
+    <Text>hi</Text>
+  </React.Fragment>
+);
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-keyed-frag-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('lowers class static value fields and getters on PureComponent', () => {
+    const files = {
+      'index.ts': `export { Imagesish } from './Imagesish';\nexport { Calloutish } from './Calloutish';`,
+      'Imagesish.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+export class Imagesish extends React.PureComponent<{ name?: string }> {
+  static NATIVE_ASSETS_KEY = 'assets';
+  render() {
+    return <View testID={Imagesish.NATIVE_ASSETS_KEY + (this.props.name ?? '')} />;
+  }
+}
+`,
+      'Calloutish.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+export class Calloutish extends React.PureComponent<{ hint?: string }> {
+  get _label() { return this.props.hint ?? 'none'; }
+  get _count() { return this.props.hint ? 1 : 0; }
+  render() { return <View accessibilityLabel={this._label} testID={String(this._count)} />; }
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(
+        `rnmapbox-class-extra-${target}`,
+        files,
+        target,
+      );
       expect(refusalsOf(ported)).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }

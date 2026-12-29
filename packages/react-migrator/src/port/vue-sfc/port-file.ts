@@ -15,6 +15,7 @@ import {
 } from '../module-imports.ts';
 import { acceptIgnoredProps, targetRun } from '../printers.ts';
 import { retargetPressHandlers } from '../react/press-handler.ts';
+import { relaxExpectError } from '../react/native-view-helpers.ts';
 import {
   runtimeImportLines,
   addFlowRuntime,
@@ -24,6 +25,7 @@ import {
   inlineAwareTagResolver,
   lowerInlineNativeDeclarations,
 } from '../port-tag-resolver.ts';
+import { inlineImportedTagAliases } from '../inline-native-view.ts';
 import { portTsxSites } from '../vue-tsx/sites.ts';
 import type { ITagOfFor } from '../vue-tsx/sites.ts';
 import {
@@ -315,6 +317,7 @@ function prepareNativeDeclarations(
   state: IPackageState,
 ): void {
   lowerAnimatedNativeTags(run.program, file, state);
+  inlineImportedTagAliases(run.program);
   retypeImportedHostRefs(run.program, file, state);
   retargetPressHandlers(run.program, state.intrinsicTags);
 }
@@ -324,6 +327,14 @@ export function portFile(
   state: IPackageState,
   ast = parseFile(file),
 ): IPortedFile {
+  // Upstream's JSX type mismatch moves or disappears once JSX is re-ported
+  programOf(ast).traverse({
+    JSXElement(path) {
+      relaxExpectError(path.node);
+      const parent = path.parentPath?.node;
+      if (parent !== undefined) relaxExpectError(parent);
+    },
+  });
   ast.program.directives = [];
   const run = emptyRun(file, programOf(ast), state);
   prepareNativeDeclarations(file, run, state);

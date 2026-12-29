@@ -18,7 +18,7 @@ import type { IUnpacked } from './class-props.ts';
 import { inlineDrawingMethods } from './class-render-methods.ts';
 import { shorthandProperty } from './codegen.ts';
 import { refuse } from './ledger.ts';
-import { NAMESPACE, PROPS } from './react-shapes.ts';
+import { DISPLAY_NAME, NAMESPACE, PROPS } from './react-shapes.ts';
 import type { IReactBindings } from './react-shapes.ts';
 import { isWrittenEarlier, restoreNamed } from './vue-sfc/whole-props.ts';
 
@@ -198,7 +198,58 @@ function propsParam(
   return pattern;
 }
 
-// Only a plain name on both sides has the assignment form; any other static is refused later
+type IStaticInput<T extends Expression = Expression> = {
+  program: NodePath<Program>;
+  owner: string;
+  keyName: string;
+  value: T;
+  member: NodePath;
+};
+
+function hangIdentifierStatic({
+  program,
+  owner,
+  keyName,
+  value,
+  member,
+}: IStaticInput<Identifier>): void {
+  const child = program.scope.getBinding(value.name)?.path;
+  if (child?.isClassDeclaration())
+    child.node.extra = { ...child.node.extra, staticChild: true };
+  const target = t.memberExpression(t.identifier(owner), t.identifier(keyName));
+  const assignment = t.assignmentExpression('=', target, value);
+  program.pushContainer('body', t.expressionStatement(assignment));
+  member.remove();
+}
+
+function lowerLiteralStatic({
+  program,
+  owner,
+  keyName,
+  value,
+  member,
+}: IStaticInput): void {
+  const local = program.scope.generateUidIdentifier(`${owner}_${keyName}`);
+  member.remove();
+  program.pushContainer(
+    'body',
+    t.variableDeclaration('const', [t.variableDeclarator(local, value)]),
+  );
+  program.traverse({
+    MemberExpression(path) {
+      const { object, property, computed } = path.node;
+      if (
+        computed ||
+        !t.isIdentifier(object, { name: owner }) ||
+        !t.isIdentifier(property, { name: keyName })
+      )
+        return;
+      path.replaceWith(t.identifier(local.name));
+    },
+  });
+}
+
+// Identifier statics hang as `Name.Key = value`; literal statics become a plain constant
 function hangStatics(
   program: NodePath<Program>,
   owner: string,
@@ -208,23 +259,22 @@ function hangStatics(
     const { node } = member;
     if (!t.isClassProperty(node) || !node.static) continue;
     const { key, value } = node;
-    if (!t.isIdentifier(key) || !t.isIdentifier(value)) continue;
-    // A function component reads no such member, so hung on one the defaults would be lost
-    if (key.name === DEFAULT_PROPS) continue;
-    const child = program.scope.getBinding(value.name)?.path;
-    if (child?.isClassDeclaration())
-      child.node.extra = { ...child.node.extra, staticChild: true };
-    const target = t.memberExpression(
-      t.identifier(owner),
-      t.identifier(key.name),
-    );
-    const assignment = t.assignmentExpression(
-      '=',
-      target,
-      t.identifier(value.name),
-    );
-    program.pushContainer('body', t.expressionStatement(assignment));
-    member.remove();
+    if (!t.isIdentifier(key)) continue;
+    if (key.name === DEFAULT_PROPS || key.name === DISPLAY_NAME) continue;
+    if (t.isIdentifier(value))
+      hangIdentifierStatic({
+        program,
+        owner,
+        keyName: key.name,
+        value,
+        member,
+      });
+    else if (
+      t.isStringLiteral(value) ||
+      t.isNumericLiteral(value) ||
+      t.isBooleanLiteral(value)
+    )
+      lowerLiteralStatic({ program, owner, keyName: key.name, value, member });
   }
 }
 

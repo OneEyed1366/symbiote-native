@@ -337,7 +337,13 @@ export function normalizeBareReactFragments(root: NodePath): void {
   root.traverse({
     JSXElement(path) {
       const { openingElement, children } = path.node;
-      if (openingElement.attributes.length > 0) return;
+      const hasOnlyStaticKey = openingElement.attributes.every(
+        attribute =>
+          t.isJSXAttribute(attribute) &&
+          t.isJSXIdentifier(attribute.name, { name: 'key' }) &&
+          t.isStringLiteral(attribute.value),
+      );
+      if (!hasOnlyStaticKey) return;
       const { name } = openingElement;
       if (!t.isJSXMemberExpression(name)) return;
       if (!t.isJSXIdentifier(name.object)) return;
@@ -346,13 +352,13 @@ export function normalizeBareReactFragments(root: NodePath): void {
       if (!binding || !t.isImportDeclaration(binding.parent)) return;
       if (binding.parent.source.value !== REACT_MODULE) return;
       if (binding.parent.importKind === 'type') return;
-      if (!binding.isImportDefaultSpecifier() && !binding.isImportNamespaceSpecifier()) return;
+      if (
+        !binding.isImportDefaultSpecifier() &&
+        !binding.isImportNamespaceSpecifier()
+      )
+        return;
       path.replaceWith(
-        t.jsxFragment(
-          t.jsxOpeningFragment(),
-          t.jsxClosingFragment(),
-          children,
-        ),
+        t.jsxFragment(t.jsxOpeningFragment(), t.jsxClosingFragment(), children),
       );
     },
   });

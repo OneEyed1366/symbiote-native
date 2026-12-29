@@ -8,6 +8,7 @@ import type {
 } from '@babel/types';
 import { babelTypes as t, importedNameOf } from '../source-graph.ts';
 import { importedTypeName } from './open-types.ts';
+import { drawnName, drawnTypeArgument } from './react-type-names.ts';
 import {
   REACT_MODULE,
   reactTypeName,
@@ -16,6 +17,10 @@ import {
 import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
 
 const COMPONENT_TYPE = 'Component';
+const REF_TYPE_NAMES = ['ElementRef', 'ComponentRef'] as const;
+const REF_TYPES: ReadonlySet<string> = new Set<(typeof REF_TYPE_NAMES)[number]>(
+  REF_TYPE_NAMES,
+);
 const REACT_NATIVE_ELEMENT = 'ReactNativeElement';
 const FIND_NODE_HANDLE = 'findNodeHandle';
 const COMPONENT_PROPS_NAMES = [
@@ -71,6 +76,16 @@ function isNativeElementType(site: NodePath<TSType>): boolean {
     site.isTSTypeReference() &&
     importedTypeName(site, REACT_NATIVE_MODULE) === REACT_NATIVE_ELEMENT
   );
+}
+
+// `ElementRef<React.ComponentType>` names the host instance of a native component
+export function isComponentTypeRef(
+  site: NodePath<TSTypeReference>,
+  react: IReactBindings,
+): boolean {
+  const arg = drawnTypeArgument(site.node, react, site, REF_TYPES);
+  if (!t.isTSTypeReference(arg) || arg.typeParameters) return false;
+  return drawnName(arg, react, site) === 'ComponentType';
 }
 
 export function isReactType(

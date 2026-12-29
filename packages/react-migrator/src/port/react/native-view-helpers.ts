@@ -63,12 +63,15 @@ export function viewProp(
   );
 }
 
-function relaxExpectError(node: Node): void {
+export function relaxExpectError(node: Node): void {
   const comments = node.leadingComments;
   if (!comments) return;
   for (const comment of comments) {
     if (/@ts-expect-error\b/.test(comment.value)) {
-      comment.value = comment.value.replace(/@ts-expect-error\b/g, '@ts-ignore');
+      comment.value = comment.value.replace(
+        /@ts-expect-error\b/g,
+        '@ts-ignore',
+      );
     }
   }
 }
@@ -113,7 +116,11 @@ export function toCreateElement(
     const program = path.scope.getProgramParent().path;
     program.scope.crawl();
     const binding = program.scope.getBinding(originalName);
-    if (binding?.constant && !binding.referenced && binding.path.isVariableDeclarator()) {
+    if (
+      binding?.constant &&
+      !binding.referenced &&
+      binding.path.isVariableDeclarator()
+    ) {
       binding.path.remove();
     }
   }

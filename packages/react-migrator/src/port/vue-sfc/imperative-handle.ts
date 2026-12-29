@@ -45,7 +45,7 @@ function localFunctions(
       const isCallback =
         t.isCallExpression(init) &&
         hookNameOf(init, rules) === REACT_API.useCallback;
-      return isFunctionValue(isCallback ? init.arguments[0] : init);
+      return isCallback || isFunctionValue(init);
     })
     .map(({ id }) => id);
   const hoisted = body.body.map(each =>

@@ -208,12 +208,40 @@ function unwrapStableRef(
   }
 }
 
+// A non-hook one-argument wrapper (`nativeRef(useRef(null))`) still holds that `useRef` box
+function unwrapIdentityRefDeclarator(
+  declarator: NodePath<VariableDeclarator>,
+  rules: IHookRules,
+): void {
+  const { init } = declarator.node;
+  if (!t.isCallExpression(init) || hookNameOf(init, rules) !== null) return;
+  if (init.arguments.length !== 1) return;
+  const [inner] = init.arguments;
+  if (
+    t.isCallExpression(inner) &&
+    hookNameOf(inner, rules) === REACT_API.useRef
+  )
+    declarator.node.init = inner;
+}
+
+export function unwrapIdentityRefWrappers(
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+): void {
+  for (const statement of body.get('body')) {
+    if (!statement.isVariableDeclaration()) continue;
+    for (const declarator of statement.get('declarations'))
+      unwrapIdentityRefDeclarator(declarator, rules);
+  }
+}
+
 function refSources(
   statement: NodePath<Statement>,
   rules: IHookRules,
 ): IRefSource[] {
   if (!statement.isVariableDeclaration()) return [];
   return statement.get('declarations').flatMap(declarator => {
+    unwrapIdentityRefDeclarator(declarator, rules);
     unwrapStableRef(declarator, rules);
     return hookSource(declarator, rules) ?? [];
   });

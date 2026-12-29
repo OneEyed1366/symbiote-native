@@ -45,3 +45,15 @@ export function refLines(holder: IRefHolder): string[] {
     hasNativeRefForward(holder.element) ? hostRefField(key) : undefined,
   );
 }
+
+export function localOutletRefLines(key: string): string[] {
+  return [
+    `  @ViewChild('${key}', { read: NgComponentOutlet }) ${key}Outlet?: NgComponentOutlet;`,
+    `  ${key}Sync(): void {`,
+    `    const node = hostInstance(this.${key}Outlet?.componentInstance) ?? null;`,
+    `    const box: unknown = this.scope.${key}Ref();`,
+    `    if (typeof box === 'function') Reflect.apply(box, null, [node]);`,
+    `    else if (box !== null && typeof box === 'object') Reflect.set(box, 'current', node);`,
+    '  }',
+  ];
+}

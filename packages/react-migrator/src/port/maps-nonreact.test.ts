@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { typecheckPort } from '../oracle/typecheck';
 import { portSource, statusOf } from './rules-harness';
 import { PORT_TARGET } from './targets';
 
@@ -55,7 +56,11 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-create-ref-ctor-${target}`, files, target);
+      const ported = portSource(
+        `maps-create-ref-ctor-${target}`,
+        files,
+        target,
+      );
       expect(statusOf(ported, 'CircleBox'), target).not.toBe(
         'class component member constructor has no rule',
       );
@@ -72,7 +77,11 @@ describe('maps non-React refusal fixes', () => {
         '}',
       ].join('\n'),
     };
-    const ported = portSource('maps-other-member-tag', files, PORT_TARGET.vueTsx);
+    const ported = portSource(
+      'maps-other-member-tag',
+      files,
+      PORT_TARGET.vueTsx,
+    );
     expect(statusOf(ported, 'Bad')).toBe('JSX member tag');
   });
 
@@ -88,7 +97,11 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-defaulted-spread-${target}`, files, target);
+      const ported = portSource(
+        `maps-defaulted-spread-${target}`,
+        files,
+        target,
+      );
       expect(statusOf(ported, 'Callout'), target).not.toBe(
         'props taken whole, not destructured',
       );
@@ -111,7 +124,11 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-static-type-field-${target}`, files, target);
+      const ported = portSource(
+        `maps-static-type-field-${target}`,
+        files,
+        target,
+      );
       expect(statusOf(ported, 'Overlay'), target).not.toBe(
         'class component member Animated has no rule',
       );
@@ -143,7 +160,11 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-ctor-bind-undef-${target}`, files, target);
+      const ported = portSource(
+        `maps-ctor-bind-undef-${target}`,
+        files,
+        target,
+      );
       expect(statusOf(ported, 'MarkerBox'), target).not.toBe(
         'class component member constructor has no rule',
       );
@@ -157,14 +178,11 @@ describe('maps non-React refusal fixes', () => {
         "import { View, type ViewProps } from 'react-native';",
         'type NativeProps = ViewProps & { ref: React.RefObject<View | null> };',
         'export class CircleShape extends React.Component<ViewProps> {',
-        '  getNativeComponent!: () => React.ComponentType<NativeProps>;',
+        '  getNativeComponent() { return View; }',
         "  private circle: NativeProps['ref'];",
         '  constructor(props: ViewProps) {',
         '    super(props);',
         '    this.circle = React.createRef<View>();',
-        '  }',
-        '  setNativeProps(props: Partial<NativeProps>) {',
-        '    this.circle.current?.setNativeProps(props);',
         '  }',
         '  render() {',
         '    const { testID } = this.props;',
@@ -175,12 +193,14 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-local-native-ref-${target}`, files, target);
-      const expected =
-        target === PORT_TARGET.angular
-          ? 'a ref on a local component has no query'
-          : 'ported';
-      expect(statusOf(ported, 'CircleShape'), target).toBe(expected);
+      const ported = portSource(
+        `maps-local-native-ref-${target}`,
+        files,
+        target,
+      );
+      expect(statusOf(ported, 'CircleShape'), target).toBe('ported');
+      if (target === PORT_TARGET.angular)
+        expect(typecheckPort(ported.outDir, target)).toEqual([]);
     }
   });
 
@@ -232,7 +252,11 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-animated-static-${target}`, files, target);
+      const ported = portSource(
+        `maps-animated-static-${target}`,
+        files,
+        target,
+      );
       expect(
         ported.entries.map(e => e.reason ?? '').join(' '),
         target,
@@ -246,8 +270,8 @@ describe('maps non-React refusal fixes', () => {
       'index.tsx': [
         "import * as React from 'react';",
         "import { View } from 'react-native';",
-        "function fixImageProp(raw: string) { return { uri: raw }; }",
-        "function normalizeBounds(b: string) { return { key: b }; }",
+        'function fixImageProp(raw: string) { return { uri: raw }; }',
+        'function normalizeBounds(b: string) { return { key: b }; }',
         'export function Overlay({ image, bounds, isFabric }: { image?: string; bounds?: string; isFabric: boolean }) {',
         '  let icon: { uri: string } | string | undefined = image;',
         '  let boundsParam: { key: string } | string | undefined = bounds;',
@@ -292,8 +316,35 @@ describe('maps non-React refusal fixes', () => {
       ].join('\n'),
     };
     for (const target of NON_REACT_TARGETS) {
-      const ported = portSource(`maps-class-sibling-lets-${target}`, files, target);
+      const ported = portSource(
+        `maps-class-sibling-lets-${target}`,
+        files,
+        target,
+      );
       expect(statusOf(ported, 'OverlayClass'), target).toBe('ported');
     }
   });
+
+  it('retypes ElementRef<React.ComponentType> in non-React native commands', () => {
+    const files = {
+      'specs/NativeComponentSample.ts': [
+        "import type { HostComponent } from 'react-native';",
+        "import { codegenNativeComponent, codegenNativeCommands } from 'react-native';",
+        'export interface SampleProps { title?: string }',
+        'export interface NativeCommands {',
+        '  redraw: (viewRef: React.ElementRef<React.ComponentType>) => void;',
+        '  animate: (viewRef: React.ElementRef<React.ComponentType>) => void;',
+        '}',
+        'export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["redraw", "animate"] });',
+        "export default codegenNativeComponent<SampleProps>('RNSample') as HostComponent<SampleProps>;",
+      ].join('\n'),
+      'index.tsx': [
+        "export { default as Sample } from './specs/NativeComponentSample';",
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-native-cmd-ref-${target}`, files, target);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 60_000);
 });

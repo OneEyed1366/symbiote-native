@@ -159,7 +159,9 @@ const ownMemberOf = (
     return null;
   }
   const isOwn =
-    t.isClassProperty(node) || t.isClassMethod(node, { kind: 'method' });
+    t.isClassProperty(node) ||
+    t.isClassMethod(node, { kind: 'method' }) ||
+    t.isClassMethod(node, { kind: 'get' });
   return isOwn && !node.static && !NO_TWIN.has(name)
     ? { name, node }
     : refuse(`class component member ${name} has no rule`);
@@ -228,11 +230,16 @@ function nameMembers(
   );
 }
 
-const isCalled = ({ node }: IMember): boolean =>
-  t.isClassMethod(node) || isFunctionValue(node.value);
+const isGetter = ({ node }: IMember): boolean =>
+  t.isClassMethod(node, { kind: 'get' });
 
-// What `this.x` reads: a method and a `createRef` box by name, any other field through `current`
+const isCalled = (member: IMember): boolean =>
+  !isGetter(member) &&
+  (t.isClassMethod(member.node) || isFunctionValue(member.node.value));
+
+// A getter is called on read; a method and a `createRef` box by name, a field through `.current`
 function readOf(member: IMember): Expression {
+  if (isGetter(member)) return t.callExpression(t.identifier(member.local), []);
   const value = t.isClassProperty(member.node) ? member.node.value : null;
   const callee = t.isCallExpression(value) ? value.callee : null;
   const factory = t.isMemberExpression(callee) ? callee.property : callee;
@@ -393,15 +400,17 @@ export function lowerMembers(
     },
   });
   const all = [...members.values()];
+  const fields = all.filter(member => !isCalled(member) && !isGetter(member));
   const methods = all.filter(isCalled);
-  const ordered = [...all.filter(member => !isCalled(member)), ...methods];
+  const getters = all.filter(isGetter);
+  const ordered = [...fields, ...methods, ...getters];
   const handed = methods.filter(isPublic).map(({ name, local }) => {
     const entry = shorthandProperty(name);
     if (local !== name)
       Object.assign(entry, { shorthand: false, value: t.identifier(local) });
     return entry;
   });
-  const hasField = ordered.some(member => !isCalled(member));
+  const hasField = fields.length > 0;
   const apis: IReactApi[] = hasField ? [REACT_API.useRef] : [];
   if (handed.length > 0)
     apis.push(REACT_API.useImperativeHandle, REACT_API.forwardRef);

@@ -35,6 +35,7 @@ import {
   keepFcChildrenParam,
 } from './host-ref-types.ts';
 import { refuse } from './ledger.ts';
+import { isComponentTypeRef } from './native-element-ref.ts';
 import { isNativeImport } from './native-value-imports.ts';
 import { isLocalTypeReference } from './open-types.ts';
 import { holdsKeptClass } from './package-facts.ts';
@@ -207,7 +208,14 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
 ]);
 
 // React's types of plain data, which describe a port as well as they did the source
-const DATA = ['CSSProperties', 'Ref', 'RefObject', 'MutableRefObject', 'Component', 'SyntheticEvent'] as const;
+const DATA = [
+  'CSSProperties',
+  'Ref',
+  'RefObject',
+  'MutableRefObject',
+  'Component',
+  'SyntheticEvent',
+] as const;
 const DATA_TYPES: ReadonlySet<string> = new Set<(typeof DATA)[number]>(DATA);
 
 export function isDataType(
@@ -278,6 +286,10 @@ function retypeHostRef(
   react: IReactBindings,
   adapter: string,
 ): boolean {
+  if (isComponentTypeRef(path, react)) {
+    path.replaceWith(hostNodeType(adapter));
+    return true;
+  }
   const argument = path.node.typeParameters?.params[0];
   let controls: Set<string> | undefined;
   if (t.isTSTypeQuery(argument) && t.isIdentifier(argument.exprName)) {

@@ -15,7 +15,7 @@ import {
 import type { IReadFile } from '../../source-graph.ts';
 import { importedType } from '../codegen.ts';
 import { wrappedView } from '../animated-native-tag.ts';
-import { drawnName } from '../react-type-names.ts';
+import { drawnName, drawnTypeArgument } from '../react-type-names.ts';
 import { isFunctionValue } from '../react-shapes.ts';
 import type { IReactBindings } from '../react-shapes.ts';
 import { hostNodeType } from '../host-ref-types.ts';
@@ -78,15 +78,14 @@ function solidPropsOf(query: TSTypeQuery) {
   return importedType('solid-js', 'ComponentProps', t.cloneNode(query));
 }
 
+const REF_TYPE_NAMES: ReadonlySet<string> = new Set(['Ref']);
+
 function reactRefArgument(
   type: TSType | undefined,
   react: IReactBindings,
   site: NodePath,
 ): TSType | null {
-  if (!type || !t.isTSTypeReference(type)) return null;
-  if (type.typeParameters?.params.length !== 1) return null;
-  if (drawnName(type, react, site) !== 'Ref') return null;
-  return type.typeParameters.params[0];
+  return drawnTypeArgument(type, react, site, REF_TYPE_NAMES);
 }
 
 function solidRefOf(argument: TSType, site: NodePath): TSType {

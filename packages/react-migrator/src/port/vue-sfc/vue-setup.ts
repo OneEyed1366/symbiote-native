@@ -22,6 +22,7 @@ import type { IFileRun } from './statement-forms.ts';
 import { CHILDREN_PROP } from './whole-props.ts';
 import { resolveViewShotHost } from './view-shot.ts';
 import { lowerScopedChildren } from './scoped-children.ts';
+import { unwrapIdentityRefWrappers } from './hooks.ts';
 
 // Helpers receive `children` as data even when the component renders a slot
 const inputs = new WeakMap<Program, ReadonlySet<string>>();
@@ -111,6 +112,14 @@ export function prepareComponent(
   run: IFileRun,
   readFile?: IReadFile,
 ) {
+  const fnBody = fn.get('body');
+  if (fnBody.isBlockStatement())
+    unwrapIdentityRefWrappers(fnBody, {
+      react: run.react,
+      vueApis: run.moduleApis,
+      runtime: run.runtime,
+      reactivity: run.reactivity,
+    });
   const { react } = run;
   const isVue = isVueAdapter(run);
   const args = isVue ? helperArguments(fn) : [];

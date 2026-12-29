@@ -66,7 +66,7 @@ export type IDrawn = {
 type IValue = IValuePart;
 
 export const SLOT = 'slot';
-type ILocal = { key: string; outlet: Expression };
+type ILocal = { key: string; outlet: Expression; ref?: string | null };
 export type IScopedSlot = { key: string; state: Expression };
 export type ISlotSelect = { selector: string; query: string };
 export type ISlotBranch = {
@@ -209,11 +209,12 @@ function localOutletPart(
   source: IContentSource,
 ): IPart | null {
   const { element, condition } = guarded;
-  if (hasRefAttribute(element))
+  const ref = refNameOf(element);
+  if (hasRefAttribute(element) && ref === null)
     return refuse('a ref on a local component has no query');
   if (isSlot(onlyChild(element), source.props.childrenName))
     return drawnChild(guarded, source);
-  const props = renderProps(element, null);
+  const props = renderProps(element, ref);
   const children = t.react.buildChildren(element);
   if (children.length > 0) {
     const [stored] = children;
@@ -232,7 +233,7 @@ function localOutletPart(
   const outlet = condition
     ? t.conditionalExpression(condition, component, t.nullLiteral())
     : component;
-  return { key: `drawn${source.tally.count++}`, outlet };
+  return { key: `drawn${source.tally.count++}`, outlet, ref };
 }
 
 const partitionHelpers = (source: IContentSource) => ({
@@ -262,28 +263,50 @@ const partitionHelpers = (source: IContentSource) => ({
   refuse: () => refuse(NO_RULE),
 });
 
-function specialPartOf(child: IChild, source: IContentSource, hasSlot: boolean): IPart | null {
+function specialPartOf(
+  child: IChild,
+  source: IContentSource,
+  hasSlot: boolean,
+): IPart | null {
   const select = slotSelectOf(child);
   if (select !== null) return select;
   if (!hasSlot) {
     const pair = pairElementsOf(child);
     if (pair !== null) {
-      const thenPart = drawnChild({ condition: null, element: pair.consequent }, source);
-      const elsePart = drawnChild({ condition: null, element: pair.alternate }, source);
+      const thenPart = drawnChild(
+        { condition: null, element: pair.consequent },
+        source,
+      );
+      const elsePart = drawnChild(
+        { condition: null, element: pair.alternate },
+        source,
+      );
       if (thenPart !== null && elsePart !== null)
-        return { key: `drawn${source.tally.count++}`, test: pair.test, thenParts: [thenPart], elseParts: [elsePart] };
+        return {
+          key: `drawn${source.tally.count++}`,
+          test: pair.test,
+          thenParts: [thenPart],
+          elseParts: [elsePart],
+        };
     }
   }
   const partitionPart = partitionPartOf(child, partitionHelpers(source));
   if (partitionPart !== null) return partitionPart;
   if (t.isJSXExpressionContainer(child) && t.isExpression(child.expression)) {
-    const state = scopedChildrenState(child.expression, source.props.childrenName);
+    const state = scopedChildrenState(
+      child.expression,
+      source.props.childrenName,
+    );
     if (state !== null) return { key: `drawn${source.tally.count++}`, state };
   }
   return valueChild(child, source.props.childrenName, source.tally);
 }
 
-function partOf(child: IChild, source: IContentSource, hasSlot = false): IPart | null {
+function partOf(
+  child: IChild,
+  source: IContentSource,
+  hasSlot = false,
+): IPart | null {
   if (isSlot(child, source.props.childrenName, source.props.restName))
     return SLOT;
   const special = specialPartOf(child, source, hasSlot);
@@ -323,7 +346,9 @@ function drawnParts(
   source: IContentSource,
 ): IPart[] | null {
   const parts: IPart[] = [];
-  const hasSlot = element.children.some(c => isSlot(c, source.props.childrenName, source.props.restName));
+  const hasSlot = element.children.some(c =>
+    isSlot(c, source.props.childrenName, source.props.restName),
+  );
   for (const child of element.children) {
     if (isIgnorableChild(child)) continue;
     const fallback = projectedFallback(child, source.props.childrenName);
