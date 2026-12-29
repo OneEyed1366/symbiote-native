@@ -1,32 +1,23 @@
 import type { Expression } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
-import { printCode } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import type { IAngularPartition } from './child-partition.ts';
 import { propsBinding, recordSpreadInputs } from './forwarded-inputs.ts';
 export { propsBinding };
 export { lowerBodyRenderHelpers } from '../vue-sfc/markup-locals.ts';
-import {
-  ROOT_KEY,
-  SHOWN,
-  providedName,
-  rootScopeValues,
-} from './content-scope.ts';
+import { ROOT_KEY, providedName, rootScopeValues } from './content-scope.ts';
 import type { IRootView } from './content-scope.ts';
 import { ANGULAR_API } from './reactivity.ts';
 import type { IAngularApi } from './reactivity.ts';
-import { escapedTemplateText } from './static-text.ts';
-import { scopedSlotMarkup, scopedSlotMember } from './scoped-children.ts';
+import { PROJECTED, renderContent } from './content-markup.ts';
+import { scopedSlotMember } from './scoped-children.ts';
 import { refLines } from './content-refs.ts';
 import type { IRefHolder } from './content-refs.ts';
-import { dynamicMarkup, projectionLines } from './dynamic-tag.ts';
+import { projectionLines } from './dynamic-tag.ts';
 import {
-  CHOSEN_OUTLET,
   SLOT,
   isDrawn,
   isScopedSlot,
   isSlotBranch,
-  isSlotSelect,
   isValue,
   viewKindOf,
 } from './content-tree.ts';
@@ -74,7 +65,6 @@ export function contentOf(...args: Parameters<typeof elementTree>): IContent {
   return content;
 }
 
-const PROJECTED = '<ng-content />';
 const PROJECTED_REF = 'projectedContent';
 export const PROJECTED_TEMPLATE = `<ng-template #${PROJECTED_REF}>${PROJECTED}</ng-template>`;
 export const PROJECTED_OUTLET = `<ng-container [ngTemplateOutlet]="${PROJECTED_REF}" />`;
@@ -182,69 +172,6 @@ export function recordSpreadRequired(
   );
 }
 
-// Left out while the value draws nothing, as the outlet keeps what it drew last
-function valueMarkup(key: string): string {
-  const element = `<${CHOSEN_OUTLET} [node]="shown.node" />`;
-  const template = '<ng-container [ngTemplateOutlet]="shown.template" />';
-  const branches = `@if (shown.node) { ${element} } @else if (shown.template) { ${template} } @else {{{ shown.text }}}`;
-  return `@for (shown of scope.${key}Value(); track shown.key) { ${branches} }`;
-}
-
-function partMarkup(
-  part: IPart,
-  requiredInputs: readonly string[],
-  projection: string,
-  contentMember: string,
-): string {
-  if (part === SLOT) return projection;
-  if (isScopedSlot(part))
-    return scopedSlotMarkup(part.key, projection, contentMember);
-  if (isSlotSelect(part)) return `<ng-content select="${part.selector}" />`;
-  if (isSlotBranch(part)) {
-    const thenHtml = part.thenParts
-      .map(each => partMarkup(each, requiredInputs, projection, contentMember))
-      .join('');
-    const elseHtml = part.elseParts
-      .map(each => partMarkup(each, requiredInputs, projection, contentMember))
-      .join('');
-    return `@if (${printCode(part.test)}) { ${thenHtml} } @else { ${elseHtml} }`;
-  }
-  if (isValue(part)) return valueMarkup(part.key);
-  if ('outlet' in part) {
-    const outlet =
-      '<ng-container [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs" />';
-    return `@if (scope.${part.key}Outlet(); as local) { ${outlet} }`;
-  }
-  if (part.isDynamic)
-    return dynamicMarkup(
-      part,
-      contentMarkup(part.content, requiredInputs, projection, contentMember),
-    );
-  const reference = part.ref === null ? '' : `#${part.key} `;
-  const bag = `scope.${part.key}Props()`;
-  const opening = part.element.openingElement;
-  const hasSpread = opening.attributes.some(attr =>
-    t.isJSXSpreadAttribute(attr),
-  );
-  const bindings = opening.name.extra?.requiresReader
-    ? opening.attributes
-        .map(attr => {
-          if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name))
-            return refuse('static child needs named inputs');
-          const key = attr.name.name;
-          return `[${key}]="${bag}.${key}"`;
-        })
-        .join(' ')
-    : propsBinding(part, bag, hasSpread ? requiredInputs : []);
-  const props = `${reference}${bindings}`;
-  const element = `<${part.viewName} ${props}>${contentMarkup(part.content, requiredInputs, projection, contentMember)}</${part.viewName}>`;
-  if (part.condition === null) return element;
-  const test = part.isClassTest
-    ? printCode(part.condition)
-    : `scope.${part.key}Shown()`;
-  return `@if (${test}) { ${element} }`;
-}
-
 export function hasSharedProjection(content: IContent): boolean {
   return content.template === null && projectionsIn(content) > 1;
 }
@@ -255,48 +182,12 @@ export function contentMarkup(
   projection = PROJECTED,
   contentMember = 'content',
 ): string {
-  const { isProjected, template, parts, text } = content;
-  const outlet = `<ng-container [ngTemplateOutlet]="${contentMember} ?? null" />`;
-  const slot =
-    template !== null &&
-    template.condition === null &&
-    template.provided.length > 0
-      ? outlet
-      : projection;
-  if (text !== undefined) return escapedTemplateText(text);
-  if (parts.length > 0) {
-    return parts
-      .map((part, i) => {
-        if (isDrawn(part) && part.isElse) return '';
-        const next = parts[i + 1];
-        const isPair =
-          isDrawn(part) &&
-          part.condition !== null &&
-          next !== undefined &&
-          isDrawn(next) &&
-          next.isElse;
-        if (!isPair)
-          return partMarkup(part, requiredInputs, slot, contentMember);
-        const thenEl = partMarkup(
-          { ...part, condition: null },
-          requiredInputs,
-          slot,
-          contentMember,
-        );
-        const elseEl = partMarkup(
-          { ...next, condition: null },
-          requiredInputs,
-          slot,
-          contentMember,
-        );
-        return `@if (scope.${part.key}Shown()) { ${thenEl} } @else { ${elseEl} }`;
-      })
-      .join('');
-  }
-  if (template === null) return isProjected ? slot : '';
-  return template.condition === null
-    ? outlet
-    : `@if (scope.${SHOWN}()) { ${outlet} }`;
+  return renderContent(content, {
+    requiredInputs,
+    projection,
+    contentMember,
+    hasGuard: false,
+  });
 }
 
 const REST_NOTE =
@@ -387,11 +278,7 @@ function destroyLines(holders: readonly IRefHolder[]): string[] {
     : ['  ngOnDestroy(): void {', ...destroy, '  }'];
 }
 
-export function contentClassLines(
-  owner: string,
-  root: IRoot,
-  contentMember = 'content',
-) {
+function rootRefLines(root: IRoot): string[] {
   const holders = refsIn(root);
   // A chosen view swaps its node with the choice, so the refs are handed it again after each check
   const chosen = holders.filter(
@@ -413,12 +300,20 @@ export function contentClassLines(
           ...sync,
           '  }',
         ];
-  const refs = [
+  return [
     ...projected.flatMap(projectionLines),
     ...holders.flatMap(refLines),
     ...check,
     ...destroyLines(holders),
   ];
+}
+
+export function contentClassLines(
+  owner: string,
+  root: IRoot,
+  contentMember = 'content',
+) {
+  const refs = rootRefLines(root);
   const components = componentsIn(root.content);
   const slotQueries =
     root.partition?.slots.map(

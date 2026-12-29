@@ -138,7 +138,7 @@ function partValues(
         ),
       );
     return [
-      ...branchValues(part.thenParts, [...guards, part.test]),
+      ...branchValues(part.thenParts, guards),
       ...branchValues(part.elseParts, guards),
     ];
   }
@@ -153,7 +153,9 @@ function contentValues(
   refName: string | null,
   guards: readonly Expression[] = [],
 ): (readonly [string, Expression])[] {
-  const drawn = content.parts.flatMap(part => partValues(part, refName, guards));
+  const drawn = content.parts.flatMap(part =>
+    partValues(part, refName, guards),
+  );
   const { template } = content;
   if (template === null) return drawn;
   const own =

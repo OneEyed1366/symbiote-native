@@ -262,7 +262,8 @@ const partitionHelpers = (source: IContentSource) => ({
 });
 
 function partOf(child: IChild, source: IContentSource): IPart | null {
-  if (isSlot(child, source.props.childrenName)) return SLOT;
+  if (isSlot(child, source.props.childrenName, source.props.restName))
+    return SLOT;
   const partitionPart = partitionPartOf(child, partitionHelpers(source));
   if (partitionPart !== null) return partitionPart;
   if (t.isJSXExpressionContainer(child) && t.isExpression(child.expression)) {
@@ -372,7 +373,10 @@ export function contentOf(
   if (t.isJSXFragment(explicit)) return fragmentContent(explicit, source);
   if (explicit !== null) {
     const child = t.jsxExpressionContainer(explicit);
-    if (isSlot(child, source.props.childrenName) || containsJsx(explicit)) {
+    if (
+      isSlot(child, source.props.childrenName, source.props.restName) ||
+      containsJsx(explicit)
+    ) {
       return ownContentOf({ ...element, children: [child] }, source);
     }
     return {
@@ -396,7 +400,7 @@ function ownContentOf(element: JSXElement, source: IContentSource): IContent {
   if (text !== null)
     return { isProjected: false, template: null, parts: [], text };
   const only = onlyChild(element);
-  if (isSlot(only, props.childrenName))
+  if (isSlot(only, props.childrenName, props.restName))
     return { isProjected: true, template: null, parts: [] };
   const condition = conditionalSlot(only, props.childrenName);
   if (condition !== null) {

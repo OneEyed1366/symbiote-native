@@ -22,9 +22,20 @@ export function onlyChild(
 export function isSlot(
   child: IChild | null,
   childrenName: string | null,
+  restName: string | null = null,
 ): boolean {
-  if (childrenName === null || !t.isJSXExpressionContainer(child)) return false;
-  return t.isIdentifier(child.expression, { name: childrenName });
+  if (!t.isJSXExpressionContainer(child)) return false;
+  if (
+    childrenName !== null &&
+    t.isIdentifier(child.expression, { name: childrenName })
+  )
+    return true;
+  return (
+    restName !== null &&
+    t.isMemberExpression(child.expression, { computed: false }) &&
+    t.isIdentifier(child.expression.object, { name: restName }) &&
+    t.isIdentifier(child.expression.property, { name: 'children' })
+  );
 }
 
 export function conditionalSlot(

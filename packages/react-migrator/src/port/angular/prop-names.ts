@@ -38,7 +38,10 @@ import {
   type IPropMember,
   type IPropTypeOps,
 } from './prop-names-mapped.ts';
-import { resolveOwnPackageEntry } from './prop-names-self.ts';
+import {
+  resolveOwnPackageEntry,
+  resolvePackageTypesEntry,
+} from './prop-names-self.ts';
 import { FRAMEWORK_MEMBERS } from '../vue-sfc/statements.ts';
 
 export type { IPropMember };
@@ -132,7 +135,8 @@ function followModuleExport(
   if (native !== null) return { kind: 'native', members: native };
   const target =
     resolveModule(source.file, module) ??
-    resolveOwnPackageEntry(source.file, module);
+    resolveOwnPackageEntry(source.file, module) ??
+    resolvePackageTypesEntry(source.file, module);
   if (target === null) {
     return source.siblings?.[module] === undefined
       ? null
@@ -186,7 +190,7 @@ function resolveNamedType(
   visited: Set<string>,
   exportedOnly: boolean,
 ): IResolvedType | null {
-  const key = `${source.file}\0${name}`;
+  const key = `${source.file}\0${name}\0${exportedOnly}`;
   if (visited.has(key)) return null;
   visited.add(key);
 
