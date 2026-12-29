@@ -253,7 +253,7 @@ class Runner {
   }
 }`;
     expect(typed(source)).toBe(
-      'class Runner { exec(a: string, b?: number | null | undefined): void { const commonArgs = [a] as const; const args: readonly [...typeof commonArgs, (typeof b)?] = flag ? commonArgs : [...commonArgs, b]; this.exec(...args); } }',
+      'class Runner { exec(a: string, b?: number | null | undefined): void { const commonArgs = [a] as const; const args: readonly [...typeof commonArgs, typeof b?] = flag ? commonArgs : [...commonArgs, b]; this.exec(...args); } }',
     );
   });
 
@@ -307,7 +307,7 @@ class Manager {
   }
 }`;
     expect(typed(source)).toBe(
-      "import { Emitter } from './emitter'; class Manager { emitter: InstanceType<typeof Emitter>; sub: ReturnType<InstanceType<typeof Emitter>['addListener']> | null | undefined; constructor() { this.emitter = new Emitter(); } start() { this.sub = this.emitter.addListener('ev', () => {}); } }",
+      "import { Emitter } from './emitter'; class Manager { emitter: InstanceType<typeof Emitter>; sub: ReturnType<InstanceType<typeof Emitter>[\"addListener\"]> | null | undefined; constructor() { this.emitter = new Emitter(); } start() { this.sub = this.emitter.addListener('ev', () => {}); } }",
     );
   });
 });

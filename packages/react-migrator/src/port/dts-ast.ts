@@ -28,31 +28,26 @@ export function topLevelBindings(program: Program): Set<string> {
   return new Set(lists.flat());
 }
 
-function reExportedTypeNames(statement: Statement): string[] {
-  if (!t.isExportNamedDeclaration(statement) || !statement.source) return [];
-  const isTypeOnly = statement.exportKind === TYPE_ONLY;
-  return statement.specifiers.flatMap(spec => {
-    if (!t.isExportSpecifier(spec) || !t.isIdentifier(spec.exported)) return [];
-    return isTypeOnly || spec.exportKind === TYPE_ONLY
-      ? [spec.exported.name]
-      : [];
-  });
-}
-
 export function declaredTypeNames(program: Program): Set<string> {
-  const found = new Set<string>();
-  for (const statement of program.body) {
+  const names = program.body.flatMap(statement => {
     const inner = innerOf(statement);
     if (
       t.isTSTypeAliasDeclaration(inner) ||
       t.isTSInterfaceDeclaration(inner)
     ) {
-      found.add(inner.id.name);
-      continue;
+      return [inner.id.name];
     }
-    for (const name of reExportedTypeNames(statement)) found.add(name);
-  }
-  return found;
+    if (!t.isExportNamedDeclaration(statement) || !statement.source) return [];
+    const isTypeOnly = statement.exportKind === TYPE_ONLY;
+    return statement.specifiers.flatMap(spec =>
+      t.isExportSpecifier(spec) &&
+      t.isIdentifier(spec.exported) &&
+      (isTypeOnly || spec.exportKind === TYPE_ONLY)
+        ? [spec.exported.name]
+        : [],
+    );
+  });
+  return new Set(names);
 }
 
 export function exportedNamesIn(program: Program): Set<string> {

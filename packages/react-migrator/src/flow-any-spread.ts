@@ -11,6 +11,7 @@ import { babelTypes as t } from './babel-runtime.ts';
 import {
   typeConstructorParameters,
   typeNullableCache,
+  typeParameters,
   typeUnannotatedParameters,
 } from './flow-local-inference.ts';
 import { refineFlowObject } from './flow-object-refinement.ts';
@@ -50,7 +51,7 @@ export function flowLocalVisitors(
       if (isUntypedImport) typeNullableCache(path, isUntypedImport);
     },
     CatchClause(path: NodePath<CatchClause>) {
-      if (isFlowFile) typeCatchClause(path);
+      if (isFlowFile && path.node.param) typeParameters([path.node.param]);
     },
     NewExpression(path: NodePath<NewExpression>) {
       if (isFlowFile) typeUnresolvedPromise(path);
@@ -59,23 +60,6 @@ export function flowLocalVisitors(
       if (isFlowFile) typeFlowObjectKeys(path);
     },
   };
-}
-
-function asConst(expr: Expression): Expression {
-  if (t.isTSAsExpression(expr)) return expr;
-  return t.tsAsExpression(expr, t.tsTypeReference(t.identifier('const')));
-}
-
-function isSpreadOf(
-  branch: Expression,
-  name: string,
-): branch is import('@babel/types').ArrayExpression {
-  return (
-    t.isArrayExpression(branch) &&
-    branch.elements.some(
-      el => t.isSpreadElement(el) && t.isIdentifier(el.argument, { name }),
-    )
-  );
 }
 
 // Preserves tuple types when a conditional picks between a const array and a spread extension
@@ -93,7 +77,18 @@ function typeConditionalTupleSpread(path: NodePath<VariableDeclarator>): void {
     ): entry is [
       import('@babel/types').Identifier,
       import('@babel/types').ArrayExpression,
-    ] => t.isIdentifier(entry[0]) && isSpreadOf(entry[1], entry[0].name),
+    ] => {
+      const [first, second] = entry;
+      return (
+        t.isIdentifier(first) &&
+        t.isArrayExpression(second) &&
+        second.elements.some(
+          el =>
+            t.isSpreadElement(el) &&
+            t.isIdentifier(el.argument, { name: first.name }),
+        )
+      );
+    },
   );
   if (!pair) return;
   const [base, spread] = pair;
@@ -103,7 +98,11 @@ function typeConditionalTupleSpread(path: NodePath<VariableDeclarator>): void {
   if (!t.isArrayExpression(baseInit) && !t.isTSAsExpression(baseInit)) return;
   const extra = spread.elements.slice(1);
   if (!extra.every(el => t.isIdentifier(el))) return;
-  if (t.isArrayExpression(baseInit)) binding.path.node.init = asConst(baseInit);
+  if (t.isArrayExpression(baseInit))
+    binding.path.node.init = t.tsAsExpression(
+      baseInit,
+      t.tsTypeReference(t.identifier('const')),
+    );
   id.typeAnnotation = t.tsTypeAnnotation(
     t.tsTypeOperator(
       t.tsTupleType([
@@ -113,12 +112,6 @@ function typeConditionalTupleSpread(path: NodePath<VariableDeclarator>): void {
       'readonly',
     ),
   );
-}
-
-function typeCatchClause(path: NodePath<CatchClause>): void {
-  const param = path.node.param;
-  if (t.isIdentifier(param) && !param.typeAnnotation)
-    param.typeAnnotation = t.tsTypeAnnotation(t.tsAnyKeyword());
 }
 
 function typeUnresolvedPromise(path: NodePath<NewExpression>): void {

@@ -140,29 +140,24 @@ function recordObjectThisCall(
   return false;
 }
 
-function isEarlyReturnIf(
-  statement: ClassMethod['body']['body'][number],
-): boolean {
-  if (!t.isIfStatement(statement)) return false;
-  const body = t.isBlockStatement(statement.consequent)
-    ? statement.consequent.body
-    : [statement.consequent];
-  return body.some(item => t.isReturnStatement(item) && item.argument !== null);
-}
-
 function scanConstructorAssignments(constructor: ClassMethod): {
   copiesViaAssign: boolean;
   definedNames: Set<string>;
   assignedNames: Set<string>;
   earlyReturn: boolean;
 } {
-  let copiesViaAssign = false;
-  let earlyReturn = false;
   const definedNames = new Set<string>();
   const assignedNames = new Set<string>();
+  let earlyReturn = false;
+  let copiesViaAssign = false;
   for (const statement of constructor.body.body) {
-    if (isEarlyReturnIf(statement)) {
-      earlyReturn = true;
+    if (t.isIfStatement(statement)) {
+      const body = t.isBlockStatement(statement.consequent)
+        ? statement.consequent.body
+        : [statement.consequent];
+      earlyReturn ||= body.some(
+        item => t.isReturnStatement(item) && item.argument !== null,
+      );
       continue;
     }
     if (!t.isExpressionStatement(statement)) continue;
@@ -172,7 +167,7 @@ function scanConstructorAssignments(constructor: ClassMethod): {
       if (name) assignedNames.add(name);
       continue;
     }
-    if (recordObjectThisCall(expr, definedNames)) copiesViaAssign = true;
+    copiesViaAssign ||= recordObjectThisCall(expr, definedNames);
   }
   return { copiesViaAssign, definedNames, assignedNames, earlyReturn };
 }
@@ -202,34 +197,44 @@ function instanceTypeOf(type: TSType): string | null {
   return arg.exprName.name;
 }
 
-function findInstanceType(type: TSType): string | null {
-  const direct = instanceTypeOf(type);
-  if (direct) return direct;
-  if (!t.isTSUnionType(type)) return null;
-  for (const part of type.types) {
-    const found = instanceTypeOf(part);
-    if (found) return found;
+// Separate pass so `retypeMethodResultFields` stays short and easy to scan
+function collectInstanceTypeFields(
+  node: Class,
+): Map<string, { prop: ClassProperty; ctor: string }> {
+  const fields = new Map<string, { prop: ClassProperty; ctor: string }>();
+  for (const member of node.body.body) {
+    if (!t.isClassProperty(member) || !t.isIdentifier(member.key)) continue;
+    if (!t.isTSTypeAnnotation(member.typeAnnotation)) continue;
+    const type = member.typeAnnotation.typeAnnotation;
+    const ctor = t.isTSUnionType(type)
+      ? (type.types.map(instanceTypeOf).find(Boolean) ?? null)
+      : instanceTypeOf(type);
+    if (ctor) fields.set(member.key.name, { prop: member, ctor });
   }
-  return null;
+  return fields;
 }
 
-function replaceInstanceType(type: TSType, replacement: TSType): TSType {
-  if (instanceTypeOf(type)) return replacement;
-  if (!t.isTSUnionType(type)) return type;
-  return t.tsUnionType(
-    type.types.map(part => (instanceTypeOf(part) ? replacement : part)),
+// Kept apart so `retypeMethodResultFields` stays readable: builds the ReturnType AST node
+function methodReturnType(ownerCtor: string, method: string): TSType {
+  return t.tsTypeReference(
+    t.identifier('ReturnType'),
+    t.tsTypeParameterInstantiation([
+      t.tsIndexedAccessType(
+        t.tsTypeReference(
+          t.identifier('InstanceType'),
+          t.tsTypeParameterInstantiation([
+            t.tsTypeQuery(t.identifier(ownerCtor)),
+          ]),
+        ),
+        t.tsLiteralType(t.stringLiteral(method)),
+      ),
+    ]),
   );
 }
 
 // Retypes a field declared as InstanceType<typeof X> when it only receives a method return value
 function retypeMethodResultFields(node: Class): void {
-  const fields = new Map<string, { prop: ClassProperty; ctor: string }>();
-  for (const member of node.body.body) {
-    if (!t.isClassProperty(member) || !t.isIdentifier(member.key)) continue;
-    if (!t.isTSTypeAnnotation(member.typeAnnotation)) continue;
-    const ctor = findInstanceType(member.typeAnnotation.typeAnnotation);
-    if (ctor) fields.set(member.key.name, { prop: member, ctor });
-  }
+  const fields = collectInstanceTypeFields(node);
   if (fields.size === 0) return;
   const constructed = new Set<string>();
   const assigned = new Map<string, { ownerCtor: string; method: string }>();
@@ -256,24 +261,15 @@ function retypeMethodResultFields(node: Class): void {
     if (constructed.has(name)) continue;
     const entry = fields.get(name);
     if (!entry || !t.isTSTypeAnnotation(entry.prop.typeAnnotation)) continue;
-    const replacement = t.tsTypeReference(
-      t.identifier('ReturnType'),
-      t.tsTypeParameterInstantiation([
-        t.tsIndexedAccessType(
-          t.tsTypeReference(
-            t.identifier('InstanceType'),
-            t.tsTypeParameterInstantiation([
-              t.tsTypeQuery(t.identifier(ownerCtor)),
-            ]),
-          ),
-          t.tsLiteralType(t.stringLiteral(method)),
-        ),
-      ]),
-    );
-    entry.prop.typeAnnotation.typeAnnotation = replaceInstanceType(
-      entry.prop.typeAnnotation.typeAnnotation,
-      replacement,
-    );
+    const replacement = methodReturnType(ownerCtor, method);
+    const current = entry.prop.typeAnnotation.typeAnnotation;
+    if (t.isTSUnionType(current)) {
+      entry.prop.typeAnnotation.typeAnnotation = t.tsUnionType(
+        current.types.map(part => (instanceTypeOf(part) ? replacement : part)),
+      );
+    } else if (instanceTypeOf(current)) {
+      entry.prop.typeAnnotation.typeAnnotation = replacement;
+    }
   }
 }
 
