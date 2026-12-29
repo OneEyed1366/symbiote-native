@@ -4,6 +4,7 @@ import type {
   CallExpression,
   Expression,
   Identifier,
+  Node,
   TSType,
 } from '@babel/types';
 import { babelTypes as t } from '../source-graph.ts';
@@ -16,6 +17,8 @@ import type { IReactBindings } from './react-shapes.ts';
 
 const CHILDREN = 'Children';
 const TO_ARRAY = 'toArray';
+const MAP = 'map';
+const FOR_EACH = 'forEach';
 const ELEMENT_TYPE = 'ReactElement';
 const LOOSE_TYPES: ReadonlySet<TSType['type']> = new Set([
   'TSAnyKeyword',
@@ -80,6 +83,51 @@ export const isReactChildrenToArray = (
   react: IReactBindings,
 ): boolean => childrenMethod(call, react) === TO_ARRAY;
 
+function isFragmentRef(
+  node: Node,
+  site: NodePath,
+  react: IReactBindings,
+): boolean {
+  if (t.isIdentifier(node))
+    return reactImportOf(site, node.name, react) === 'Fragment';
+  if (!t.isMemberExpression(node, { computed: false })) return false;
+  return (
+    t.isIdentifier(node.object) &&
+    t.isIdentifier(node.property, { name: 'Fragment' }) &&
+    reactImportOf(site, node.object.name, react) === NAMESPACE
+  );
+}
+
+// `Children.map` of a port already flattens fragments, so a callback never visits a fragment node
+export function dropFragmentGuards(
+  statement: NodePath,
+  react: IReactBindings,
+): void {
+  statement.traverse({
+    CallExpression(path) {
+      const method = childrenMethod(path, react);
+      if (method !== MAP && method !== FOR_EACH) return;
+      const callback = path.get('arguments')[1];
+      if (!callback?.isFunction()) return;
+      callback.traverse({
+        Function(inner) {
+          inner.skip();
+        },
+        IfStatement(inner) {
+          const { test, alternate } = inner.node;
+          if (alternate || !t.isBinaryExpression(test, { operator: '===' }))
+            return;
+          if (
+            isFragmentRef(test.left, inner, react) ||
+            isFragmentRef(test.right, inner, react)
+          )
+            inner.remove();
+        },
+      });
+    },
+  });
+}
+
 export function typeOpaqueReactNode(param: NodePath<Identifier>): void {
   const annotation = param.get('typeAnnotation');
   if (!annotation.isTSTypeAnnotation()) return;
@@ -98,8 +146,8 @@ function readsChildInput(reference: NodePath, react: IReactBindings): boolean {
     return false;
   switch (childrenMethod(call, react)) {
     case TO_ARRAY:
-    case 'map':
-    case 'forEach':
+    case MAP:
+    case FOR_EACH:
     case 'count':
       return true;
     default:
@@ -131,7 +179,7 @@ export function childCallbackReferences(
   method: string | null,
   index: 0 | 1,
 ): NodePath[] {
-  if (method !== 'map' && method !== 'forEach') return [];
+  if (method !== MAP && method !== FOR_EACH) return [];
   const callback = call.get('arguments')[index];
   if (!callback?.isFunction()) return [];
   const [parameter] = callback.node.params;

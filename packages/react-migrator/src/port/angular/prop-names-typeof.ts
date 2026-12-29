@@ -22,7 +22,7 @@ import {
   type IReadFile,
 } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
-import { PROPS_OF } from '../react-types.ts';
+import { PROPS_OF } from '../react-type-names.ts';
 import { matchesTypeName, type IPropMember } from './prop-names-mapped.ts';
 
 type IBoundType<TSource> = { type: TSType; source: TSource };
@@ -168,7 +168,7 @@ function resolveExportAllValue(
   return null;
 }
 
-function resolveValue(name: string, ctx: IValueLookup): IValueTarget | null {
+export function resolveValue(name: string, ctx: IValueLookup): IValueTarget | null {
   const key = `${ctx.file}\0val\0${name}`;
   if (ctx.visited.has(key)) return null;
   ctx.visited.add(key);

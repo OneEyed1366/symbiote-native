@@ -1,8 +1,10 @@
 // The members of a props type, followed through the package's own declarations: each is an input
 import type { NodePath } from '@babel/traverse';
 import type {
+  ClassDeclaration,
   Function as IFunction,
   Statement,
+  TSConditionalType,
   TSInterfaceDeclaration,
   TSType,
   TSTypeAliasDeclaration,
@@ -10,7 +12,11 @@ import type {
   TSTypeParameterDeclaration,
   TSTypeReference,
 } from '@babel/types';
-import { babelTypes as t, resolveModule } from '../../source-graph.ts';
+import {
+  DEFAULT_EXPORT,
+  babelTypes as t,
+  resolveModule,
+} from '../../source-graph.ts';
 import type { IReadFile } from '../../source-graph.ts';
 import { optionalPropType, printCode } from '../codegen.ts';
 import { hostComponentInferMembers } from './prop-names-host.ts';
@@ -34,6 +40,7 @@ import {
 import {
   conditionalMembers,
   mappedMembers,
+  matchesTypeName,
   wrappedMembers,
   type IPropMember,
   type IPropTypeOps,
@@ -317,6 +324,118 @@ function unionMembers(types: TSType[], source: IWalkSource): IPropMember[] {
   );
 }
 
+function localClassDecl(
+  body: readonly Statement[],
+  name: string,
+): ClassDeclaration | null {
+  for (const statement of body) {
+    if (name === DEFAULT_EXPORT && t.isExportDefaultDeclaration(statement)) {
+      const exported = statement.declaration;
+      if (t.isClassDeclaration(exported)) return exported;
+      return t.isIdentifier(exported)
+        ? localClassDecl(body, exported.name)
+        : null;
+    }
+    const decl = t.isExportNamedDeclaration(statement)
+      ? statement.declaration
+      : statement;
+    if (t.isClassDeclaration(decl) && decl.id?.name === name) return decl;
+  }
+  return null;
+}
+
+function classSuperProps(
+  cls: ClassDeclaration,
+  file: string,
+  source: IWalkSource,
+): { type: TSType; source: IWalkSource } | null {
+  const props = cls.superTypeParameters?.params[0];
+  if (!props || !t.isTSType(props)) return null;
+  const classSource: IWalkSource = { ...source, file, typeArgs: undefined };
+  const bound = new Map<string, IBoundType>();
+  const params = t.isTSTypeParameterDeclaration(cls.typeParameters)
+    ? cls.typeParameters.params
+    : [];
+  for (const param of params) {
+    const value = param.constraint ?? param.default;
+    if (value) bound.set(param.name, { type: value, source: classSource });
+  }
+  return { type: props, source: { ...classSource, typeArgs: bound } };
+}
+
+type IClassLookup = {
+  file: string;
+  source: IWalkSource;
+  seen: ReadonlySet<string>;
+};
+
+function followImportedClass(
+  { file, source, seen }: IClassLookup,
+  localName: string,
+  module: string | null,
+): { type: TSType; source: IWalkSource } | null {
+  const targetFile = module ? resolveModule(file, module) : file;
+  return targetFile
+    ? findClassSuperProps({ file: targetFile, source, seen }, localName)
+    : null;
+}
+
+// Kept apart from import chasing so the local class branch stays readable
+function findClassSuperProps(
+  { file, source, seen }: IClassLookup,
+  name: string,
+): { type: TSType; source: IWalkSource } | null {
+  const key = `${file}\0${name}`;
+  if (seen.has(key)) return null;
+  const body = source.readFile(file).program.body;
+  const cls = localClassDecl(body, name);
+  if (cls) return classSuperProps(cls, file, source);
+  const next = { file, source, seen: new Set(seen).add(key) };
+  const reExport = findReExport(body, name);
+  if (reExport)
+    return followImportedClass(next, reExport.localName, reExport.module);
+  const imported = findImportTarget(body, name);
+  return imported
+    ? followImportedClass(next, imported.imported, imported.module)
+    : null;
+}
+
+// `ComponentProps<typeof X>` where `X` is a class takes the props of its `Component<P, S>` base
+function classComponentPropsMembers(
+  ref: TSTypeReference,
+  source: IWalkSource,
+): IPropMember[] | null {
+  if (!matchesTypeName(ref.typeName, 'ComponentProps')) return null;
+  const [arg] = ref.typeParameters?.params ?? [];
+  if (!t.isTSTypeQuery(arg) || !t.isIdentifier(arg.exprName)) return null;
+  const found = findClassSuperProps(
+    { file: source.file, source, seen: new Set() },
+    arg.exprName.name,
+  );
+  return found ? typeMemberNames(found.type, found.source) : null;
+}
+
+// `typeof X extends abstract new (...) => any ? ... : ...` over a class `X` takes its super props
+function ctorPropsMembers(
+  type: TSConditionalType,
+  source: IWalkSource,
+): IPropMember[] | null {
+  if (!t.isTSConstructorType(type.extendsType)) return null;
+  if (!t.isTSTypeQuery(type.checkType)) return null;
+  const ref = t.tsTypeReference(
+    t.identifier('ComponentProps'),
+    t.tsTypeParameterInstantiation([type.checkType]),
+  );
+  return (
+    classComponentPropsMembers(ref, source) ??
+    componentPropsMembers(ref, source, {
+      membersOf: typeMemberNames,
+      bindTypeArgs,
+      unlisted,
+    })
+  );
+}
+
 function typeMemberNames(type: TSType, source: IWalkSource): IPropMember[] {
   if (t.isTSParenthesizedType(type))
     return typeMemberNames(type.typeAnnotation, source);
@@ -325,6 +444,7 @@ function typeMemberNames(type: TSType, source: IWalkSource): IPropMember[] {
   if (t.isTSConditionalType(type)) {
     return (
       hostComponentInferMembers(type, source, typeMemberNames) ??
+      ctorPropsMembers(type, source) ??
       conditionalMembers(type, source, typeOps)
     );
   }
@@ -334,6 +454,8 @@ function typeMemberNames(type: TSType, source: IWalkSource): IPropMember[] {
   const wrapped = wrappedMembers(type, source, typeOps);
   if (wrapped !== null) return wrapped;
   if (t.isTSTypeReference(type)) {
+    const fromClass = classComponentPropsMembers(type, source);
+    if (fromClass !== null) return fromClass;
     const fromValue = componentPropsMembers(type, source, {
       membersOf: typeMemberNames,
       bindTypeArgs,

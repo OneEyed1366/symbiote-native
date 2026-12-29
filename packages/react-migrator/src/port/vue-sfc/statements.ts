@@ -101,7 +101,7 @@ function retypeReactElements(run: IFileRun, scope: NodePath): void {
     isChildrenTyped: keepsChildren(run, scope),
   };
   retypeVueElementSpecials(scope, react, twins);
-  retypeElements(scope, react, twins);
+  retypeElements(scope, react, twins, run.file);
 }
 
 // A component's return type is not printed; params, wrapper props, and body name element types

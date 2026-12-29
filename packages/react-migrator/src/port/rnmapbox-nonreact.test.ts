@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../slow-compile.fixture';
 import { portPackage } from './port-package';
 import { portSource } from './rules-harness';
+import { typecheckPort } from '../oracle/typecheck';
 import { PORT_TARGET } from './targets';
 
 const PNG_BYTES = Buffer.from([
@@ -112,5 +113,178 @@ export function Consumer() {
     expect(refused).toEqual([]);
     const out = readFileSync(join(ported.outDir, 'Consumer.tsx'), 'utf8');
     expect(out).toContain('label');
+  });
+});
+
+const NON_REACT_TARGETS = [
+  PORT_TARGET.vueTsx,
+  PORT_TARGET.vueSfc,
+  PORT_TARGET.solid,
+  PORT_TARGET.svelte,
+  PORT_TARGET.angular,
+] as const;
+
+function refusalsOf(ported: ReturnType<typeof portSource>) {
+  return ported.entries
+    .filter(entry => entry.status === 'refused')
+    .map(entry => `${entry.name}: ${entry.reason}`);
+}
+
+function readOut(ported: ReturnType<typeof portSource>, baseName: string): string {
+  for (const ext of ['.tsx', '.ts', '.vue', '.svelte']) {
+    const file = join(ported.outDir, `${baseName}${ext}`);
+    if (existsSync(file)) return readFileSync(file, 'utf8');
+  }
+  return '';
+}
+
+describe('wave2a rnmapbox non-react refusal clusters', () => {
+  it('ports ComponentProps of a non-host class component in layer Props types', () => {
+    const files = {
+      'index.ts': `export { default as AbstractLayer } from './Layer';\nexport { default as FillLayer } from './FillLayer';`,
+      'Layer.tsx': `
+import React from 'react';
+type PropsBase = { id: string; sourceID?: string };
+class AbstractLayer<PropsType extends PropsBase = PropsBase> extends React.PureComponent<PropsType> {}
+export default AbstractLayer;
+`,
+      'FillLayer.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+import AbstractLayer from './Layer';
+type Props = { color?: string } & React.ComponentProps<typeof AbstractLayer>;
+export default class FillLayer extends AbstractLayer<Props> {
+  render() { return <View />; }
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-layer-props-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(readOut(ported, 'Layer')).not.toContain('React.ComponentProps');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports ComponentProps of an imported component inside a kept class', () => {
+    const files = {
+      'index.ts': `export { default } from './UserLocation';`,
+      'LocationPuck.tsx': `
+import { memo } from 'react';
+import { View } from 'react-native';
+export type Props = { androidRenderMode?: 'normal' | 'compass'; puckBearing?: string };
+export const LocationPuck = memo((props: Props) => <View />);
+export default LocationPuck;
+`,
+      'UserLocation.tsx': `
+import React from 'react';
+import LocationPuck from './LocationPuck';
+export default class UserLocation extends React.PureComponent<{ androidRenderMode?: 'normal' | 'compass'; puckBearing?: string }> {
+  renderPuck() {
+    const { androidRenderMode, puckBearing } = this.props;
+    const props: React.ComponentProps<typeof LocationPuck> = {
+      androidRenderMode,
+      puckBearing,
+    };
+    return <LocationPuck {...props} />;
+  }
+  render() { return this.renderPuck(); }
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-puck-props-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(readOut(ported, 'UserLocation')).not.toContain('React.ComponentProps');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('lowers cloneReactChildrenWithProps with a React.Fragment guard', () => {
+    const files = {
+      'index.ts': `
+import React, { type ReactNode } from 'react';
+export function cloneReactChildrenWithProps(
+  children: ReactNode,
+  propsToAdd: { [key: string]: string } = {},
+) {
+  if (!children) return null;
+  const foundChildren = Array.isArray(children) ? children : [children];
+  const filteredChildren = foundChildren.filter((child) => !!child);
+  return React.Children.map(filteredChildren, (child) => {
+    if (!React.isValidElement(child)) {
+      return child;
+    }
+    if (child.type === React.Fragment) {
+      return child;
+    }
+    return React.cloneElement(child, propsToAdd);
+  });
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-clone-children-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      const out = readOut(ported, 'index');
+      expect(out).toContain('cloneElement');
+      expect(out).not.toContain('React.Fragment');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports a typeof React.PureComponent<P> component type in a helper', () => {
+    const files = {
+      'index.tsx': `
+import React from 'react';
+import { Layer } from './Layer';
+type GenericProps = { key?: string; id: string };
+const LayerComponent = Layer as unknown as typeof React.PureComponent<GenericProps>;
+export function asLayerComponent(id: string) {
+  const props: GenericProps = { id };
+  return <LayerComponent key={id} id={props.id} />;
+}
+`,
+      'Layer.tsx': `
+import React from 'react';
+export class Layer extends React.PureComponent<{ id: string }> {
+  render() { return null; }
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-pure-type-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(readOut(ported, 'index')).not.toContain('React.PureComponent');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports destructured useContext results with member defaults', () => {
+    const files = {
+      'index.ts': `export { StyleImport } from './StyleImport';`,
+      'MapContext.ts': `
+import { createContext } from 'react';
+export const MapContext = createContext<{ map: string | null; styleGeneration?: number }>({ map: null });
+export default MapContext;
+`,
+      'StyleImport.tsx': `
+import { useContext, useEffect } from 'react';
+import MapContext from './MapContext';
+export function StyleImport(props: { id: string }) {
+  const { map, styleGeneration = 0 } = useContext(MapContext);
+  useEffect(() => {
+    if (!map || styleGeneration === 0) return;
+    void props.id;
+  }, [map, styleGeneration, props.id]);
+  return null;
+}
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-ctx-default-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
   });
 });

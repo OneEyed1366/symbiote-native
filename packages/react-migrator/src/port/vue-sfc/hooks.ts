@@ -283,7 +283,7 @@ function rewriteMembers({
 }): Statement[] {
   // A memo is declared right here, a custom hook's result is handed over
   const reading = holder === 'local' ? reactivity.local : reactivity.read;
-  return members.flatMap(({ local, key }) => {
+  return members.flatMap(({ local, key, fallback }) => {
     const at = () => {
       const result = reading(t.identifier(name));
       const member = t.memberExpression(
@@ -291,8 +291,12 @@ function rewriteMembers({
         t.cloneNode(key),
         t.isNumericLiteral(key),
       );
-      if (holder === 'read') member.extra = { hookResult: true };
-      return member;
+      const read =
+        fallback === undefined
+          ? member
+          : t.logicalExpression('??', member, t.cloneNode(fallback));
+      if (holder === 'read') read.extra = { hookResult: true };
+      return read;
     };
     if (!isReadByName) {
       const binding = body.scope.getBinding(local);

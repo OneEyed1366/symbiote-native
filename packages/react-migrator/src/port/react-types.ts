@@ -14,10 +14,15 @@ import {
   isAnimatedScrollView,
 } from './animated-scroll-types.ts';
 import {
+  dropFragmentGuards,
   dropLooseChildCasts,
   lowerOnlyType,
   isReactChildrenToArray,
 } from './children-calls.ts';
+import {
+  propsOfTarget,
+  retypeComponentClassQueries,
+} from './component-props-type.ts';
 import { extendsReactComponent } from './class-components.ts';
 import { importedType, optionalPropType } from './codegen.ts';
 import { constrainFactoryProps } from './factory-props.ts';
@@ -38,6 +43,7 @@ import type { IReactBindings } from './react-shapes.ts';
 import {
   COMPONENT_TYPES,
   type IComponentTypeName,
+  PROPS_OF,
   REACT_TYPE,
   drawnName,
   twinOf,
@@ -100,6 +106,7 @@ type ITwinOf = (
   params: TSTypeParameterInstantiation | null | undefined,
   twins: ITwins,
   site: NodePath<TSTypeReference>,
+  file?: string,
 ) => TSType | null;
 
 function childTypeOf(twins: ITwins, site?: NodePath<TSTypeReference>): TSType {
@@ -126,7 +133,7 @@ const propsElementTwin: ITwinOf = (params, twins) => {
   ]);
 };
 
-export const PROPS_OF = 'ComponentProps';
+export { PROPS_OF };
 
 // React types of what is drawn, each as the target spells it; null leaves the type as written
 const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
@@ -134,15 +141,8 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   [REACT_TYPE.node, (_, twins, site) => childTypeOf(twins, site)],
   [
     PROPS_OF,
-    (params, _, site) => {
-      const query = params?.params[0];
-      if (
-        !t.isTSTypeQuery(query) ||
-        !isAnimatedScrollView(site, query.exprName)
-      )
-        return null;
-      return importedType('react', PROPS_OF, query);
-    },
+    (params, twins, site, file) =>
+      propsOfTarget(params, twins.hostAdapter, site, file),
   ],
   [
     REACT_TYPE.refAttributes,
@@ -296,9 +296,11 @@ export function retypeElements(
   scope: NodePath,
   react: IReactBindings,
   twins: ITwins,
+  file?: string,
 ): void {
   const { node: program } = scope.scope.getProgramParent().path;
   // A traversal visits what is under `scope`, and the class may be the statement itself
+  retypeComponentClassQueries(scope, react, twins.componentType);
   dropAmbientBase(scope, react);
   scope.traverse({
     ClassDeclaration: path => dropAmbientBase(path, react),
@@ -335,7 +337,7 @@ export function retypeElements(
         return;
       const name = drawnName(path.node, react, path);
       keepFcChildrenParam(path, name, () => childTypeOf(twins));
-      const twin = DRAWN_TWINS.get(name)?.(typeParameters, twins, path);
+      const twin = DRAWN_TWINS.get(name)?.(typeParameters, twins, path, file);
       if (twin) {
         takeTwin(path, twin);
         castFcPassthroughValue(path, name, twins.hostAdapter, twin);
@@ -362,6 +364,7 @@ export function lowerChildReads(
   run: IChildReadsRun,
 ): void {
   if (!run.reactivity.hasChildReads) return;
+  dropFragmentGuards(statement, run.react);
   const taken = (path: NodePath, imported: string | undefined): void => {
     const api = CHILD_APIS.find(each => each === imported);
     if (api === undefined) return;

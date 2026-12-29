@@ -32,6 +32,8 @@ export const COMPONENT_TYPES: ReadonlySet<string> = new Set([
 // The framework's component type; asking for its name notes the import it needs
 export type IComponentTypeName = () => string;
 
+export const PROPS_OF = 'ComponentProps';
+
 const REACT_GLOBAL = 'React';
 const JSX_NAMESPACE = 'JSX';
 const JSX_ELEMENT = 'Element';

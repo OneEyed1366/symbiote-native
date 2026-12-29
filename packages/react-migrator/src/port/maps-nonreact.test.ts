@@ -183,4 +183,62 @@ describe('maps non-React refusal fixes', () => {
       expect(statusOf(ported, 'CircleShape'), target).toBe(expected);
     }
   });
+
+  it('unpacks defaulted entries of this.props beside a whole props spread', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View, type ViewProps } from 'react-native';",
+        'type IProps = ViewProps & { stopPropagation?: boolean };',
+        'export class MarkerItem extends React.Component<IProps> {',
+        '  render() {',
+        '    const { stopPropagation = false } = this.props;',
+        '    return (',
+        '      <View',
+        '        {...this.props}',
+        '        onPress={event => {',
+        '          if (stopPropagation) event.stopPropagation();',
+        '        }}',
+        '      />',
+        '    );',
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(
+        `maps-defaulted-this-props-${target}`,
+        files,
+        target,
+      );
+      expect(statusOf(ported, 'MarkerItem'), target).not.toBe(
+        'props taken whole, not destructured',
+      );
+      expect(statusOf(ported, 'MarkerItem'), target).toBe('ported');
+    }
+  });
+
+  it('ports a static assignment of createAnimatedComponent on a component', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { Animated, View, type ViewProps } from 'react-native';",
+        'export class AnimatedTarget extends React.Component<ViewProps> {',
+        '  render() {',
+        '    return <View />;',
+        '  }',
+        '}',
+        'AnimatedTarget.Animated = Animated.createAnimatedComponent(AnimatedTarget);',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-animated-static-${target}`, files, target);
+      expect(
+        ported.entries.map(e => e.reason ?? '').join(' '),
+        target,
+      ).not.toContain('is no function of this module');
+      expect(statusOf(ported, 'AnimatedTarget'), target).toBe('ported');
+    }
+  });
+
 });

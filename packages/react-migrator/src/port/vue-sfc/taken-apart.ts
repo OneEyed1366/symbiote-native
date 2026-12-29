@@ -10,7 +10,11 @@ import type {
 import { babelTypes as t } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 
-export type IMember = { local: string; key: Identifier | NumericLiteral };
+export type IMember = {
+  local: string;
+  key: Identifier | NumericLiteral;
+  fallback?: Expression;
+};
 
 export function hookMembers(
   pattern: ArrayPattern | ObjectPattern,
@@ -29,7 +33,14 @@ export function hookMembers(
       );
   return taken.flatMap(({ value, key }) => {
     if (value === null) return [];
-    return t.isIdentifier(value) ? [{ local: value.name, key }] : nested();
+    if (t.isIdentifier(value)) return [{ local: value.name, key }];
+    if (
+      t.isAssignmentPattern(value) &&
+      t.isIdentifier(value.left) &&
+      t.isExpression(value.right)
+    )
+      return [{ local: value.left.name, key, fallback: value.right }];
+    return nested();
   });
 }
 

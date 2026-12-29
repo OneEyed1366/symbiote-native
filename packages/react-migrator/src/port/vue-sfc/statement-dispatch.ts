@@ -64,10 +64,24 @@ export function dropComponentStatic(
   const owner = left.object.name;
   const component = run.components.find(site => site.name === owner);
   if (!component) return null;
-  const member = `${owner}.${left.property.name}`;
-  if (!t.isIdentifier(right))
-    return refuse(`${member} is no function of this module: no rule`);
-  exportByName(statement, right.name, run);
+  let targetName: string;
+  if (t.isIdentifier(right)) {
+    targetName = right.name;
+  } else {
+    // Hoist `MapMarker.Animated = Animated.createAnimatedComponent(MapMarker)` as an exported
+    // constant at the same spot in module evaluation
+    const base = `${owner}${left.property.name}`;
+    let name = base;
+    while (statement.scope.hasBinding(name)) name += '_';
+    statement.insertBefore(
+      t.variableDeclaration('const', [
+        t.variableDeclarator(t.identifier(name), right),
+      ]),
+    );
+    statement.scope.crawl();
+    targetName = name;
+  }
+  exportByName(statement, targetName, run);
   const { body } = run.program.node;
   if (
     component.isDefault ||
@@ -77,9 +91,10 @@ export function dropComponentStatic(
         t.isIdentifier(node.declaration, { name: owner }),
     )
   )
-    (run.defaultStatics ??= new Set()).add(right.name);
+    (run.defaultStatics ??= new Set()).add(targetName);
+  const member = `${owner}.${left.property.name}`;
   statement.remove();
-  return [`${member} is the export ${right.name}`];
+  return [`${member} is the export ${targetName}`];
 }
 
 // A hook, a factory, or markup no rule takes: kept apart so `portStatement` reads as its steps
