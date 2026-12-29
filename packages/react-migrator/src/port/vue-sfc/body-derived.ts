@@ -32,6 +32,7 @@ import { inlineGuardLocal } from '../type-guard-locals.ts';
 import { effectOn } from './render-checks.ts';
 import { narrowThrowingGuard } from './throwing-guard.ts';
 import { destructureWholeProps } from './whole-props.ts';
+import { foldSteppedLets } from './body-derived-steps.ts';
 
 // What these hand back is one holder for the component's life
 const STABLE_HOOKS: ReadonlySet<string> = new Set<IReactApi>([
@@ -265,61 +266,6 @@ function repeatOnChange(
   statement.skip();
 }
 
-// The `if`s right below a `let` that fill it and nothing else, none where it is written elsewhere
-function stepsOf(
-  below: NodePath<Statement>[],
-  name: string,
-  writes: NodePath[],
-) {
-  const steps: NodePath<Statement>[] = [];
-  for (const next of below) {
-    if (!next.isIfStatement()) break;
-    const targets: Node[] = [];
-    next.traverse({
-      AssignmentExpression: write => void targets.push(write.node.left),
-      UpdateExpression: write => void targets.push(write.node.argument),
-    });
-    const isFilling =
-      targets.length > 0 &&
-      targets.every(each => t.isIdentifier(each, { name }));
-    if (!isFilling) break;
-    steps.push(next);
-  }
-  const isWhole = writes.every(write =>
-    steps.some(step => write.find(path => path === step)),
-  );
-  return isWhole ? steps : [];
-}
-
-// `let n = x; if (n < 1) n = 1;` is one value written in steps, so it becomes one memo
-function foldSteppedLets(
-  body: NodePath<BlockStatement>,
-  react: Map<string, string>,
-): void {
-  const statements = body.get('body');
-  for (const [index, statement] of statements.entries()) {
-    if (!statement.isVariableDeclaration({ kind: 'let' })) continue;
-    const [{ id }, ...others] = statement.node.declarations;
-    if (others.length > 0 || !t.isIdentifier(id)) continue;
-    const writes = body.scope.getBinding(id.name)?.constantViolations ?? [];
-    const steps = stepsOf(statements.slice(index + 1), id.name, writes);
-    if (steps.length === 0) continue;
-    const made = [
-      statement.node,
-      ...steps.map(step => step.node),
-      t.returnStatement(id),
-    ];
-    const getter = t.arrowFunctionExpression([], t.blockStatement(made));
-    const memo = t.callExpression(t.identifier(REACT_API.useMemo), [getter]);
-    react.set(REACT_API.useMemo, REACT_API.useMemo);
-    steps.forEach(step => step.remove());
-    const name = t.identifier(id.name);
-    statement.replaceWith(
-      t.variableDeclaration('const', [t.variableDeclarator(name, memo)]),
-    );
-  }
-}
-
 // One statement of the body, in order, so a later one sees what an earlier one made changing
 function trackStatement(
   statement: NodePath<Statement>,
@@ -395,8 +341,9 @@ export function memoDerivedLocals(
   const [props] = fn.get('params');
   // Props still taken whole are refused where the component is printed, by that name
   if (props?.isIdentifier()) return;
+  const paramBindings = new Set(fn.get('params').flatMap(p => bindingsOf(p)));
   // A crawl makes new bindings, so the folding comes before any of them is noted
-  foldSteppedLets(body, react);
+  foldSteppedLets(body, react, paramBindings);
   fn.scope.crawl();
   // A port calls the component's own props `props`, so a local of that name moves aside
   const local = fn.scope.getOwnBinding(PROPS);

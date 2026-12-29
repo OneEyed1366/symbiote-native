@@ -241,4 +241,59 @@ describe('maps non-React refusal fixes', () => {
     }
   });
 
+  it('folds sibling let values reassigned across branches into one memo', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        "function fixImageProp(raw: string) { return { uri: raw }; }",
+        "function normalizeBounds(b: string) { return { key: b }; }",
+        'export function Overlay({ image, bounds, isFabric }: { image?: string; bounds?: string; isFabric: boolean }) {',
+        '  let icon: { uri: string } | string | undefined = image;',
+        '  let boundsParam: { key: string } | string | undefined = bounds;',
+        '  if (isFabric) {',
+        '    if (image) { icon = fixImageProp(image); }',
+        '    if (bounds) { boundsParam = normalizeBounds(bounds); }',
+        '  } else {',
+        '    if (image) {',
+        '      icon = fixImageProp(image);',
+        '      if (typeof icon !== "string" && icon.uri) { icon = icon.uri; }',
+        '    }',
+        '  }',
+        '  const id = typeof icon === "string" ? icon : icon?.uri ?? "none";',
+        '  return <View testID={id} accessibilityLabel={String(boundsParam)} />;',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-sibling-lets-${target}`, files, target);
+      expect(statusOf(ported, 'Overlay'), target).toBe('ported');
+    }
+  });
+
+  it('folds sibling let values in a class render from this.props', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View, type ViewProps } from 'react-native';",
+        'declare function fixImage(raw: string): { uri: string };',
+        'export class OverlayClass extends React.Component<ViewProps & { image?: string }> {',
+        '  render() {',
+        '    let image: { uri: string } | string | undefined = this.props.image;',
+        '    let label: string | undefined = this.props.testID;',
+        '    if (image) {',
+        '      image = fixImage(image);',
+        '      if (typeof image !== "string" && image.uri) { image = image.uri; }',
+        '      if (image) { label = "icon"; }',
+        '    }',
+        '    return <View {...this.props} testID={label} accessibilityHint={String(image)} />;',
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-class-sibling-lets-${target}`, files, target);
+      expect(statusOf(ported, 'OverlayClass'), target).toBe('ported');
+    }
+  });
 });

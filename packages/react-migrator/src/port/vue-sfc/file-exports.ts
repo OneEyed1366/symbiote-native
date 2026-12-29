@@ -39,9 +39,11 @@ function addExportedNames(
     const isType =
       t.isTSTypeAliasDeclaration(declaration) ||
       t.isTSInterfaceDeclaration(declaration);
-    const names = declaredName(statement)
-      .split(',')
-      .filter(name => name !== '');
+    const names = t.isVariableDeclaration(declaration)
+      ? Object.keys(t.getOuterBindingIdentifiers(declaration))
+      : declaredName(statement)
+          .split(',')
+          .filter(name => name !== '');
     (isType || isTypeStatement ? into.types : into.values).push(...names);
     return;
   }

@@ -1,4 +1,5 @@
 // Sorts a file's top-level statements to their rule: component, context, hook, kept, or refused
+import { basename } from 'node:path';
 import type { NodePath } from '@babel/traverse';
 import type {
   Function as IFunction,
@@ -8,7 +9,11 @@ import type {
   TSPropertySignature,
   TSTypeElement,
 } from '@babel/types';
-import { babelTypes as t, NAMESPACE_IMPORT } from '../../source-graph.ts';
+import {
+  babelTypes as t,
+  NAMESPACE_IMPORT,
+  PLATFORM_PART,
+} from '../../source-graph.ts';
 import { lowerClassDeclaration } from '../class-factory.ts';
 import { lowerCreateElementCalls } from '../lower-create-element.ts';
 import { refuse } from '../ledger.ts';
@@ -119,6 +124,30 @@ export function retypeComponent(run: IFileRun, { fn }: IComponentSite): void {
 const rendersAnything = (fn: IFunction): boolean =>
   containsJsx(fn) || isHeadless(fn);
 
+function defaultCandidate(
+  declaration: NodePath<Statement>,
+  run: IFileRun,
+): { name: string; fn: NodePath<IFunction> } | null {
+  if (!declaration.isExportDefaultDeclaration()) return null;
+  const inner = declaration.get('declaration');
+  const fn = inner.isExpression() ? unwrapComponent(inner, run.react) : null;
+  if (fn === null) return null;
+  const stem = basename(run.file)
+    .replace(PLATFORM_PART, '')
+    .replace(/\.[^.]+$/, '');
+  const ownId =
+    t.isFunctionDeclaration(fn.node) || t.isFunctionExpression(fn.node)
+      ? fn.node.id
+      : null;
+  const base =
+    ownId && ownId.name !== '' ? ownId.name : stem;
+  const preferred = isComponentName(base) ? base : 'Component';
+  const name = declaration.scope.hasBinding(preferred)
+    ? declaration.scope.generateUidIdentifier(preferred).name
+    : preferred;
+  return { name, fn };
+}
+
 function candidateFunction(
   declaration: NodePath<Statement>,
   run: IFileRun,
@@ -127,6 +156,8 @@ function candidateFunction(
     const name = declaration.node.id?.name ?? '';
     return isComponentName(name) ? { name, fn: declaration } : null;
   }
+  if (declaration.isExportDefaultDeclaration())
+    return defaultCandidate(declaration, run);
   if (!declaration.isVariableDeclaration()) return null;
   const [declarator] = declaration.get('declarations');
   const init = declarator?.get('init');
@@ -146,7 +177,7 @@ function collectComponent(
   if (candidate && rendersAnything(candidate.fn.node)) {
     prepareComponent(candidate.fn, run);
     run.components.push({
-      name: declaredName(declaration.node),
+      name: candidate.name,
       statement,
       fn: candidate.fn,
       isExported: statement.isExportNamedDeclaration(),

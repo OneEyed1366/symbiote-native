@@ -7,9 +7,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../slow-compile.fixture';
+import { missingExports } from '../oracle/surface';
 import { portPackage } from './port-package';
 import { portSource } from './rules-harness';
 import { typecheckPort } from '../oracle/typecheck';
@@ -283,6 +284,150 @@ export function StyleImport(props: { id: string }) {
     };
     for (const target of NON_REACT_TARGETS) {
       const ported = portSource(`rnmapbox-ctx-default-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+});
+
+describe('wave2a rnmapbox surface and props-whole root causes', () => {
+  it('re-exports all names of an exported object-destructuring binding through export *', () => {
+    const files = {
+      'index.ts': `export * from './NativeModule';`,
+      'NativeModule.ts': `
+const NativeModule = {
+  OfflinePackDownloadState: { Active: 'active' },
+  LineJoin: { Bevel: 'bevel' },
+  StyleSource: { DefaultSourceID: 'mapbox' },
+  TileServers: { Mapbox: 'mapbox' },
+  removeCustomHeader(_name: string): void {},
+  setAccessToken(_token: string | null): Promise<string | null> { return Promise.resolve(null); },
+  setWellKnownTileServer(_server: string): void {},
+  clearData(): Promise<void> { return Promise.resolve(); },
+  getAccessToken(): Promise<string> { return Promise.resolve(''); },
+  setTelemetryEnabled(_enabled: boolean): void {},
+  setConnected(_connected: boolean): void {},
+  setLanguage(_language: string | null): Promise<void> { return Promise.resolve(); },
+};
+export function setWorkerUrl(_url: string): void {}
+export const {
+  OfflinePackDownloadState, LineJoin, StyleSource, TileServers,
+  removeCustomHeader, setAccessToken, setWellKnownTileServer, clearData,
+  getAccessToken, setTelemetryEnabled, setConnected, setLanguage,
+} = NativeModule;
+`,
+    };
+    const names = [
+      'OfflinePackDownloadState', 'LineJoin', 'StyleSource', 'TileServers',
+      'removeCustomHeader', 'setAccessToken', 'setWellKnownTileServer', 'clearData',
+      'getAccessToken', 'setTelemetryEnabled', 'setConnected', 'setLanguage',
+    ];
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-star-destructured-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      const upstream = resolve(dirname(ported.outDir), 'in', 'index.ts');
+      const copyEntry = join(ported.outDir, ported.entryOut);
+      expect(missingExports(upstream, copyEntry, target)).toEqual([]);
+      const barrel = readOut(ported, 'index');
+      for (const name of names) {
+        expect(barrel, `${target} ${name}`).toContain(name);
+      }
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports memo components that read props whole with object spread and deps arrays', () => {
+    const files = {
+      'index.ts': `export { SpreadMemo } from './SpreadMemo';\nexport { TerrainLike } from './TerrainLike';`,
+      'SpreadMemo.tsx': `
+import { memo, useMemo } from 'react';
+import { View } from 'react-native';
+type Props = { accessibilityLabel?: string; testID?: string };
+export const SpreadMemo = memo((props: Props) => {
+  const baseProps = useMemo(() => {
+    return { ...props, testID: props.testID ?? 'none' };
+  }, [props]);
+  return <View {...baseProps} />;
+});
+`,
+      'TerrainLike.tsx': `
+import { memo, useMemo } from 'react';
+import { View } from 'react-native';
+type Props = { accessibilityLabel?: string; style?: { backgroundColor?: string } };
+export const TerrainLike = memo((props: Props) => {
+  let { style = {} } = props;
+  if (props.accessibilityLabel) {
+    style = { ...style, backgroundColor: 'red' };
+  }
+  const baseProps = useMemo(() => ({ ...props, style }), [props, style]);
+  return <View {...baseProps} />;
+});
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-props-spread-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports forwardRef components passing props whole and destructuring in an inner block', () => {
+    const files = {
+      'index.ts': `export { WholeForward } from './WholeForward';\nexport { NestedDestructure } from './NestedDestructure';`,
+      'WholeForward.tsx': `
+import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { View } from 'react-native';
+type Props = { allowUpdates?: boolean; testID?: string };
+function readWhole(p: Props) { return p.testID ?? ''; }
+export const WholeForward = forwardRef<{ ping: () => string }, Props>((props, ref) => {
+  const { allowUpdates = true } = props;
+  const latestProps = useRef(props);
+  latestProps.current = props;
+  useImperativeHandle(ref, () => ({
+    ping() {
+      if (!allowUpdates) return '';
+      readWhole(latestProps.current);
+      return readWhole(props);
+    },
+  }));
+  return <View testID={props.testID} />;
+});
+`,
+      'NestedDestructure.tsx': `
+import { forwardRef, useEffect, useImperativeHandle } from 'react';
+import { View } from 'react-native';
+type Props = { minZoom?: number; testID?: string };
+export const NestedDestructure = forwardRef<{ read: () => string }, Props>((props, ref) => {
+  useImperativeHandle(ref, () => ({ read: () => props.testID ?? '' }));
+  useEffect(() => {
+    const { minZoom, maxZoom } = props as Props & { maxZoom?: number };
+    if (minZoom !== undefined && maxZoom !== undefined) return;
+  }, [props.minZoom]);
+  return <View testID={props.testID} />;
+});
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-props-forward-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports an anonymous default-exported memo component', () => {
+    const files = {
+      'index.ts': `export { default as StyleImport } from './StyleImport';\nexport type { Props } from './StyleImport';`,
+      'StyleImport.tsx': `
+import { memo } from 'react';
+import { View } from 'react-native';
+export type Props = { testID?: string; config?: { color?: string } };
+export default memo((props: Props) => {
+  return <View testID={props.testID} />;
+});
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-default-memo-${target}`, files, target);
       expect(refusalsOf(ported)).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }

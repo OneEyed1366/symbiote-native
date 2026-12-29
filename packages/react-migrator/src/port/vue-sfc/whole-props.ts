@@ -5,6 +5,7 @@ import type {
   Function as IFunction,
   ObjectPattern,
   ObjectProperty,
+  VariableDeclaration,
   VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
@@ -392,6 +393,130 @@ function rewriteReads(
   return true;
 }
 
+// Whole uses that a local `props` object can serve directly; dynamic index and writes stay refused
+function isLocalPropsUse(reference: NodePath): boolean {
+  let use = reference;
+  while (use.parentPath?.isTSAsExpression()) use = use.parentPath;
+  const parent = use.parentPath;
+  if (parent === null) return false;
+  if (parent.isSpreadElement())
+    return (
+      parent.parentPath?.isObjectExpression() === true ||
+      parent.parentPath?.isCallExpression() === true
+    );
+  if (
+    parent.isJSXSpreadAttribute() ||
+    parent.isArrayExpression() ||
+    parent.isLogicalExpression()
+  )
+    return true;
+  if (parent.isCallExpression()) return parent.node.callee !== use.node;
+  if (parent.isVariableDeclarator())
+    return parent.node.init === use.node && t.isObjectPattern(parent.node.id);
+  if (parent.isAssignmentExpression()) return parent.node.right === use.node;
+  return false;
+}
+
+function isPlainTakenProperty(
+  property: ObjectPattern['properties'][number],
+): property is ObjectProperty {
+  if (!t.isObjectProperty(property) || property.computed) return false;
+  if (!t.isIdentifier(property.key)) return false;
+  const { value } = property;
+  if (t.isIdentifier(value)) return true;
+  return t.isAssignmentPattern(value) && t.isIdentifier(value.left);
+}
+
+function addTakenProperty(
+  fn: NodePath<IFunction>,
+  input: {
+    property: ObjectProperty;
+    kind: VariableDeclaration['kind'];
+    into: { pattern: ObjectPattern; defaults: VariableDeclaration[] };
+    reads: Map<string, NodePath[]>;
+  },
+): void {
+  const { property, kind, into, reads } = input;
+  const { key } = property;
+  if (!t.isIdentifier(key) || propertyOf(into.pattern, key.name)) return;
+  if (t.isIdentifier(property.value)) {
+    into.pattern.properties.push(t.cloneNode(property, true));
+    return;
+  }
+  if (!t.isAssignmentPattern(property.value) || !t.isIdentifier(property.value.left)) return;
+  const { left, right } = property.value;
+  const temp = fn.scope.generateUidIdentifier(`${key.name}Prop`);
+  into.pattern.properties.push(t.objectProperty(t.cloneNode(key), temp));
+  const isMissing = t.binaryExpression('===', t.cloneNode(temp), t.identifier('undefined'));
+  const chosen = t.conditionalExpression(isMissing, right, t.cloneNode(temp));
+  into.defaults.push(t.variableDeclaration(kind, [t.variableDeclarator(t.cloneNode(left), chosen)]));
+  for (const use of reads.get(key.name) ?? []) use.parentPath?.replaceWith(t.identifier(left.name));
+  reads.delete(key.name);
+}
+
+function mergeTakenPatterns(
+  fn: NodePath<IFunction>,
+  taken: NodePath<VariableDeclarator>[],
+  reads: Map<string, NodePath[]>,
+): { pattern: ObjectPattern; defaults: VariableDeclaration[] } | null {
+  const ids = taken.map(d => d.node.id);
+  if (
+    !ids.every(t.isObjectPattern) ||
+    !ids.every(id => id.properties.every(isPlainTakenProperty))
+  )
+    return null;
+  const pattern = t.objectPattern([]);
+  const defaults: VariableDeclaration[] = [];
+  for (const declarator of taken) {
+    const parent = declarator.parentPath;
+    const { id } = declarator.node;
+    if (!parent?.isVariableDeclaration() || !t.isObjectPattern(id)) continue;
+    for (const raw of id.properties) {
+      if (!isPlainTakenProperty(raw)) continue;
+      addTakenProperty(
+        fn,
+        { property: raw, kind: parent.node.kind, into: { pattern, defaults }, reads },
+      );
+    }
+  }
+  return { pattern, defaults };
+}
+
+// Keep `props` as a local object rebuilt from the named bindings and the rest, so whole-object
+// reads (`{...props}`, hook deps, helper calls, nested destructures) still see every key
+function destructureThroughLocalProps(fn: NodePath<IFunction>): void {
+  const [first] = fn.node.params;
+  const { body } = fn.node;
+  if (!t.isIdentifier(first) || !t.isBlockStatement(body)) return;
+  const references = fn.scope.getBinding(first.name)?.referencePaths ?? [];
+  const reads = readsOf(references);
+  const readRefs = new Set([...reads.values()].flat().map(use => use.node));
+  if (references.some(ref => !readRefs.has(ref.node) && !isLocalPropsUse(ref)))
+    return;
+  const taken = wholeUsesOf(references, fn).taken;
+  const merged = mergeTakenPatterns(fn, taken, reads);
+  if (merged === null) return;
+  const { pattern, defaults } = merged;
+  nameReads(fn, pattern, reads, []);
+  const rest = fn.scope.generateUidIdentifier(`${first.name}Rest`);
+  pattern.properties.push(t.restElement(rest));
+  pattern.typeAnnotation = first.typeAnnotation;
+  fn.node.params[0] = pattern;
+
+  const fields = boundEntriesOf(pattern).map(({ key, bound }) =>
+    t.objectProperty(t.identifier(key.name), t.identifier(bound.name)),
+  );
+  const localProps = t.variableDeclaration('const', [
+    t.variableDeclarator(
+      t.identifier(first.name),
+      t.objectExpression([t.spreadElement(t.cloneNode(rest)), ...fields]),
+    ),
+  ]);
+  for (const declarator of taken) declarator.parentPath?.remove();
+  body.body.unshift(localProps, ...defaults);
+  fn.scope.crawl();
+}
+
 export function destructureWholeProps(fn: NodePath<IFunction>): void {
   const [first] = fn.node.params;
   if (!t.isIdentifier(first)) return;
@@ -402,15 +527,17 @@ export function destructureWholeProps(fn: NodePath<IFunction>): void {
   const named = [...reads.values()].flat();
   const [declarator, second] = taken;
   const known = taken.length + spreads.length + passed.length + named.length;
-  if (second !== undefined || known !== references.length) return;
+  if (second !== undefined || known !== references.length)
+    return destructureThroughLocalProps(fn);
   const id = declarator?.node.id;
   const pattern = t.isObjectPattern(id) ? id : t.objectPattern([]);
-  if (!rewriteReads(fn, pattern, reads, uses)) return;
+  if (!rewriteReads(fn, pattern, reads, uses))
+    return destructureThroughLocalProps(fn);
   if (
     passed.length > 0 &&
     !handOn({ fn, pattern, passed, declarator, rest: first.name })
   )
-    return;
+    return destructureThroughLocalProps(fn);
   if (spreads.length > 0) {
     restoreNamed(spreads, pattern);
     pattern.properties.push(t.restElement(t.identifier(first.name)));

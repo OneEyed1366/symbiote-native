@@ -42,7 +42,7 @@ const NODE_KEY = {
   init: 'init',
 } as const;
 
-function rootIdentifier(node: Node): Identifier | null {
+export function rootIdentifier(node: Node): Identifier | null {
   let root = node;
   while (t.isMemberExpression(root)) root = root.object;
   return t.isIdentifier(root) ? root : null;
