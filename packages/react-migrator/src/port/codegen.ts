@@ -6,8 +6,11 @@ import type { NodePath } from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
+  File,
+  MemberExpression,
   Node,
   ObjectProperty,
+  OptionalMemberExpression,
   Statement,
   TSType,
 } from '@babel/types';
@@ -45,6 +48,25 @@ export function drawnElementType(): TSType {
   ]);
 }
 
+function joinBrokenMemberDot(
+  path: NodePath<MemberExpression | OptionalMemberExpression>,
+): void {
+  if (path.node.computed) return;
+  const obj = path.node.object.loc;
+  const prop = path.node.property.loc;
+  if (obj && prop && prop.start.line > obj.end.line) {
+    path.node.property.loc = undefined;
+  }
+}
+
+// `retainLines` can split `.` and the next-line property, breaking TS parsing
+function joinBrokenMemberDots(file: File): void {
+  traverse(file, {
+    MemberExpression: joinBrokenMemberDot,
+    OptionalMemberExpression: joinBrokenMemberDot,
+  });
+}
+
 export function printModule(module: Node): string {
   if (!t.isFile(module)) return generate(module, { shouldPrintComment }).code;
   markOverrides(module);
@@ -53,6 +75,7 @@ export function printModule(module: Node): string {
   const hasDirective = comments.some(comment =>
     TS_DIRECTIVE.test(comment.value),
   );
+  if (hasDirective) joinBrokenMemberDots(module);
   return generate(module, { shouldPrintComment, retainLines: hasDirective })
     .code;
 }

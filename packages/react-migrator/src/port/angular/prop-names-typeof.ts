@@ -26,7 +26,7 @@ import { PROPS_OF } from '../react-types.ts';
 import { matchesTypeName, type IPropMember } from './prop-names-mapped.ts';
 
 type IBoundType<TSource> = { type: TSType; source: TSource };
-type ITypeSourceBase = {
+export type ITypeSourceBase = {
   file: string;
   readFile: IReadFile;
   typeArgs?: ReadonlyMap<string, IBoundType<ITypeSourceBase>>;

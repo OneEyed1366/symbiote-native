@@ -14,7 +14,7 @@ const SCROLL_HOST_TAGS: readonly IScrollHostTag[] = [
 
 export type INativeViewProps = {
   view: string;
-  children?: JSX.Element;
+  children?: unknown;
   refreshControl?: unknown;
   [prop: string]: unknown;
 };

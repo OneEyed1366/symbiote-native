@@ -13,6 +13,7 @@ import type {
 import { babelTypes as t, resolveModule } from '../../source-graph.ts';
 import type { IReadFile } from '../../source-graph.ts';
 import { optionalPropType, printCode } from '../codegen.ts';
+import { hostComponentInferMembers } from './prop-names-host.ts';
 import {
   fcDeclaratorRef,
   propsTypeOf,
@@ -103,6 +104,8 @@ function nativeModuleMembers(
   module: string,
   imported: string,
 ): IPropMember[] | null {
+  if (module === 'react-native-nitro-modules' && imported === 'HybridViewProps')
+    return [];
   // Flow's react-native imports `ViewProps` from a file of its own, which is the same type
   const isNative =
     module === REACT_NATIVE_MODULE ||
@@ -310,8 +313,12 @@ function typeMemberNames(type: TSType, source: IWalkSource): IPropMember[] {
     return typeMemberNames(type.typeAnnotation, source);
   if (t.isTSTypeLiteral(type)) return type.members.map(memberOf);
   if (t.isTSMappedType(type)) return mappedMembers(type, source, typeOps);
-  if (t.isTSConditionalType(type))
-    return conditionalMembers(type, source, typeOps);
+  if (t.isTSConditionalType(type)) {
+    return (
+      hostComponentInferMembers(type, source, typeMemberNames) ??
+      conditionalMembers(type, source, typeOps)
+    );
+  }
   if (t.isTSIntersectionType(type))
     return type.types.flatMap(each => typeMemberNames(each, source));
   if (t.isTSUnionType(type)) return unionMembers(type.types, source);

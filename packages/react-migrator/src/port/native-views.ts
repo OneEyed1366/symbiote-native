@@ -20,8 +20,11 @@ import { TYPE_ONLY, unwrapCasts } from './react-shapes.ts';
 
 const CODEGEN_CALL = 'codegenNativeComponent';
 const REQUIRE_NATIVE_CALL = 'requireNativeComponent';
+const NITRO_HOST_COMPONENT_CALL = 'getHostComponent';
 const isNativeViewFactoryName = (name: string): boolean =>
-  name === CODEGEN_CALL || name === REQUIRE_NATIVE_CALL;
+  name === CODEGEN_CALL ||
+  name === REQUIRE_NATIVE_CALL ||
+  name === NITRO_HOST_COMPONENT_CALL;
 const MAX_HOPS = 4;
 
 // The import stays bare for the view config its module registers
