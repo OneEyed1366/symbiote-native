@@ -67,7 +67,6 @@ function isHandedOn(reference: NodePath): boolean {
 // Where the object is taken whole: `{...props}`, as a value, `const { a } = props;` in the body
 function wholeUsesOf(references: NodePath[], fn: NodePath<IFunction>) {
   const spreads: NodePath[] = [];
-  const passed = references.filter(isHandedOn);
   const taken: NodePath<VariableDeclarator>[] = [];
   for (const reference of references) {
     const parent = reference.parentPath;
@@ -88,6 +87,7 @@ function wholeUsesOf(references: NodePath[], fn: NodePath<IFunction>) {
     )
       taken.push(parent);
   }
+  const passed = references.filter(isHandedOn);
   return { spreads, passed, taken };
 }
 
@@ -171,12 +171,20 @@ function isRewritable(
   if (isWrittenEarlier(spreads, read)) return false;
   return pattern.properties.every(each => {
     if (!t.isObjectProperty(each) || !t.isIdentifier(each.key)) return false;
+    const keyName = each.key.name;
+    if (isWrittenEarlier(spreads, [keyName])) return false;
+    const isDefaulted = t.isAssignmentPattern(each.value);
+    const boundNode = t.isAssignmentPattern(each.value)
+      ? each.value.left
+      : each.value;
+    if (!t.isIdentifier(boundNode)) return false;
+    // A defaulted prop is safe beside a spread only when every spread overrides that key after it
     if (
-      !t.isIdentifier(each.value) ||
-      isWrittenEarlier(spreads, [each.key.name])
+      isDefaulted &&
+      !spreads.every(spread => writtenAround(spread).after.includes(keyName))
     )
       return false;
-    const { name } = each.value;
+    const { name } = boundNode;
     const bound = declarator?.scope.getBinding(name);
     return spreads.every(spread => spread.scope.getBinding(name) === bound);
   });

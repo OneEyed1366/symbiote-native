@@ -146,21 +146,38 @@ function defaultsOf(
 const isStaticField = (node: Node, name: string): node is ClassProperty =>
   t.isClassProperty(node) && node.static && memberName(node) === name;
 
-// Takes `render`, `static defaultProps` and the constructor; the rest must be declarable
+// An own method or field React does not call is what the lowered function can declare
+const ownMemberOf = (
+  node: Node,
+): { name: string; node: ClassProperty | ClassMethod } | null => {
+  const name = memberName(node);
+  if (
+    t.isClassProperty(node) &&
+    node.static &&
+    (name === DISPLAY_NAME || (node.value == null && !NO_TWIN.has(name)))
+  ) {
+    return null;
+  }
+  const isOwn =
+    t.isClassProperty(node) || t.isClassMethod(node, { kind: 'method' });
+  return isOwn && !node.static && !NO_TWIN.has(name)
+    ? { name, node }
+    : refuse(`class component member ${name} has no rule`);
+};
+
 export function readClass(
   declaration: NodePath<ClassDeclaration>,
 ): IClassParts {
   let declared: Expression | null = t.objectExpression([]);
   let onMount: Statement[] = [];
   let render: NodePath<ClassMethod> | null = null;
-  const others: Node[] = [];
+  const members: { name: string; node: ClassProperty | ClassMethod }[] = [];
   for (const member of declaration.get('body').get('body')) {
     const { node } = member;
-    const isConstructor =
-      member.isClassMethod() && member.node.kind === CONSTRUCTOR;
-    const once = isConstructor
-      ? onceStatements(member, declaration.node)
-      : null;
+    const once =
+      member.isClassMethod() && member.node.kind === CONSTRUCTOR
+        ? onceStatements(member, declaration.node)
+        : null;
     if (once !== null) {
       onMount = once;
       member.remove();
@@ -172,17 +189,11 @@ export function readClass(
       memberName(member.node) === RENDER
     ) {
       render = member;
-    } else if (!isStaticField(node, DISPLAY_NAME)) others.push(node);
+    } else {
+      const own = ownMemberOf(node);
+      if (own) members.push(own);
+    }
   }
-  // An own method or field React does not call is what the lowered function can declare
-  const members = others.map(node => {
-    const name = memberName(node);
-    const isOwn =
-      t.isClassProperty(node) || t.isClassMethod(node, { kind: 'method' });
-    return isOwn && !node.static && !NO_TWIN.has(name)
-      ? { name, node }
-      : refuse(`class component member ${name} has no rule`);
-  });
   const defaults = defaultsOf(declaration, declared);
   const drawn = render ?? refuse('class component without a render');
   return { render: drawn, defaults: new Map(defaults), members, onMount };

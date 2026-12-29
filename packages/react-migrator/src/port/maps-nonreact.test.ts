@@ -75,4 +75,47 @@ describe('maps non-React refusal fixes', () => {
     const ported = portSource('maps-other-member-tag', files, PORT_TARGET.vueTsx);
     expect(statusOf(ported, 'Bad')).toBe('JSX member tag');
   });
+
+  it('destructures defaulted body props when every defaulted key is overridden after the spread', () => {
+    const files = {
+      'index.tsx': [
+        "import { View, type ViewProps } from 'react-native';",
+        'type IProps = ViewProps & { accessible?: boolean; focusable?: boolean };',
+        'export function Callout(props: IProps) {',
+        '  const { accessible = false, focusable = false } = props;',
+        '  return <View {...props} accessible={accessible} focusable={focusable} />;',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-defaulted-spread-${target}`, files, target);
+      expect(statusOf(ported, 'Callout'), target).not.toBe(
+        'props taken whole, not destructured',
+      );
+      expect(statusOf(ported, 'Callout'), target).toBe('ported');
+    }
+  });
+
+  it('ignores value-less static type-declaration fields on class components', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View, type ViewProps } from 'react-native';",
+        'export class Overlay extends React.Component<ViewProps> {',
+        '  static Animated: unknown;',
+        '  render() {',
+        '    const { testID } = this.props;',
+        '    return <View testID={testID} />;',
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-static-type-field-${target}`, files, target);
+      expect(statusOf(ported, 'Overlay'), target).not.toBe(
+        'class component member Animated has no rule',
+      );
+      expect(statusOf(ported, 'Overlay'), target).toBe('ported');
+    }
+  });
 });
