@@ -8,6 +8,10 @@ import type {
 import { PORT_RUNTIME } from './vue-sfc/runtime-names.ts';
 import { babelTypes as t, importedNameOf } from '../source-graph.ts';
 import { importedType } from './codegen.ts';
+import {
+  isFindNodeHandleParam,
+  isNativeElementComponentRef,
+} from './native-element-ref.ts';
 import { isNativeImport } from './native-value-imports.ts';
 import { importOf, nativeSpecOf, variableInitializer } from './native-views.ts';
 import { importedTypeName, isLocalTypeReference } from './open-types.ts';
@@ -101,7 +105,20 @@ export function retypeImportedHostRefs(
   state: IPackageState,
 ): void {
   const react = reactBindingsWithNamespace(program);
+  const specLocals = (local: string) =>
+    nativeSpecOf(file, local, state.readFile) ? new Set([local]) : undefined;
   program.traverse({
+    TSIntersectionType(path) {
+      if (
+        isNativeElementComponentRef(path, {
+          program: program.node,
+          react,
+          localsFor: specLocals,
+          isTarget: isRefTarget,
+        })
+      )
+        path.replaceWith(hostNodeType(state.adapterModule));
+    },
     TSTypeReference(path) {
       const name =
         importedTypeName(path, REACT_MODULE) ?? reactTypeName(path.node, react);
@@ -315,7 +332,8 @@ export function includeHostTarget(
   const members = path.get('types');
   const matches = isRefObjectParam(path)
     ? members.some(acceptsRefComponent)
-    : members.some(acceptsComponent) && members.some(acceptsWebNode);
+    : members.some(acceptsComponent) &&
+      (members.some(acceptsWebNode) || isFindNodeHandleParam(path, adapter));
   if (!matches) return;
   const host = hostNodeType(adapter);
   if (!members.some(member => t.isNodesEquivalent(member.node, host)))
@@ -330,6 +348,17 @@ export function retypeReactHostRefs(
 ): void {
   program.traverse({
     TSUnionType: path => includeHostTarget(path, adapter),
+    TSIntersectionType(path) {
+      if (
+        isNativeElementComponentRef(path, {
+          program: program.node,
+          react,
+          localsFor: () => locals,
+          isTarget: isRefTarget,
+        })
+      )
+        path.replaceWith(hostNodeType(adapter));
+    },
     TSTypeParameterInstantiation(path) {
       if (
         acceptsTextRef(path.parentPath, react) &&

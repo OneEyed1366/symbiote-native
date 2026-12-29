@@ -1,11 +1,6 @@
 // One source file of the package as a `.ts` module plus one `.vue` per component it declares
 import type { NodePath } from '@babel/traverse';
-import type {
-  ExportNamedDeclaration,
-  Program,
-  Statement,
-  StringLiteral,
-} from '@babel/types';
+import type { Program, Statement } from '@babel/types';
 import { babelTypes as t, parseFile, someNode } from '../../source-graph.ts';
 import { lowerAnimatedNativeTags } from '../animated-native-tag.ts';
 import { printJavaScript, printModule } from '../codegen.ts';
@@ -14,6 +9,7 @@ import {
   frameworkImportLines,
   prependImports,
   pruneUnusedImports,
+  retypeImportedHostRefs,
   rewriteImports,
   twinNativeTypes,
 } from '../module-imports.ts';
@@ -41,8 +37,8 @@ import { lowerDefaultContexts } from './default-context.ts';
 import { lowerContextUses } from './react-use.ts';
 import { TS_EXTENSION, portSites } from './sites.ts';
 import type { IFileScope, ISfcOutput } from './sites.ts';
+import { fileExports } from './file-exports.ts';
 import {
-  RUNE_EXTENSION,
   TYPE_ONLY,
   alignStaticImports,
   isListedExport,
@@ -63,8 +59,6 @@ import {
 import type { IFileRun } from './statements.ts';
 
 const TSX_EXTENSION = '.tsx';
-// How a re-export names a rune module, which also ends with the extension of a component
-const RUNE_MODULE = RUNE_EXTENSION.slice(0, -TS_EXTENSION.length);
 
 export type IPortedFile = {
   outPath: string;
@@ -141,67 +135,6 @@ function addModuleImports(scope: IFileScope, sfcs: ISfcOutput[]): void {
     ...frameworkImportLines(run.moduleApis, VUE_TYPE_APIS, VUE_RUNTIME),
     ...run.importLines(),
   ]);
-}
-
-function isComponentSource(
-  source: StringLiteral | null | undefined,
-  sfcExtension: string,
-): boolean {
-  const from = source?.value ?? '';
-  return from.endsWith(sfcExtension) && !from.endsWith(RUNE_MODULE);
-}
-
-function addExportedNames(
-  statement: ExportNamedDeclaration,
-  into: IFileExports,
-  sfcExtension: string,
-): void {
-  const { declaration, source } = statement;
-  const isTypeStatement = statement.exportKind === TYPE_ONLY;
-  if (declaration) {
-    const isType =
-      t.isTSTypeAliasDeclaration(declaration) ||
-      t.isTSInterfaceDeclaration(declaration);
-    const names = declaredName(statement)
-      .split(',')
-      .filter(name => name !== '');
-    (isType || isTypeStatement ? into.types : into.values).push(...names);
-    return;
-  }
-  const isComponentFile = isComponentSource(source, sfcExtension);
-  for (const specifier of statement.specifiers) {
-    if (!t.isExportSpecifier(specifier) || !t.isIdentifier(specifier.exported))
-      continue;
-    const name = specifier.exported.name;
-    if (isComponentFile) into.components.push(name);
-    else if (isTypeStatement || specifier.exportKind === TYPE_ONLY)
-      into.types.push(name);
-    else into.values.push(name);
-  }
-}
-
-function fileExports(scope: IFileScope): IFileExports {
-  const exported: IFileExports = { values: [], types: [], components: [] };
-  if (scope.run.defaultStatics)
-    exported.defaultStatics = scope.run.defaultStatics;
-  const { program } = scope.run;
-  for (const statement of program.node.body) {
-    if (
-      t.isExportDefaultDeclaration(statement) &&
-      statement.declaration.extra?.forwardsHost === true
-    )
-      exported.forwardsDefaultHost = true;
-    if (t.isExportNamedDeclaration(statement))
-      addExportedNames(statement, exported, scope.state.sfcExtension);
-  }
-  exported.values = exported.values.filter(name => !scope.internals.has(name));
-  exported.types = exported.types.filter(name => !scope.internals.has(name));
-  if (scope.state.sfcExtension === '.svelte') {
-    exported.componentValues = exported.values.filter(name =>
-      scope.localComponents.has(name),
-    );
-  }
-  return exported;
 }
 
 function emptyRun(
@@ -375,6 +308,17 @@ function portDeclarations(file: string, state: IPackageState, run: IFileRun) {
   }
 }
 
+// Pre-declaration native passes run before `portDeclarations` so `portFile` stays readable
+function prepareNativeDeclarations(
+  file: string,
+  run: IFileRun,
+  state: IPackageState,
+): void {
+  lowerAnimatedNativeTags(run.program, file, state);
+  retypeImportedHostRefs(run.program, file, state);
+  retargetPressHandlers(run.program, state.intrinsicTags);
+}
+
 export function portFile(
   file: string,
   state: IPackageState,
@@ -382,8 +326,7 @@ export function portFile(
 ): IPortedFile {
   ast.program.directives = [];
   const run = emptyRun(file, programOf(ast), state);
-  lowerAnimatedNativeTags(run.program, file, state);
-  retargetPressHandlers(run.program, state.intrinsicTags);
+  prepareNativeDeclarations(file, run, state);
   portDeclarations(file, state, run);
   lowerLazyDrawer(run, state.target);
   // A `.vue` or `.svelte` script is a module of its own, and is retyped where it is printed

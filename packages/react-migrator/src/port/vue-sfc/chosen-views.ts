@@ -173,9 +173,20 @@ export function lowerViewChoices(site: IChoiceSite, isNamed: boolean): ITagOf {
   const body = fn.get('body');
   if (!body.isBlockStatement()) return tagOf;
   body.scope.crawl();
-  const lookup = { body, site, isNamed };
-  const choices = body.node.body.map(statement => chosenTag(statement, lookup));
-  const chosen = new Map(choices.filter(choice => choice !== null));
+  const chosen = new Map<string, boolean>();
+  const collectBlock = (block: NodePath<BlockStatement>) => {
+    const lookup = { body: block, site, isNamed };
+    for (const statement of block.node.body) {
+      const choice = chosenTag(statement, lookup);
+      if (choice !== null) chosen.set(choice[0], choice[1]);
+    }
+  };
+  collectBlock(body);
+  body.traverse({
+    BlockStatement(path) {
+      collectBlock(path);
+    },
+  });
   return name => {
     const tag = tagOf(name);
     if (tag.kind !== TAG_KIND.component) return tag;

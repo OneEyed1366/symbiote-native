@@ -1,4 +1,5 @@
 // A script holds no markup, so `const head = <View />` is written where `{head}` stood
+import { parseExpression } from '@babel/parser';
 import type { NodePath } from '@babel/traverse';
 import type {
   BlockStatement,
@@ -6,6 +7,7 @@ import type {
   Function as IFunction,
   JSXElement,
   Node,
+  ObjectExpression,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { containsJsx, memoBody } from '../react-shapes.ts';
@@ -86,6 +88,80 @@ export function inlineMarkupLocals(
   }
 }
 
+function isLocalRefBox(body: NodePath<BlockStatement>, name: string): boolean {
+  const decl = body.scope.getBinding(name)?.path.node;
+  if (!t.isVariableDeclarator(decl) || !t.isObjectExpression(decl.init))
+    return false;
+  return decl.init.properties.some(
+    each =>
+      t.isObjectProperty(each) &&
+      !each.computed &&
+      t.isIdentifier(each.key, { name: 'current' }),
+  );
+}
+
+function adaptObjectRefProperty(
+  body: NodePath<BlockStatement>,
+  obj: ObjectExpression,
+): void {
+  for (const prop of obj.properties) {
+    if (
+      !t.isObjectProperty(prop) ||
+      prop.computed ||
+      !t.isIdentifier(prop.key, { name: 'ref' })
+    )
+      continue;
+    if (!t.isIdentifier(prop.value) || !isLocalRefBox(body, prop.value.name))
+      continue;
+    const refName = prop.value.name;
+    prop.value = parseExpression(
+      `(node: unknown) => { ${refName}.current = (node && typeof node === 'object' && '$el' in node ? node.$el : node) as typeof ${refName}.current; }`,
+      { plugins: ['typescript'] },
+    );
+  }
+}
+
+function adaptSpreadRefInVueH(body: NodePath<BlockStatement>): void {
+  body.traverse({
+    CallExpression(path) {
+      if (!t.isIdentifier(path.node.callee, { name: VUE_API.h })) return;
+      const propsArg = path.node.arguments[1];
+      if (!t.isObjectExpression(propsArg)) return;
+      for (const prop of propsArg.properties) {
+        if (!t.isSpreadElement(prop)) continue;
+        const { argument } = prop;
+        if (
+          !t.isMemberExpression(argument, { computed: false }) ||
+          !t.isIdentifier(argument.property, { name: 'value' }) ||
+          !t.isIdentifier(argument.object)
+        )
+          continue;
+        const binding = body.scope.getBinding(argument.object.name);
+        if (!binding?.path.isVariableDeclarator()) continue;
+        const init = binding.path.node.init;
+        if (
+          !t.isCallExpression(init) ||
+          !t.isIdentifier(init.callee, { name: VUE_API.computed })
+        )
+          continue;
+        const [getter] = init.arguments;
+        if (!t.isArrowFunctionExpression(getter)) continue;
+        if (t.isObjectExpression(getter.body)) {
+          adaptObjectRefProperty(body, getter.body);
+        } else if (t.isBlockStatement(getter.body)) {
+          for (const stmt of getter.body.body) {
+            if (
+              t.isReturnStatement(stmt) &&
+              t.isObjectExpression(stmt.argument)
+            )
+              adaptObjectRefProperty(body, stmt.argument);
+          }
+        }
+      }
+    },
+  });
+}
+
 export function lowerBodyRenderHelpers(
   fn: NodePath<IFunction>,
   tagOf: (name: JSXElement['openingElement']['name']) => ITag,
@@ -103,5 +179,8 @@ export function lowerBodyRenderHelpers(
   );
   if (lowered === 0) return;
   if (isData) rules.runtime.add(PORT_RUNTIME.drawData);
-  else rules.vueApis.add(VUE_API.h);
+  else {
+    rules.vueApis.add(VUE_API.h);
+    adaptSpreadRefInVueH(body);
+  }
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
 import '../slow-compile.fixture';
-import { portSource } from './rules-harness';
+import { portSource, statusOf } from './rules-harness';
 import { PORT_TARGET } from './targets';
 
 const ALL_TARGETS = Object.values(PORT_TARGET);
@@ -245,18 +245,16 @@ export interface NativeProps extends ViewProps {
 }
 
 interface NativeCommands {
-  refresh: (viewRef: React.ElementRef<typeof PointAnnotationNativeComponent>) => void;
+  refresh: (viewRef: React.ElementRef<HostComponent<NativeProps>>) => void;
 }
 
-export const Commands = codegenNativeCommands<NativeCommands>({
+export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
   supportedCommands: ['refresh'],
 });
 
-const PointAnnotationNativeComponent = codegenNativeComponent<NativeProps>(
+export default codegenNativeComponent<NativeProps>(
   'MLRNPointAnnotation',
 ) as HostComponent<NativeProps>;
-
-export default PointAnnotationNativeComponent;
 `,
       'Annotation.tsx': `
 import { Component, type ComponentProps, useRef } from 'react';
@@ -347,7 +345,7 @@ export function MapView(props: MapProps) {
     useTexture?: boolean;
   };
   const nativeProps = useMemo(() => ({ ...rest }), [rest]);
-  let map: React.ReactElement | null = null;
+  let map: ReactElement | null = null;
   if (isReady) {
     const NativeMapView = useTexture
       ? TextureMapViewNativeComponent
@@ -366,4 +364,129 @@ export function MapView(props: MapProps) {
     );
     expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
   });
+
+  it.each([
+    PORT_TARGET.vueTsx,
+    PORT_TARGET.solid,
+    PORT_TARGET.svelte,
+    PORT_TARGET.vueSfc,
+    PORT_TARGET.angular,
+  ])('lowers imported Animated.<Component> member tags in %s', target => {
+    const files = {
+      'index.ts': `export { LayerAnnotation } from './LayerAnnotation';`,
+      'GeoJSONSource.tsx': `
+export function GeoJSONSource(props: { id?: string; data: unknown }) {
+  return null;
+}
+`,
+      'Animated.ts': `
+import type { ComponentProps, ComponentType } from 'react';
+import { Animated as RNAnimated } from 'react-native';
+import { GeoJSONSource } from './GeoJSONSource';
+
+export const Animated = {
+  GeoJSONSource: RNAnimated.createAnimatedComponent(
+    GeoJSONSource as unknown as ComponentType<
+      Omit<ComponentProps<typeof GeoJSONSource>, 'data'> & {
+        data: unknown;
+      }
+    >,
+  ),
+};
+`,
+      'LayerAnnotation.tsx': `
+import { Animated } from './Animated';
+
+export function LayerAnnotation(props: { id?: string; data: unknown }) {
+  return <Animated.GeoJSONSource {...props} />;
+}
+`,
+    };
+
+    const ported = portSource(
+      `maplibre-animated-member-tag-${target}`,
+      files,
+      target,
+    );
+    expect(statusOf(ported, 'LayerAnnotation')).toBe('ported');
+  });
+
+  it.each([PORT_TARGET.vueTsx, PORT_TARGET.vueSfc])(
+    'adapts ref objects spread from useMemo onto Vue h() native views in %s',
+    target => {
+      const files = {
+        'index.ts': `export { MapView } from './Map';`,
+        'MapViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+export interface NativeProps extends ViewProps {
+  id?: string;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNMapView',
+) as HostComponent<NativeProps>;
+`,
+        'TextureMapViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+export interface NativeProps extends ViewProps {
+  id?: string;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNTextureMapView',
+) as HostComponent<NativeProps>;
+`,
+        'Map.tsx': `
+import { Component, type ComponentProps, type ReactElement, useMemo, useRef } from 'react';
+import type { ReactNativeElement, ViewProps } from 'react-native';
+import MapViewNativeComponent from './MapViewNativeComponent';
+import TextureMapViewNativeComponent from './TextureMapViewNativeComponent';
+
+interface MapProps extends ViewProps {
+  isReady?: boolean;
+  useTexture?: boolean;
+}
+
+export function MapView({ isReady, useTexture, ...rest }: MapProps) {
+  const nativeRef = useRef<
+    Component<ComponentProps<typeof MapViewNativeComponent>> &
+      ReactNativeElement
+  >(null);
+  const nativeProps = useMemo(
+    () => ({
+      ...rest,
+      ref: nativeRef,
+    }),
+    [rest],
+  );
+  let map: ReactElement | null = null;
+  if (isReady) {
+    const NativeMapView = useTexture
+      ? TextureMapViewNativeComponent
+      : MapViewNativeComponent;
+    map = <NativeMapView {...nativeProps} />;
+  }
+  return map;
+}
+`,
+      };
+
+      const ported = portSource(
+        `maplibre-vue-spread-ref-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target)).toEqual([]);
+    },
+  );
 });

@@ -52,10 +52,12 @@ export function elementOf(
     return refuse('a kept render draws a context or a member tag: no rule yet');
   }
   const viewName = tag.kind === TAG_KIND.native ? tag.viewName : tag.name;
-  // A component of the package is drawn by its value, a host one by its view name
-  const type = isHostTag(tag)
-    ? t.stringLiteral(viewName)
-    : t.identifier(name.name);
+  const isChosenView = tag.kind === TAG_KIND.component && tag.isView === true;
+  // A component or chosen view is drawn by its value, a host tag by its view name
+  const type =
+    isHostTag(tag) && !isChosenView
+      ? t.stringLiteral(viewName)
+      : t.identifier(name.name);
   const props = attributes.map(each => {
     if (t.isJSXSpreadAttribute(each)) return t.spreadElement(each.argument);
     const written = String(each.name.name);
@@ -79,6 +81,19 @@ function swapElement(path: NodePath, lowered: Expression): void {
   const isJsxChild =
     path.parentPath?.isJSXElement() || path.parentPath?.isJSXFragment();
   path.replaceWith(isJsxChild ? t.jsxExpressionContainer(lowered) : lowered);
+}
+
+// `<Fragment>` or `<React.Fragment>` draws nothing of its own
+function isFragmentTag(
+  name: JSXElement['openingElement']['name'],
+  react: IReactBindings,
+): boolean {
+  const tag = t.isJSXMemberExpression(name) ? name.property : name;
+  const owner = t.isJSXMemberExpression(name) ? name.object : name;
+  const bound = t.isJSXIdentifier(owner) ? react.get(owner.name) : undefined;
+  return owner === name
+    ? bound === FRAGMENT
+    : bound === NAMESPACE && t.isJSXIdentifier(tag, { name: FRAGMENT });
 }
 
 // Inner elements first, so what is written under one is an expression by the time it is read
@@ -111,18 +126,7 @@ export function lowerElements(
         const written = t.react
           .buildChildren(path.node)
           .filter(each => t.isExpression(each));
-        // `<Fragment>` or `<React.Fragment>` draws nothing of its own
-        const { name } = path.node.openingElement;
-        const tag = t.isJSXMemberExpression(name) ? name.property : name;
-        const owner = t.isJSXMemberExpression(name) ? name.object : name;
-        const bound = t.isJSXIdentifier(owner)
-          ? run.react.get(owner.name)
-          : undefined;
-        const isFragment =
-          owner === name
-            ? bound === FRAGMENT
-            : bound === NAMESPACE && t.isJSXIdentifier(tag, { name: FRAGMENT });
-        const lowered = isFragment
+        const lowered = isFragmentTag(path.node.openingElement.name, run.react)
           ? t.arrayExpression(written)
           : build({ ...elementOf(path.node, run), written });
         swapElement(path, lowered);

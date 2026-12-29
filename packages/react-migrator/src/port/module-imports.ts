@@ -28,6 +28,7 @@ import {
 import { isLocalTypeReference } from './open-types.ts';
 import { REACT_MODULE } from './react-shapes.ts';
 import { dropHostAliases, retypeImportedHostRefs } from './react-types.ts';
+export { retypeImportedHostRefs };
 import {
   projectTouchableWithoutFeedbackProps,
   projectViewProps,
@@ -243,7 +244,9 @@ function exportListsFor(target: string, module: IModuleFile): Statement[] {
   };
   const targetOut = module.state.outPathOf(target);
   const components = exported.components.map(name => {
-    const sfc = sfcFileName(name, targetOut, module.state.sfcExtension);
+    const sfc =
+      exported.componentFiles?.[name] ??
+      sfcFileName(name, targetOut, module.state.sfcExtension);
     const file = relativeSpecifier(
       module.outPath,
       `${dirnameOf(targetOut)}${sfc}`,

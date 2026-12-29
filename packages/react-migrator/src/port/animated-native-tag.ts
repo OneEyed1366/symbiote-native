@@ -1,7 +1,13 @@
 import type { NodePath } from '@babel/traverse';
-import type { Program } from '@babel/types';
-import { babelTypes as t } from '../source-graph.ts';
-import { nativeSpecOf } from './native-views.ts';
+import type { Node, Program, Statement } from '@babel/types';
+import {
+  babelTypes as t,
+  importedNameOf,
+  resolveModule,
+} from '../source-graph.ts';
+import { exportTarget, importOf, nativeSpecOf } from './native-views.ts';
+import { unwrapCasts } from './react-shapes.ts';
+import { REANIMATED_MODULE } from './reanimated-package.ts';
 import { lowerNativeFactoryHosts } from './vue-sfc/native-factory-host.ts';
 import { retargetVueReanimatedRequire } from './vue-sfc/reanimated-require.ts';
 import { PORT_TARGET } from './targets.ts';
@@ -14,7 +20,7 @@ import { renameTag } from './vue-tsx/component.ts';
 
 const isAnimatedOwner = (owner: NodePath) =>
   owner.referencesImport(REACT_NATIVE_MODULE, 'Animated') ||
-  owner.referencesImport('react-native-reanimated', 'default');
+  owner.referencesImport(REANIMATED_MODULE, 'default');
 
 export function wrappedView(path: NodePath): string | null {
   if (path.isIdentifier()) return path.node.name;
@@ -29,6 +35,113 @@ export function wrappedView(path: NodePath): string | null {
   return wrappedView(path.get('arguments')[0]);
 }
 
+function isCreateAnimatedCall(body: Statement[], node: Node): boolean {
+  const value = unwrapCasts(node);
+  if (!t.isCallExpression(value)) return false;
+  const { callee } = value;
+  if (!t.isMemberExpression(callee, { computed: false })) return false;
+  if (
+    !t.isIdentifier(callee.property, { name: 'createAnimatedComponent' }) ||
+    !t.isIdentifier(callee.object)
+  )
+    return false;
+  const ownerName = callee.object.name;
+  const decl = importOf(body, ownerName);
+  const spec = decl?.specifiers.find(each => each.local.name === ownerName);
+  if (!decl || !spec) return false;
+  const isRnAnimated =
+    decl.source.value === REACT_NATIVE_MODULE &&
+    t.isImportSpecifier(spec) &&
+    importedNameOf(spec) === 'Animated';
+  const isReanimated =
+    decl.source.value === REANIMATED_MODULE && t.isImportDefaultSpecifier(spec);
+  return isRnAnimated || isReanimated;
+}
+
+function isImportedAnimatedMember(
+  file: string,
+  localObj: string,
+  propName: string,
+  state: IPackageState,
+): boolean {
+  const body = state.readFile(file).program.body;
+  const decl = importOf(body, localObj);
+  if (
+    !decl ||
+    decl.source.value === REACT_NATIVE_MODULE ||
+    decl.source.value === REANIMATED_MODULE
+  )
+    return false;
+  const spec = decl.specifiers.find(each => each.local.name === localObj);
+  const target = resolveModule(file, decl.source.value);
+  if (!spec || !target) return false;
+  const targetBody = state.readFile(target).program.body;
+  const exported = exportTarget(targetBody, importedNameOf(spec));
+  if (!exported || !('expression' in exported)) return false;
+  const obj = unwrapCasts(exported.expression);
+  if (!t.isObjectExpression(obj)) return false;
+  const prop = obj.properties.find(
+    each =>
+      t.isObjectProperty(each) &&
+      !each.computed &&
+      ((t.isIdentifier(each.key) && each.key.name === propName) ||
+        (t.isStringLiteral(each.key) && each.key.value === propName)),
+  );
+  if (!prop || !t.isObjectProperty(prop) || !t.isExpression(prop.value))
+    return false;
+  return isCreateAnimatedCall(targetBody, prop.value);
+}
+
+function lowerAnimatedMemberTags(
+  program: NodePath<Program>,
+  file: string,
+  state: IPackageState,
+): void {
+  if (state.target === PORT_TARGET.react) return;
+  const aliases = new Map<string, string>();
+  const declarations: Statement[] = [];
+  program.traverse({
+    JSXElement(path) {
+      const name = path.get('openingElement').get('name');
+      if (!name.isJSXMemberExpression()) return;
+      const { object, property } = name.node;
+      if (!t.isJSXIdentifier(object) || property.name === 'Provider') return;
+      const binding = name.scope.getBinding(object.name);
+      if (!binding || binding.scope !== program.scope) return;
+      const key = `${object.name}.${property.name}`;
+      let alias = aliases.get(key);
+      if (!alias) {
+        if (!isImportedAnimatedMember(file, object.name, property.name, state))
+          return;
+        const candidate = `${object.name}${property.name}`;
+        alias = program.scope.hasBinding(candidate)
+          ? program.scope.generateUidIdentifier(candidate).name
+          : candidate;
+        aliases.set(key, alias);
+        declarations.push(
+          t.variableDeclaration('const', [
+            t.variableDeclarator(
+              t.identifier(alias),
+              t.memberExpression(
+                t.identifier(object.name),
+                t.identifier(property.name),
+              ),
+            ),
+          ]),
+        );
+      }
+      renameTag(path.node, alias);
+    },
+  });
+  if (declarations.length === 0) return;
+  const body = program.node.body;
+  let insertAt = 0;
+  while (insertAt < body.length && t.isImportDeclaration(body[insertAt]))
+    insertAt++;
+  body.splice(insertAt, 0, ...declarations);
+  program.scope.crawl();
+}
+
 // The engine binds animated values on the native node itself
 export function lowerAnimatedNativeTags(
   program: NodePath<Program>,
@@ -37,6 +150,7 @@ export function lowerAnimatedNativeTags(
 ): void {
   lowerNativeFactoryHosts(program, file, state);
   retargetVueReanimatedRequire(program, state.target);
+  lowerAnimatedMemberTags(program, file, state);
   program.traverse({
     JSXElement(path) {
       const name = path.get('openingElement').get('name');
