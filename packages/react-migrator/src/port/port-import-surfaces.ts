@@ -95,16 +95,21 @@ export function siblingExports(
   siblings: Readonly<Record<string, string>>,
   readFile: IReadFile,
 ): IPackageState['siblingExports'] {
-  const entries = Object.values(siblings).map(ours => {
+  const result: Record<string, ReadonlySet<string>> = {};
+  for (const ours of Object.values(siblings)) {
     const folder = ours.replace(OUR_SCOPE, '');
     const from = join(import.meta.dirname, '../../..', folder, 'package.json');
-    const { values, types } = exportedNames(
-      createRequire(from).resolve(ours),
-      readFile,
-    );
-    return [ours, new Set([...values, ...types])];
-  });
-  return Object.fromEntries(entries);
+    if (!existsSync(from)) continue;
+    let barrel: string;
+    try {
+      barrel = createRequire(from).resolve(ours);
+    } catch {
+      continue;
+    }
+    const { values, types } = exportedNames(barrel, readFile);
+    result[ours] = new Set([...values, ...types]);
+  }
+  return result;
 }
 
 // Svelte checks both platforms together, so Android-only consumers name their Android modules

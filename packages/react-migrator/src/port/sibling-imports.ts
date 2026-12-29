@@ -66,6 +66,7 @@ export function useSibling(
   if (ours === undefined) return false;
   declaration.node.source = t.stringLiteral(ours);
   const exported = state.siblingExports[ours];
+  if (exported === undefined) return false;
   for (const specifier of declaration.node.specifiers) {
     if (t.isImportSpecifier(specifier))
       specifier.imported = t.identifier(
