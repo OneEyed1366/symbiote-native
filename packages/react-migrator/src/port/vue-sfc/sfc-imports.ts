@@ -149,6 +149,8 @@ function importLine(binding: Binding, local: string, scope: ISfcScope): string {
   }
   const vueFile = componentFile(scope, source, imported);
   if (vueFile !== null) return `import ${local} from '${vueFile}';`;
+  const sibling = scope.state.siblings[source];
+  if (sibling !== undefined) return namedImport(local, imported, sibling);
   const isPackageComponent =
     isComponentName(local) &&
     !source.startsWith('.') &&

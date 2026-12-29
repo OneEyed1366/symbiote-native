@@ -59,14 +59,6 @@ function joinBrokenMemberDot(
   }
 }
 
-// `retainLines` can split `.` and the next-line property, breaking TS parsing
-function joinBrokenMemberDots(file: File): void {
-  traverse(file, {
-    MemberExpression: joinBrokenMemberDot,
-    OptionalMemberExpression: joinBrokenMemberDot,
-  });
-}
-
 export function printModule(module: Node): string {
   if (!t.isFile(module)) return generate(module, { shouldPrintComment }).code;
   markOverrides(module);
@@ -75,7 +67,13 @@ export function printModule(module: Node): string {
   const hasDirective = comments.some(comment =>
     TS_DIRECTIVE.test(comment.value),
   );
-  if (hasDirective) joinBrokenMemberDots(module);
+  // `retainLines` can split `.` and the next-line property, breaking TS parsing
+  if (hasDirective) {
+    traverse(module, {
+      MemberExpression: joinBrokenMemberDot,
+      OptionalMemberExpression: joinBrokenMemberDot,
+    });
+  }
   return generate(module, { shouldPrintComment, retainLines: hasDirective })
     .code;
 }
