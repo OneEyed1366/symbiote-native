@@ -467,6 +467,7 @@ export type {
   IImageStatics,
   IImageSize,
   IImageCacheStatus,
+  IImageResolvedAssetSource,
 } from './image-loader';
 export {
   setImageSourceResolver,

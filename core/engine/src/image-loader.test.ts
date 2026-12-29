@@ -2,7 +2,15 @@
 // a fake ImageLoader installed via __turboModuleProxy. Platform is mocked directly to control the
 // iOS/Android prefetch-call branch without a real PlatformConstants native module.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest';
 
 vi.mock('./platform', () => ({ Platform: { OS: 'ios' } }));
 
@@ -189,15 +197,22 @@ describe('imageStatics', () => {
       });
     });
 
+    it('resolveAssetSource is typed as ImageResolvedAssetSource', () => {
+      expectTypeOf(imageStatics.resolveAssetSource(42)).toEqualTypeOf<{
+        width: number;
+        height: number;
+        scale: number;
+        uri: string;
+      }>();
+    });
+
     it('resolveAssetSource is the identity when no resolver has been installed', () => {
       expect(imageStatics.resolveAssetSource(42)).toBe(42);
     });
   });
 
   describe('Negative', () => {
-    // why: getSize/getSizeWithHeaders/prefetch/queryCache all call requireLoader() first, which
-    // must fail loud (not silently resolve undefined) when running headless or on a host that
-    // never linked the ImageLoader native module — a swallowed failure here would hang callers.
+    // `requireLoader()` fails loud on unlinked hosts instead of hanging callers
     it('getSize rejects when the ImageLoader native module is not available', async () => {
       installFakeImageLoader(null);
       await expect(

@@ -1,5 +1,5 @@
 import type { Binding, NodePath, Scope } from '@babel/traverse';
-import type { CallExpression, Program, TSType } from '@babel/types';
+import type { CallExpression, Program } from '@babel/types';
 import { ENGINE } from '../oracle/runtime-mock.ts';
 import {
   babelTypes as t,
@@ -186,22 +186,6 @@ function typeGuardedSource(call: NodePath<CallExpression>): void {
   }
 }
 
-// Adapter `resolveAssetSource` returns `unknown`; RN's asset result carries a string `uri`
-function typeAssetResolution(path: NodePath<CallExpression>): void {
-  if (path.parentPath.isTSAsExpression()) return;
-  const uri = t.tsPropertySignature(
-    t.identifier('uri'),
-    t.tsTypeAnnotation(t.tsStringKeyword()),
-  );
-  const type: TSType = t.tsUnionType([
-    t.tsTypeLiteral([uri]),
-    t.tsNullKeyword(),
-    t.tsUndefinedKeyword(),
-  ]);
-  path.replaceWith(t.tsAsExpression(t.cloneNode(path.node), type));
-  path.skip();
-}
-
 export function lowerImageAssets(program: NodePath<Program>): void {
   const resolver = program.scope.generateUidIdentifier('requireImageAsset');
   let used = false;
@@ -212,10 +196,7 @@ export function lowerImageAssets(program: NodePath<Program>): void {
       const readsUri =
         parent.isMemberExpression({ computed: false }) &&
         t.isIdentifier(parent.node.property, { name: 'uri' });
-      if (!readsUri && !spreadsNumericAsset(path)) {
-        typeAssetResolution(path);
-        return;
-      }
+      if (!readsUri && !spreadsNumericAsset(path)) return;
       if (readsUri) typeGuardedSource(path);
       path.node.callee = t.cloneNode(resolver);
       path.node.arguments.push(t.stringLiteral(readsUri ? 'uri' : 'spread'));
