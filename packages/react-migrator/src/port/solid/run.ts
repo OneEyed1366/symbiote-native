@@ -3,7 +3,12 @@ import { apiRun } from '../api-run.ts';
 import { classInputs } from '../react/flow-components.ts';
 import { reactBindings } from '../react-shapes.ts';
 import type { IFileRun, ITargetRun } from '../vue-sfc/statements.ts';
-import { answerReaders, lowerChildrenReads } from './children.ts';
+import {
+  answerReaders,
+  deferChildElementJsx,
+  deferCloneElementReturns,
+  lowerChildrenReads,
+} from './children.ts';
 import { widenAnimatedComponentBase } from './animated-component-base.ts';
 import { portSolidComponent } from './component.ts';
 import { retargetSolidComponentProps } from './component-props.ts';
@@ -16,7 +21,10 @@ import { lowerDrawnTypeReferences } from './kept-type-refs.ts';
 import { lowerSolidFetchSignal } from './fetch-signal.ts';
 import { lowerPropsWithChildren } from './props-with-children.ts';
 import { snapshotTypeofProps } from './typeof-prop.ts';
-import { snapshotGuardedConfig } from './guarded-config.ts';
+import {
+  narrowGuardedGetters,
+  snapshotGuardedConfig,
+} from './guarded-config.ts';
 import {
   SOLID_MODULE,
   solidImportLines,
@@ -41,8 +49,10 @@ export function solidRun({
     component: (site, apis) => {
       lowerSolidRefreshControl(site.fn, site);
       lowerChildrenReads(site.fn, site.rules);
+      deferChildElementJsx(site.fn, site.rules);
       snapshotTypeofProps(site.fn);
       const ported = portSolidComponent(site, apis);
+      narrowGuardedGetters(site.fn);
       lowerPropsWithChildren(ported.component, apis);
       answerReaders(ported.component, site.rules);
       return ported;
@@ -52,6 +62,7 @@ export function solidRun({
     ...run,
     portFactoryCalls: (root, file, readFile) => {
       snapshotGuardedConfig(root);
+      if (run.runtime) deferCloneElementReturns(root, react, run.runtime);
       widenSolidScrollViewProps(root);
       lowerDrawnTypeReferences(root, file);
       lowerSolidFetchSignal(root);

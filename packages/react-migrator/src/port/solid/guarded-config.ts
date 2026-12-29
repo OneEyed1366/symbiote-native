@@ -2,9 +2,13 @@ import type { NodePath } from '@babel/traverse';
 import type {
   ArrowFunctionExpression,
   CallExpression,
+  ConditionalExpression,
+  Expression,
+  Function as IFunction,
   Identifier,
   IfStatement,
   Program,
+  VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { SOLID_API } from './reactivity.ts';
@@ -135,6 +139,112 @@ export function snapshotGuardedConfig(program: NodePath<Program>): void {
           t.variableDeclarator(local, t.callExpression(t.identifier(name), [])),
         ]),
       );
+    },
+  });
+}
+
+function isGetterCall(
+  node: Expression | null | undefined,
+  getters: ReadonlySet<string>,
+): node is CallExpression & { callee: { type: 'Identifier'; name: string } } {
+  return (
+    t.isCallExpression(node) &&
+    node.arguments.length === 0 &&
+    t.isIdentifier(node.callee) &&
+    getters.has(node.callee.name)
+  );
+}
+
+function collectNegatedGetters(
+  test: Expression,
+  getters: ReadonlySet<string>,
+  found: Set<string>,
+): void {
+  if (t.isUnaryExpression(test, { operator: '!' })) {
+    if (isGetterCall(test.argument, getters))
+      found.add(test.argument.callee.name);
+    return;
+  }
+  if (t.isLogicalExpression(test, { operator: '||' })) {
+    collectNegatedGetters(test.left, getters, found);
+    collectNegatedGetters(test.right, getters, found);
+  }
+}
+
+function componentGetters(fn: NodePath<IFunction>): Set<string> {
+  const getters = new Set<string>();
+  const { body } = fn.node;
+  if (!t.isBlockStatement(body)) return getters;
+  for (const stmt of body.body) {
+    if (!t.isVariableDeclaration(stmt)) continue;
+    for (const decl of stmt.declarations) {
+      if (t.isIdentifier(decl.id) && t.isCallExpression(decl.init)) {
+        getters.add(decl.id.name);
+      }
+    }
+  }
+  return getters;
+}
+
+function wrapGuardedConditional(
+  cond: NodePath<ConditionalExpression>,
+  getters: ReadonlySet<string>,
+): void {
+  if (!t.isNullLiteral(cond.node.consequent)) return;
+  const tested = new Set<string>();
+  collectNegatedGetters(cond.node.test, getters, tested);
+  if (tested.size === 0) return;
+
+  const usedInAlt = new Set<string>();
+  cond.get('alternate').traverse({
+    CallExpression(call) {
+      if (isGetterCall(call.node, tested)) usedInAlt.add(call.node.callee.name);
+    },
+  });
+  if (usedInAlt.size === 0) return;
+
+  const aliases = new Map<string, string>();
+  const declarations: VariableDeclarator[] = [];
+  for (const name of usedInAlt) {
+    const alias = cond.scope.generateUid(name);
+    aliases.set(name, alias);
+    declarations.push(
+      t.variableDeclarator(
+        t.identifier(alias),
+        t.callExpression(t.identifier(name), []),
+      ),
+    );
+  }
+
+  cond.traverse({
+    CallExpression(call) {
+      if (!isGetterCall(call.node, usedInAlt)) return;
+      const alias = aliases.get(call.node.callee.name);
+      if (alias) call.replaceWith(t.identifier(alias));
+    },
+  });
+
+  const iife = t.callExpression(
+    t.arrowFunctionExpression(
+      [],
+      t.blockStatement([
+        t.variableDeclaration('const', declarations),
+        t.returnStatement(cond.node),
+      ]),
+    ),
+    [],
+  );
+  cond.replaceWith(iife);
+  cond.skip();
+}
+
+// Snapshots zero-arg getter calls narrowed by an early-return ternary guard in Solid JSX
+export function narrowGuardedGetters(fn: NodePath<IFunction>): void {
+  const getters = componentGetters(fn);
+  if (getters.size === 0) return;
+  fn.traverse({
+    ConditionalExpression(cond) {
+      wrapGuardedConditional(cond, getters);
     },
   });
 }

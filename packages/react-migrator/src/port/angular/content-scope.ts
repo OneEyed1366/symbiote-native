@@ -54,57 +54,106 @@ export function rootScopeValues(
   return [bag, ...ref, ...contentValues(content, refName)];
 }
 
-function contentValues(
-  content: IContent,
+function guardedPropsValue(
+  part: IDrawn,
   refName: string | null,
+  guards: readonly Expression[],
+): Expression {
+  const rawProps = viewValue(part, refName);
+  if (guards.length === 0) return rawProps;
+  const activeGuard = guards
+    .map(each => t.cloneNode(each))
+    .reduce((left, right) => t.logicalExpression('&&', left, right));
+  return t.conditionalExpression(
+    activeGuard,
+    rawProps,
+    t.identifier('undefined'),
+  );
+}
+
+function drawnPartValues(
+  part: IDrawn,
+  refName: string | null,
+  guards: readonly Expression[],
 ): (readonly [string, Expression])[] {
-  const drawn = content.parts.flatMap(part => {
-    if (isValue(part)) {
-      const shown = t.callExpression(t.identifier(PORT_RUNTIME.shownValue), [
-        part.value,
-      ]);
-      return [[`${part.key}Value`, shown] as const];
-    }
-    if (isScopedSlot(part)) return [[`${part.key}State`, part.state] as const];
-    if (isSlotSelect(part)) return [];
-    if (isSlotBranch(part)) {
-      return [...part.thenParts, ...part.elseParts].flatMap(child =>
+  const ownGuard =
+    part.condition !== null && !part.isClassTest && !part.isElse
+      ? [part.condition]
+      : [];
+  const nextGuards = [...guards, ...ownGuard];
+  const props = [
+    `${part.key}Props`,
+    guardedPropsValue(part, refName, nextGuards),
+  ] as const;
+  const shown =
+    part.condition === null || part.isClassTest
+      ? []
+      : [[`${part.key}Shown`, part.condition] as const];
+  const ref =
+    part.ref === null
+      ? []
+      : [[`${part.key}Ref`, t.identifier(part.ref)] as const];
+  const type = part.isDynamic
+    ? [
+        [
+          `${part.key}Type`,
+          Object.assign(t.identifier(part.viewName), {
+            extra: { [DYNAMIC_COMPONENT_TYPE]: true },
+          }),
+        ] as const,
+      ]
+    : [];
+  return [
+    props,
+    ...type,
+    ...shown,
+    ...ref,
+    ...contentValues(part.content, refName, nextGuards),
+  ];
+}
+
+function partValues(
+  part: IContent['parts'][number],
+  refName: string | null,
+  guards: readonly Expression[],
+): (readonly [string, Expression])[] {
+  if (isValue(part)) {
+    const shown = t.callExpression(t.identifier(PORT_RUNTIME.shownValue), [
+      part.value,
+    ]);
+    return [[`${part.key}Value`, shown] as const];
+  }
+  if (isScopedSlot(part)) return [[`${part.key}State`, part.state] as const];
+  if (isSlotSelect(part)) return [];
+  if (isSlotBranch(part)) {
+    const branchValues = (
+      children: IContent['parts'],
+      branchGuards: readonly Expression[],
+    ) =>
+      children.flatMap(child =>
         contentValues(
           { isProjected: false, template: null, parts: [child] },
           refName,
+          branchGuards,
         ),
       );
-    }
-    if (part !== SLOT && 'outlet' in part)
-      return [[`${part.key}Outlet`, part.outlet] as const];
-    if (!isDrawn(part)) return [];
-    const props = [`${part.key}Props`, viewValue(part, refName)] as const;
-    const shown =
-      part.condition === null || part.isClassTest
-        ? []
-        : [[`${part.key}Shown`, part.condition] as const];
-    const ref =
-      part.ref === null
-        ? []
-        : [[`${part.key}Ref`, t.identifier(part.ref)] as const];
-    const type = part.isDynamic
-      ? [
-          [
-            `${part.key}Type`,
-            Object.assign(t.identifier(part.viewName), {
-              extra: { [DYNAMIC_COMPONENT_TYPE]: true },
-            }),
-          ] as const,
-        ]
-      : [];
     return [
-      props,
-      ...type,
-      ...shown,
-      ...ref,
-      ...contentValues(part.content, refName),
+      ...branchValues(part.thenParts, [...guards, part.test]),
+      ...branchValues(part.elseParts, guards),
     ];
-  });
+  }
+  if (part !== SLOT && 'outlet' in part)
+    return [[`${part.key}Outlet`, part.outlet] as const];
+  if (!isDrawn(part)) return [];
+  return drawnPartValues(part, refName, guards);
+}
+
+function contentValues(
+  content: IContent,
+  refName: string | null,
+  guards: readonly Expression[] = [],
+): (readonly [string, Expression])[] {
+  const drawn = content.parts.flatMap(part => partValues(part, refName, guards));
   const { template } = content;
   if (template === null) return drawn;
   const own =

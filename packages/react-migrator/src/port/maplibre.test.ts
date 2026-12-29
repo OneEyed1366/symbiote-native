@@ -625,4 +625,364 @@ export function cloneReactChildrenWithProps(
       expect(typecheckPort(ported.outDir, target)).toEqual([]);
     },
   );
+
+  it('types cloneElement fallback so Children.map returns JSX.Element[] in solid', () => {
+    const files = {
+      'index.ts': `export { cloneReactChildrenWithProps } from './utils';`,
+      'utils.ts': `
+import { Children, cloneElement, type ReactElement, type ReactNode } from 'react';
+export function cloneReactChildrenWithProps(
+  children: ReactNode,
+  propsToAdd: { [key: string]: string } = {},
+): ReactElement[] | null {
+  if (!children) return null;
+  const found = Array.isArray(children) ? children : [children];
+  return Children.map(found.filter(Boolean), child => cloneElement(child, propsToAdd));
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-clone-children-solid',
+      files,
+      PORT_TARGET.solid,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.solid)).toEqual([]);
+  });
+
+  it('renders filtered Children.toArray entries inside JSX in solid', () => {
+    const files = {
+      'index.ts': `export { ViewAnnotation } from './ViewAnnotation';`,
+      'Callout.tsx': `
+import { View } from 'react-native';
+export function Callout() { return <View />; }
+`,
+      'ViewAnnotation.tsx': `
+import { Children, isValidElement, type ReactNode } from 'react';
+import { Platform, View } from 'react-native';
+import { Callout } from './Callout';
+export function ViewAnnotation(props: { children: ReactNode }) {
+  const wrappedChildren = (() => {
+    if (Platform.OS !== 'android') return props.children;
+    const childArray = Children.toArray(props.children);
+    const callout = childArray.find(child => isValidElement(child) && child.type === Callout);
+    const otherChildren = childArray.filter(child => !isValidElement(child) || child.type !== Callout);
+    return (
+      <>
+        <View collapsable={false}>{otherChildren}</View>
+        {callout}
+      </>
+    );
+  })();
+  return <View>{wrappedChildren}</View>;
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-solid-view-annotation-children',
+      files,
+      PORT_TARGET.solid,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.solid)).toEqual([]);
+  });
+
+  it('preserves early-return narrowing for getter calls in solid', () => {
+    const files = {
+      'index.ts': `export { UserLocation } from './UserLocation';`,
+      'usePos.ts': `
+export function usePos(): { coords: { lon: number; lat: number; accuracy: number; heading: number | null } } | undefined {
+  return undefined;
+}
+`,
+      'UserLocation.tsx': `
+import { useMemo } from 'react';
+import { View } from 'react-native';
+import { usePos } from './usePos';
+function Marker(props: { lngLat: [number, number]; accuracy?: number; heading?: number }) {
+  return <View />;
+}
+export function UserLocation(props: { accuracy?: boolean; heading?: boolean }) {
+  const pos = usePos();
+  const lngLat: [number, number] | undefined = useMemo(() => {
+    return pos?.coords ? [pos.coords.lon, pos.coords.lat] : undefined;
+  }, [pos?.coords]);
+  if (!lngLat || !pos) {
+    return null;
+  }
+  return (
+    <Marker
+      lngLat={lngLat}
+      accuracy={props.accuracy ? pos.coords.accuracy : undefined}
+      heading={props.heading ? (pos.coords.heading ?? undefined) : undefined}
+    />
+  );
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-solid-user-location-narrow',
+      files,
+      PORT_TARGET.solid,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.solid)).toEqual([]);
+  });
+
+  it('supports conditional extends-literal props helpers in angular', () => {
+    const files = {
+      'index.ts': `export { Layer } from './Layer';`,
+      'Layer.tsx': `
+import { View } from 'react-native';
+type OptionalId<T> = T extends { id: string } ? Omit<T, 'id'> & { id?: string } : T;
+type OptionalSource<T> = T extends { source: string } ? Omit<T, 'source'> & { source?: string } : T;
+interface BaseSpec { id: string; source: string; type: string; }
+type LayerProps = OptionalSource<OptionalId<BaseSpec>> & { beforeId?: string };
+export function Layer(_props: LayerProps) {
+  return <View />;
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-layer-conditional-props',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
+
+  it('allows an early-return null guard around a multi-child fragment in angular', () => {
+    const files = {
+      'index.ts': `export { UserLocation } from './UserLocation';`,
+      'Images.tsx': `
+import { View } from 'react-native';
+export function Images(_props: { name: string }) { return <View />; }
+`,
+      'LayerAnnotation.tsx': `
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+export function LayerAnnotation(props: { lngLat: [number, number]; children?: ReactNode }) {
+  return <View>{props.children}</View>;
+}
+`,
+      'usePos.ts': `
+export function usePos(): { coords: { lon: number; lat: number } } | undefined {
+  return undefined;
+}
+`,
+      'Puck.tsx': `
+import { View } from 'react-native';
+export function Puck(_props: { lon: number; accuracy?: number }) { return <View />; }
+`,
+      'UserLocation.tsx': `
+import { type ReactNode, useMemo } from 'react';
+import { View } from 'react-native';
+import { Images } from './Images';
+import { LayerAnnotation } from './LayerAnnotation';
+import { Puck } from './Puck';
+import { usePos } from './usePos';
+export function UserLocation(props: { heading?: boolean; accuracy?: boolean; children?: ReactNode }) {
+  const pos = usePos();
+  const lngLat: [number, number] | undefined = useMemo(() => {
+    return pos ? [pos.coords.lon, pos.coords.lat] : undefined;
+  }, [pos]);
+  if (!lngLat || !pos) {
+    return null;
+  }
+  return (
+    <>
+      {props.heading && <Images name="heading" />}
+      <LayerAnnotation lngLat={lngLat}>
+        {props.children || <Puck lon={pos.coords.lon} accuracy={props.accuracy ? pos.coords.lat : undefined} />}
+      </LayerAnnotation>
+    </>
+  );
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-user-location-fragment',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
+
+  it('narrows typeof guards inside drawn props computeds in angular', () => {
+    const files = {
+      'index.ts': `export { UserLocationPuck } from './UserLocationPuck';`,
+      'Layer.tsx': `
+import { View } from 'react-native';
+export function Layer(_props: { radius: number }) { return <View />; }
+`,
+      'UserLocationPuck.tsx': `
+import { Layer } from './Layer';
+export function UserLocationPuck({ accuracy }: { accuracy?: number }) {
+  return (
+    <>
+      {typeof accuracy === 'number' && <Layer radius={accuracy * 100} />}
+    </>
+  );
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-puck-typeof-guard',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
+
+  it('supports conditional JSX local child with Children.count inside a native view in angular', () => {
+    const files = {
+      'index.ts': `export { Callout } from './Callout';`,
+      'CalloutNativeComponent.ts': `
+import type { ViewProps } from 'react-native';
+import { codegenNativeComponent } from 'react-native';
+export interface NativeProps extends ViewProps {}
+export default codegenNativeComponent<NativeProps>('MLRNCallout');
+`,
+      'Callout.tsx': `
+import { Children } from 'react';
+import { Animated, Text, View, type ViewProps } from 'react-native';
+import CalloutNativeComponent from './CalloutNativeComponent';
+export interface CalloutProps extends ViewProps { title?: string; }
+export function Callout({ title, children, ...props }: CalloutProps) {
+  const calloutContent =
+    Children.count(children) > 0 ? (
+      <Animated.View {...props}>{children}</Animated.View>
+    ) : (
+      <Animated.View {...props}>
+        <View>
+          <Text>{title}</Text>
+        </View>
+      </Animated.View>
+    );
+  return <CalloutNativeComponent>{calloutContent}</CalloutNativeComponent>;
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-callout-children',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
+
+  it('supports Platform.OS branch returning a native view wrapping View and children in angular', () => {
+    const files = {
+      'index.ts': `export { Marker } from './Marker';`,
+      'ViewAnnotation.tsx': `
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+export function ViewAnnotation(props: { id?: string; children?: ReactNode }) {
+  return <View>{props.children}</View>;
+}
+`,
+      'MarkerViewNativeComponent.ts': `
+import type { ViewProps } from 'react-native';
+import { codegenNativeComponent } from 'react-native';
+export interface NativeProps extends ViewProps { id?: string; }
+export default codegenNativeComponent<NativeProps>('MLRNMarkerView');
+`,
+      'Marker.tsx': `
+import type { ReactElement } from 'react';
+import { Platform, View, type ViewProps } from 'react-native';
+import { ViewAnnotation } from './ViewAnnotation';
+import MarkerViewNativeComponent from './MarkerViewNativeComponent';
+export interface MarkerProps extends ViewProps { id?: string; children: ReactElement; }
+export function Marker({ id, ...props }: MarkerProps) {
+  if (Platform.OS === 'ios') {
+    return <ViewAnnotation id={id} {...props} />;
+  }
+  return (
+    <MarkerViewNativeComponent id={id} {...props}>
+      <View collapsable={false}>
+        {props.children}
+      </View>
+    </MarkerViewNativeComponent>
+  );
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-marker-native-view',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
+
+  it('supports Children.toArray find/filter partitioning inside a native view in angular', () => {
+    const files = {
+      'index.ts': `export { ViewAnnotation } from './ViewAnnotation';`,
+      'Callout.tsx': `
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+export function Callout(props: { children?: ReactNode }) {
+  return <View>{props.children}</View>;
+}
+`,
+      'PointAnnotationNativeComponent.ts': `
+import type { ViewProps } from 'react-native';
+import { codegenNativeComponent } from 'react-native';
+export interface NativeProps extends ViewProps {}
+export default codegenNativeComponent<NativeProps>('MLRNPointAnnotation');
+`,
+      'ViewAnnotation.tsx': `
+import { Children, isValidElement, type ReactNode } from 'react';
+import { Platform, View } from 'react-native';
+import { Callout } from './Callout';
+import PointAnnotationNativeComponent from './PointAnnotationNativeComponent';
+export function ViewAnnotation(props: { children?: ReactNode }) {
+  const wrappedChildren = (() => {
+    if (Platform.OS !== 'android') {
+      return props.children;
+    }
+    const childArray = Children.toArray(props.children);
+    const callout = childArray.find(
+      child => isValidElement(child) && child.type === Callout,
+    );
+    const otherChildren = childArray.filter(
+      child => !isValidElement(child) || child.type !== Callout,
+    );
+    return (
+      <>
+        <View collapsable={false}>{otherChildren}</View>
+        {callout}
+      </>
+    );
+  })();
+  return (
+    <PointAnnotationNativeComponent>
+      {wrappedChildren}
+    </PointAnnotationNativeComponent>
+  );
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-angular-view-annotation-partition',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
+  });
 });

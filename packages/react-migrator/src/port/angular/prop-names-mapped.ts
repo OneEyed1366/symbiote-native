@@ -162,11 +162,34 @@ function isObjectType<TSource>(
   return refIsObjectType(type, source, ops, seen);
 }
 
+function extendsLiteralMembers<TSource>(
+  type: TSConditionalType,
+  source: TSource,
+  ops: IPropTypeOps<TSource>,
+): IPropMember[] | null {
+  if (!t.isTSTypeLiteral(type.extendsType)) return null;
+  const requiredKeys: string[] = [];
+  for (const member of type.extendsType.members) {
+    if (!t.isTSPropertySignature(member)) return null;
+    if (member.optional) continue;
+    if (t.isIdentifier(member.key)) requiredKeys.push(member.key.name);
+    else if (t.isStringLiteral(member.key)) requiredKeys.push(member.key.value);
+    else return null;
+  }
+  const checkMembers = ops.membersOf(type.checkType, source);
+  const byName = new Map(checkMembers.map(member => [member.name, member]));
+  const hasAllKeys = requiredKeys.every(key => byName.has(key));
+  const target = hasAllKeys ? type.trueType : type.falseType;
+  return ops.membersOf(target, source);
+}
+
 export function conditionalMembers<TSource>(
   type: TSConditionalType,
   source: TSource,
   ops: IPropTypeOps<TSource>,
 ): IPropMember[] {
+  const fromLiteral = extendsLiteralMembers(type, source, ops);
+  if (fromLiteral !== null) return fromLiteral;
   if (!t.isTSObjectKeyword(type.extendsType)) {
     return ops.unlisted(`props type ${printCode(type)}`);
   }

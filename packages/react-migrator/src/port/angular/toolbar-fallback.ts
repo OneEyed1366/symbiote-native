@@ -8,7 +8,10 @@ export function projectedFallback(
   if (!name || !t.isJSXExpressionContainer(child)) return null;
   let head = child.expression;
   const tail: Expression[] = [];
-  while (t.isLogicalExpression(head, { operator: '??' })) {
+  while (
+    t.isLogicalExpression(head) &&
+    (head.operator === '??' || head.operator === '||')
+  ) {
     if (!t.isNullLiteral(head.right)) tail.unshift(head.right);
     head = head.left;
   }

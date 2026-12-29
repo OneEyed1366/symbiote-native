@@ -6,7 +6,29 @@ import type {
   Node,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { guardedElement, isIgnorableChild } from './content-guards.ts';
 import { isValueLeaf } from './content-value.ts';
+
+function guardFragmentChildren(
+  fragment: JSXFragment,
+  test: Expression,
+): JSXExpressionContainer[] | null {
+  const parts: JSXExpressionContainer[] = [];
+  for (const child of fragment.children) {
+    if (isIgnorableChild(child)) continue;
+    const guarded = guardedElement(child);
+    if (!guarded) return null;
+    const condition = guarded.condition
+      ? t.logicalExpression('&&', t.cloneNode(test), guarded.condition)
+      : t.cloneNode(test);
+    parts.push(
+      t.jsxExpressionContainer(
+        t.conditionalExpression(condition, guarded.element, t.nullLiteral()),
+      ),
+    );
+  }
+  return parts;
+}
 
 function conditionalBranches(
   node: Node | null | undefined,
@@ -40,6 +62,7 @@ function conditionalBranches(
   const test = ruledOut
     .map(each => t.cloneNode(each))
     .reduce((left, right) => t.logicalExpression('&&', left, right));
+  if (t.isJSXFragment(node)) return guardFragmentChildren(node, test);
   return [
     t.jsxExpressionContainer(
       t.conditionalExpression(test, node, t.nullLiteral()),
