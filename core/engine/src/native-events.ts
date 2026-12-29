@@ -36,9 +36,13 @@ type IUpstreamBus = {
   removeAllListeners(eventType?: string): void;
 };
 
+type IAnyNativeEventListener<TPayload = unknown> =
+  | INativeEventListener<TPayload>
+  | ((...args: readonly object[]) => unknown);
+
 // RN rejects a non-function itself, so one is handed over untouched
 function onSyncLane<TPayload = unknown>(
-  listener: INativeEventListener<TPayload>,
+  listener: IAnyNativeEventListener<TPayload>,
   context: unknown,
 ): INativeEventListener {
   if (typeof listener !== 'function') return listener;
@@ -52,7 +56,7 @@ function onSyncLane<TPayload = unknown>(
 function subscribe<TPayload = unknown>(
   bus: IUpstreamBus,
   eventType: string,
-  listener: INativeEventListener<TPayload>,
+  listener: IAnyNativeEventListener<TPayload>,
   context: unknown,
 ): IEventSubscription {
   return bus.addListener(eventType, onSyncLane(listener, context));
@@ -100,6 +104,16 @@ export class NativeEventEmitter {
   addListener<TPayload = unknown>(
     eventType: string,
     listener: INativeEventListener<TPayload>,
+    context?: unknown,
+  ): IEventSubscription;
+  addListener(
+    eventType: string,
+    listener: (...args: readonly object[]) => unknown,
+    context?: unknown,
+  ): IEventSubscription;
+  addListener<TPayload = unknown>(
+    eventType: string,
+    listener: IAnyNativeEventListener<TPayload>,
     context?: unknown,
   ): IEventSubscription {
     return subscribe(this.upstream, eventType, listener, context);
