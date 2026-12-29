@@ -30,51 +30,7 @@ import {
   resolvePattern,
 } from './local-patterns.ts';
 
-// Collect before parameter rewriting wraps types in the target's reactive getter
-export function hookInputTypes(
-  program: NodePath<Program>,
-): ReadonlySet<string> {
-  const names = new Set<string>();
-  const record = (
-    path: NodePath<IFunction | TSDeclareFunction>,
-    name: string,
-  ): void => {
-    const isHook = isHookName(name);
-    for (const param of path.get('params')) {
-      const annotation = param.get('typeAnnotation');
-      if (Array.isArray(annotation) || !annotation.isTSTypeAnnotation())
-        continue;
-      annotation.traverse({
-        TSTypeReference(reference) {
-          if (
-            !isHook &&
-            !reference.findParent(parent => parent.isTSPropertySignature())
-          )
-            return;
-          const { typeName } = reference.node;
-          if (
-            t.isIdentifier(typeName) &&
-            !isLocalTypeReference(reference.get('typeName'))
-          )
-            names.add(typeName.name);
-        },
-      });
-    }
-  };
-  program.traverse({
-    Function(path) {
-      const parent = path.parentPath;
-      const declared = path.isFunctionDeclaration() ? path.node.id : null;
-      const id = parent?.isVariableDeclarator() ? parent.node.id : declared;
-      if (t.isIdentifier(id)) record(path, id.name);
-      path.skip();
-    },
-    TSDeclareFunction(path) {
-      record(path, path.node.id?.name ?? '');
-    },
-  });
-  return names;
-}
+export { hookInputTypes } from './hook-input-types.ts';
 
 type IPositions = ReadonlyMap<string, ReadonlySet<number>>;
 // The target's `box`, kept as a parameter so this file imports nothing of hooks.ts
@@ -429,11 +385,28 @@ export function boxHookArguments(
     }
     if (!argument.isExpression())
       return refuse(`${callee.name} spread argument`);
+    const existing = hookAccessorCallee(argument.node, scope);
+    if (existing !== null && !storeArgumentBox(callee.name)) {
+      argument.replaceWith(existing);
+      return;
+    }
     const [boxed] = argument.replaceWith(
       wrap(t.arrowFunctionExpression([], argument.node)),
     );
     inlineLocals(boxed, scope, inlining);
   });
+}
+
+function hookAccessorCallee(node: Expression, scope: Scope): Expression | null {
+  if (!t.isCallExpression(node) || node.arguments.length !== 0) return null;
+  if (!t.isIdentifier(node.callee)) return null;
+  const binding = scope.getBinding(node.callee.name)?.path;
+  if (
+    !binding?.isVariableDeclarator() ||
+    !t.isCallExpression(binding.node.init)
+  )
+    return null;
+  return hookCallName(binding.node.init) === null ? null : node.callee;
 }
 
 // A local the argument moved into its getter is dropped once nothing reads it any more

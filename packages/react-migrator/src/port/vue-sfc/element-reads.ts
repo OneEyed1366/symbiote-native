@@ -4,6 +4,7 @@ import type {
   ConditionalExpression,
   Expression,
   Function as IFunction,
+  IfStatement,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { blockBody } from './block-body.ts';
@@ -84,6 +85,75 @@ function renameGroup<T>(
   return pending;
 }
 
+function renameTypeQueries(
+  owner: NodePath<IFunction>,
+  baseName: string | undefined,
+  local: string,
+): void {
+  if (!baseName) return;
+  const outer = owner.scope.getBinding(baseName);
+  owner.traverse({
+    TSTypeQuery(path) {
+      if (!t.isIdentifier(path.node.exprName, { name: baseName })) return;
+      if (outer && path.scope.getBinding(baseName) !== outer) return;
+      path.node.exprName = t.identifier(local);
+    },
+  });
+}
+
+function groupByParent<T extends NodePath>(
+  references: NodePath[],
+  match: (path: NodePath) => path is T,
+): Map<T, NodePath[]> {
+  const groups = new Map<T, NodePath[]>();
+  for (const reference of references) {
+    const parent = reference.findParent(
+      each => match(each) || each.isFunction(),
+    );
+    if (!parent || !match(parent)) continue;
+    const refs = groups.get(parent) ?? [];
+    refs.push(reference);
+    groups.set(parent, refs);
+  }
+  return groups;
+}
+
+function pendingIfSnapshots(
+  references: NodePath[],
+  scope: Scope,
+  baseName: string | undefined,
+  at: () => Expression,
+): Map<NodePath<IfStatement>, string> {
+  if (!t.isCallExpression(at())) return new Map();
+  const ifs = groupByParent(references, (p): p is NodePath<IfStatement> =>
+    p.isIfStatement(),
+  );
+  return renameGroup(
+    ifs,
+    scope,
+    baseName,
+    (ifStmt, refs) =>
+      refs.length >= 2 &&
+      refs.some(ref => ref.findParent(p => p.node === ifStmt.node.test)),
+  );
+}
+
+// Kept apart so `snapshotElementReads` stays short
+function splitReferences(binding: Binding | undefined, scope: Scope) {
+  const owners = new Map<NodePath<IFunction>, NodePath[]>();
+  const topLevel: NodePath[] = [];
+  for (const reference of binding?.referencePaths ?? []) {
+    if (reference.isJSXIdentifier()) continue;
+    const owner = outermostOwner(reference, scope);
+    if (owner === null) {
+      topLevel.push(reference);
+      continue;
+    }
+    owners.set(owner, [...(owners.get(owner) ?? []), reference]);
+  }
+  return { owners, topLevel };
+}
+
 // TypeScript narrows a const local into a closure but not `holder.value[0]`, so the closure's
 // reads share the one the outermost function takes
 // `replaceRest` rewrites the other reads first, so a snapshot's own read of the name stays as it is
@@ -93,29 +163,17 @@ export function snapshotElementReads(
   at: () => Expression,
   replaceRest: () => void,
 ): void {
-  const owners = new Map<NodePath<IFunction>, NodePath[]>();
-  const conditionals = new Map<NodePath<ConditionalExpression>, NodePath[]>();
-  for (const reference of binding?.referencePaths ?? []) {
-    if (reference.isJSXIdentifier()) continue;
-    const owner = outermostOwner(reference, scope);
-    if (owner !== null) {
-      owners.set(owner, [...(owners.get(owner) ?? []), reference]);
-      continue;
-    }
-    const conditional = reference.findParent(
-      parent => parent.isConditionalExpression() || parent.isFunction(),
-    );
-    if (!conditional?.isConditionalExpression()) continue;
-    const refs = conditionals.get(conditional) ?? [];
-    refs.push(reference);
-    conditionals.set(conditional, refs);
-  }
+  const { owners, topLevel } = splitReferences(binding, scope);
   const baseName = binding?.identifier.name;
   const pending = renameGroup(
     owners,
     scope,
     baseName,
     (_, refs) => refs.length >= 2,
+  );
+  const conditionals = groupByParent(
+    topLevel,
+    (p): p is NodePath<ConditionalExpression> => p.isConditionalExpression(),
   );
   const pendingConditionals = renameGroup(
     conditionals,
@@ -124,9 +182,19 @@ export function snapshotElementReads(
     (conditional, refs) =>
       refs.length >= 2 && refs.some(ref => ref.node === conditional.node.test),
   );
+  const pendingIfs = pendingIfSnapshots(topLevel, scope, baseName, at);
   scope.crawl();
+  for (const [owner, local] of pending)
+    renameTypeQueries(owner, baseName, local);
   replaceRest();
   for (const [owner, local] of pending) snapshot(owner, local, at());
+  for (const [ifStmt, local] of pendingIfs) {
+    ifStmt.insertBefore(
+      t.variableDeclaration('const', [
+        t.variableDeclarator(t.identifier(local), at()),
+      ]),
+    );
+  }
   for (const [conditional, local] of pendingConditionals) {
     conditional.replaceWith(
       t.callExpression(

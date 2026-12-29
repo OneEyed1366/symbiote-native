@@ -31,14 +31,23 @@ function isModuleBase(path: NodePath, name: string): boolean {
   );
 }
 
-export function aliasType(program: Program, name: string) {
+export function findTypeDeclaration(program: Program, name: string) {
   for (const statement of program.body) {
-    const alias = t.isExportNamedDeclaration(statement)
+    const decl = t.isExportNamedDeclaration(statement)
       ? statement.declaration
       : statement;
-    if (t.isTSTypeAliasDeclaration(alias) && alias.id.name === name)
-      return alias.typeAnnotation;
+    if (
+      (t.isTSTypeAliasDeclaration(decl) || t.isTSInterfaceDeclaration(decl)) &&
+      decl.id.name === name
+    ) {
+      return decl;
+    }
   }
+}
+
+export function aliasType(program: Program, name: string) {
+  const decl = findTypeDeclaration(program, name);
+  return t.isTSTypeAliasDeclaration(decl) ? decl.typeAnnotation : undefined;
 }
 
 export function argumentFields(
@@ -146,42 +155,58 @@ function acceptNull(
   param.typeAnnotation = t.tsMappedType(key, selected);
 }
 
-export function nativeOptions(files: string[], readFile: IReadFile) {
+function recordForwardedField(
+  file: string,
+  path: NodePath<ClassMethod>,
+  readFile: IReadFile,
+  fields: Map<string, Set<string>>,
+): void {
+  const forwarded = forwardedOptions(path);
+  if (!forwarded) return;
+  const owner = path.scope.getBinding(forwarded.owner)?.path;
+  const binding = path.scope.getBinding(forwarded.type)?.path;
+  if (
+    !owner?.isImportDefaultSpecifier() ||
+    !owner.parentPath.isImportDeclaration()
+  )
+    return;
+  if (
+    !binding?.isImportSpecifier() ||
+    !binding.parentPath.isImportDeclaration()
+  )
+    return;
+  const module = owner.parentPath.node;
+  const { source } = binding.parentPath.node;
+  const target = resolveModule(file, module.source.value);
+  const origin = resolveModule(file, source.value);
+  if (!target || !origin) return;
+  const type = t.tsTypeReference(t.identifier(importedNameOf(binding.node)));
+  const names = nullableFields(type, readFile(origin).program);
+  const key = `${target}#${forwarded.method}`;
+  if (names.length)
+    fields.set(key, new Set([...(fields.get(key) ?? []), ...names]));
+}
+
+// Kept apart so `nativeOptions` stays short
+function collectForwardedFields(
+  files: string[],
+  readFile: IReadFile,
+): Map<string, Set<string>> {
   const fields = new Map<string, Set<string>>();
   for (const file of files.filter(name => name.endsWith('.android.js'))) {
     const ast = readFile(file);
     if (!ast.program.extra?.fromFlow) continue;
     traverse(ast, {
       ClassMethod(path) {
-        const forwarded = forwardedOptions(path);
-        if (!forwarded) return;
-        const owner = path.scope.getBinding(forwarded.owner)?.path;
-        const binding = path.scope.getBinding(forwarded.type)?.path;
-        if (
-          !owner?.isImportDefaultSpecifier() ||
-          !owner.parentPath.isImportDeclaration()
-        )
-          return;
-        if (
-          !binding?.isImportSpecifier() ||
-          !binding.parentPath.isImportDeclaration()
-        )
-          return;
-        const module = owner.parentPath.node;
-        const { source } = binding.parentPath.node;
-        const target = resolveModule(file, module.source.value);
-        const origin = resolveModule(file, source.value);
-        if (!target || !origin) return;
-        const type = t.tsTypeReference(
-          t.identifier(importedNameOf(binding.node)),
-        );
-        const names = nullableFields(type, readFile(origin).program);
-        const key = `${target}#${forwarded.method}`;
-        if (names.length)
-          fields.set(key, new Set([...(fields.get(key) ?? []), ...names]));
+        recordForwardedField(file, path, readFile, fields);
       },
     });
   }
+  return fields;
+}
+
+export function nativeOptions(files: string[], readFile: IReadFile) {
+  const fields = collectForwardedFields(files, readFile);
   return (file: string, ast: File): void => {
     if (!fields.size) return;
     traverse(ast, {

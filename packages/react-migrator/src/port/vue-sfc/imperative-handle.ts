@@ -16,6 +16,7 @@ import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 import { REACT_API, isFunctionValue } from '../react-shapes.ts';
 import { guardedHandleMethod } from './guarded-handle.ts';
+import { handleType } from './handle-type.ts';
 import { hookNameOf } from './hooks.ts';
 import type { IHookRules } from './hooks.ts';
 import { namesIn } from './memo-deps.ts';
@@ -27,6 +28,7 @@ export type IHandle = {
   keys: string[];
   named: ReadonlyMap<string, string>;
   type: TSType | null;
+  getters?: ReadonlySet<string>;
   isMounted?: boolean;
 };
 
@@ -99,6 +101,33 @@ function returnedObject(block: BlockStatement): ObjectExpression | null {
 }
 
 // Only closures may be built once: React rebuilds a handle, a setup that runs once does not
+const GETTER_KIND = 'get';
+
+function handleMemberKey(
+  property: ObjectExpression['properties'][number],
+  functions: ReadonlySet<string>,
+  named: Map<string, string>,
+  getters: Set<string>,
+): string {
+  if (t.isSpreadElement(property) || !t.isIdentifier(property.key))
+    return refuse('useImperativeHandle member that is no method: no rule');
+  const name = property.key.name;
+  if (t.isObjectMethod(property)) {
+    if (property.kind === GETTER_KIND) {
+      getters.add(name);
+      return name;
+    }
+    if (property.kind === 'method') return name;
+  }
+  const value = t.isObjectProperty(property) ? property.value : null;
+  if (t.isIdentifier(value) && functions.has(value.name)) {
+    named.set(name, value.name);
+    return name;
+  }
+  if (isFunctionValue(value)) return name;
+  return refuse('useImperativeHandle member that is no method: no rule');
+}
+
 function closuresOf(
   call: CallExpression,
   functions: ReadonlySet<string>,
@@ -106,6 +135,7 @@ function closuresOf(
   object: ObjectExpression;
   keys: string[];
   named: ReadonlyMap<string, string>;
+  getters: ReadonlySet<string>;
 } {
   const [, factory] = call.arguments;
   const made = isFunctionValue(factory) ? factory.body : null;
@@ -116,35 +146,11 @@ function closuresOf(
     );
   }
   const named = new Map<string, string>();
-  const keys = object.properties.map(property => {
-    if (!t.isSpreadElement(property) && t.isIdentifier(property.key)) {
-      const isMethod =
-        t.isObjectMethod(property) &&
-        (property.kind === 'method' || property.kind === 'get');
-      const value = t.isObjectProperty(property) ? property.value : null;
-      const local =
-        t.isIdentifier(value) && functions.has(value.name) ? value.name : null;
-      if (local !== null) named.set(property.key.name, local);
-      if (isMethod || local !== null || isFunctionValue(value))
-        return property.key.name;
-    }
-    return refuse('useImperativeHandle member that is no method: no rule');
-  });
-  return { object, keys, named };
-}
-
-// The type a caller holds: `useImperativeHandle<T>`, else the one `forwardRef<T>` declared.
-// `unknown` names nothing, so the methods type the handle themselves
-function handleType(
-  fn: NodePath<IFunction>,
-  call: CallExpression,
-): TSType | null {
-  const wrapper = fn.parentPath.node;
-  const forwarded = t.isCallExpression(wrapper)
-    ? wrapper.typeParameters?.params[0]
-    : undefined;
-  const declared = call.typeParameters?.params[0] ?? forwarded ?? null;
-  return t.isTSUnknownKeyword(declared) ? null : declared;
+  const getters = new Set<string>();
+  const keys = object.properties.map(property =>
+    handleMemberKey(property, functions, named, getters),
+  );
+  return { object, keys, named, getters };
 }
 
 // The caller's rules, and the statements that give the handle to the component's own caller
@@ -311,10 +317,13 @@ function declareClosureHandle(
 ): IHandle {
   const { statement, call, name, type } = site;
   const { rules, handOut, isKept } = target;
-  const { object, keys, named } = closuresOf(call, localFunctions(body, rules));
+  const { object, keys, named, getters } = closuresOf(
+    call,
+    localFunctions(body, rules),
+  );
   const id = t.identifier(name);
   if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);
-  const handle = { name, keys, named, type };
+  const handle = { name, keys, named, type, getters };
   const declared = t.variableDeclaration('const', [
     t.variableDeclarator(id, object),
   ]);
@@ -355,7 +364,7 @@ export function declareHandle(
       'useImperativeHandle over a ref the component does not forward',
     );
   }
-  const type = handleType(fn, call);
+  const type = handleType(fn, call, props.refName);
   const id = body.scope.generateUidIdentifier('handle');
   id.name = body.scope.hasOwnBinding('handle') ? id.name : 'handle';
   const mounted = declareInstanceHandle(

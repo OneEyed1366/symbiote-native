@@ -95,10 +95,7 @@ export function restPropsType(
         adapterTypeLocals(programBody, VUE_ADAPTER_MODULE),
       )
     : omit;
-  return t.tsTypeReference(
-    t.identifier('Partial'),
-    t.tsTypeParameterInstantiation([expanded]),
-  );
+  return expanded;
 }
 
 // A script setup has no rest of its own: `useAttrs` holds it, and Vue tracks its reads.

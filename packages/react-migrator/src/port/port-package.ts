@@ -52,6 +52,7 @@ import {
 import { bridgeHostInstanceProgram } from './svelte/host-instance.ts';
 import { portFile } from './vue-sfc/port-file.ts';
 import type { IPortedFile } from './vue-sfc/port-file.ts';
+import { portAllFiles } from './port-rune-pass.ts';
 import { RUNE_EXTENSION } from './vue-sfc/sfc-imports.ts';
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
 import { TARGET_SETUP } from './target-setups.ts';
@@ -313,22 +314,23 @@ export function portPackage(
   // First, as the package's own files import them
   const borrowed =
     library === null ? [] : borrowedFiles(own, readFile, library);
-  let entryOut = state.outPathOf(entry);
-  const ported: IPortedFile[] = [];
-  for (const file of [...borrowed, ...own]) {
-    const one = portOneSource({
-      file,
-      entry,
-      state,
-      parseForPort,
-      hasRefs: refs !== null,
-      recordMerged,
-      readFile,
-      nocheckUntyped,
-    });
-    ported.push(...one.files);
-    if (one.entryOut !== null) entryOut = one.entryOut;
-  }
+  const { ported, entryOut } = portAllFiles({
+    allFiles: [...borrowed, ...own],
+    entryOut: state.outPathOf(entry),
+    state,
+    readFile,
+    portOne: file =>
+      portOneSource({
+        file,
+        entry,
+        state,
+        parseForPort,
+        hasRefs: refs !== null,
+        recordMerged,
+        readFile,
+        nocheckUntyped,
+      }),
+  });
   clearOutDir(outDir);
   // What the port writes that no source of the package has
   const support = own.flatMap(file => pairBase(file, state));

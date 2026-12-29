@@ -44,6 +44,7 @@ import { dropDangling } from '../dropped-references.ts';
 import { prepareComponent, isVueHelperInput } from './vue-setup.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { BRIDGE_METHOD } from './hooks.ts';
+import { rememberDroppedRef } from './handle-type.ts';
 import { typeMembers } from './sfc-imports.ts';
 import {
   dropComponentStatic,
@@ -242,7 +243,6 @@ function dropFrameworkMembers(
   const members = typeMembers(declaration.node);
   if (!members) return [];
 
-  const isChildrenProp = keepsChildren(run, declaration);
   let refCurrentChecked: boolean | undefined;
 
   const keepsRef = (member: TSPropertySignature): boolean => {
@@ -261,12 +261,28 @@ function dropFrameworkMembers(
     return refCurrentChecked;
   };
 
+  const innerDecl = t.isExportNamedDeclaration(declaration.node)
+    ? declaration.node.declaration
+    : declaration.node;
+  const declName =
+    t.isTSInterfaceDeclaration(innerDecl) ||
+    t.isTSTypeAliasDeclaration(innerDecl)
+      ? innerDecl.id.name
+      : null;
+  const isChildrenProp = keepsChildren(run, declaration);
   const notes = members.flatMap(
     member => frameworkNoteOf(member, isChildrenProp, keepsRef) ?? [],
   );
-  const kept = members.filter(
-    member => frameworkNoteOf(member, isChildrenProp, keepsRef) === undefined,
-  );
+  const kept = members.filter(member => {
+    const note = frameworkNoteOf(member, isChildrenProp, keepsRef);
+    const isRefField =
+      t.isTSPropertySignature(member) &&
+      t.isIdentifier(member.key, { name: 'ref' });
+    if (note !== undefined && declName !== null && isRefField) {
+      rememberDroppedRef(run.program.node, declName, member);
+    }
+    return note === undefined;
+  });
   members.splice(0, members.length, ...kept);
   return notes;
 }
