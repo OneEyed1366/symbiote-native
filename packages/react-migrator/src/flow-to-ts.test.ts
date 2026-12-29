@@ -207,4 +207,107 @@ describe('a Flow file read as TypeScript', () => {
 
     expect(found).toEqual(Array(3).fill('TSTypeParameterInstantiation'));
   });
+
+  it('marks Flow class fields definitely assigned when copied via Object.assign or Object.defineProperty', () => {
+    const source = `// @flow
+class Item {
+  _manager: Manager;
+  id: string;
+  label: ?string;
+  constructor(native: NativeItem, manager: Manager) {
+    Object.assign(this, native);
+    Object.defineProperty(this, '_manager', { value: manager });
+  }
+}`;
+    expect(typed(source)).toBe(
+      "class Item { _manager!: Manager; id!: string; label: string | null | undefined; constructor(native: NativeItem, manager: Manager) { Object.assign(this, native); Object.defineProperty(this, '_manager', { value: manager }); } }",
+    );
+  });
+
+  it('marks Flow class fields definitely assigned when constructor has a singleton early return', () => {
+    const source = `// @flow
+class Manager {
+  count: number;
+  sub: ?Sub;
+  static instance: Manager | null = null;
+  constructor() {
+    if (Manager.instance !== null) {
+      return Manager.instance;
+    }
+    this.count = 0;
+    Manager.instance = this;
+  }
+}`;
+    expect(typed(source)).toBe(
+      'class Manager { count!: number; sub: Sub | null | undefined; static instance: Manager | null = null; constructor() { if (Manager.instance !== null) { return Manager.instance; } this.count = 0; Manager.instance = this; } }',
+    );
+  });
+
+  it('preserves tuple types for conditional array spreads and optional trailing maybe params', () => {
+    const source = `// @flow
+class Runner {
+  exec(a: string, b: ?number): void {
+    const commonArgs = [a];
+    const args = flag ? commonArgs : [...commonArgs, b];
+    this.exec(...args);
+  }
+}`;
+    expect(typed(source)).toBe(
+      'class Runner { exec(a: string, b?: number | null | undefined): void { const commonArgs = [a] as const; const args: readonly [...typeof commonArgs, (typeof b)?] = flag ? commonArgs : [...commonArgs, b]; this.exec(...args); } }',
+    );
+  });
+
+  it('types unannotated catch variables as any in Flow files', () => {
+    const source = `// @flow
+try {
+  work();
+} catch (error) {
+  log(error.message);
+}`;
+    expect(typed(source)).toBe(
+      'try { work(); } catch (error: any) { log(error.message); }',
+    );
+  });
+
+  it('types a Flow Promise executor that never calls resolve as Promise<never>', () => {
+    const source = `// @flow
+const neverResolving = new Promise((resolve, reject) => {
+  save(reject);
+});`;
+    expect(typed(source)).toBe(
+      'const neverResolving = new Promise<never>((resolve, reject) => { save(reject); });',
+    );
+  });
+
+  it('uses InstanceType<typeof X> when a Flow file types a value-imported constructor', () => {
+    const source = `// @flow
+import { Emitter } from './emitter';
+class Manager {
+  emitter: Emitter;
+  constructor() {
+    this.emitter = new Emitter();
+  }
+}`;
+    expect(typed(source)).toBe(
+      "import { Emitter } from './emitter'; class Manager { emitter: InstanceType<typeof Emitter>; constructor() { this.emitter = new Emitter(); } }",
+    );
+  });
+
+  it('types a field assigned a method result of a value-imported constructor via ReturnType', () => {
+    const source = `// @flow
+import { Emitter } from './emitter';
+class Manager {
+  emitter: Emitter;
+  sub: ?Emitter;
+  constructor() {
+    this.emitter = new Emitter();
+  }
+  start() {
+    this.sub = this.emitter.addListener('ev', () => {});
+  }
+}`;
+    expect(typed(source)).toBe(
+      "import { Emitter } from './emitter'; class Manager { emitter: InstanceType<typeof Emitter>; sub: ReturnType<InstanceType<typeof Emitter>['addListener']> | null | undefined; constructor() { this.emitter = new Emitter(); } start() { this.sub = this.emitter.addListener('ev', () => {}); } }",
+    );
+  });
 });

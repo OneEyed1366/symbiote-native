@@ -1,5 +1,12 @@
 import type { NodePath } from '@babel/traverse';
-import type { CallExpression, Expression, TSEntityName } from '@babel/types';
+import type {
+  CallExpression,
+  CatchClause,
+  Expression,
+  NewExpression,
+  TSEntityName,
+  VariableDeclarator,
+} from '@babel/types';
 import { babelTypes as t } from './babel-runtime.ts';
 import {
   typeConstructorParameters,
@@ -34,19 +41,101 @@ export function flowLocalVisitors(
     MemberExpression(path: NodePath<import('@babel/types').MemberExpression>) {
       if (isFlowFile) refineFlowObject(path);
     },
-    VariableDeclarator(
-      path: NodePath<import('@babel/types').VariableDeclarator>,
-    ) {
+    VariableDeclarator(path: NodePath<VariableDeclarator>) {
       if (!isFlowFile) return;
       typeFlowArray(path);
       typeFlowDictionary(path);
       typeCapturedReject(path);
+      typeConditionalTupleSpread(path);
       if (isUntypedImport) typeNullableCache(path, isUntypedImport);
+    },
+    CatchClause(path: NodePath<CatchClause>) {
+      if (isFlowFile) typeCatchClause(path);
+    },
+    NewExpression(path: NodePath<NewExpression>) {
+      if (isFlowFile) typeUnresolvedPromise(path);
     },
     ForOfStatement(path: NodePath<import('@babel/types').ForOfStatement>) {
       if (isFlowFile) typeFlowObjectKeys(path);
     },
   };
+}
+
+function asConst(expr: Expression): Expression {
+  if (t.isTSAsExpression(expr)) return expr;
+  return t.tsAsExpression(expr, t.tsTypeReference(t.identifier('const')));
+}
+
+function isSpreadOf(
+  branch: Expression,
+  name: string,
+): branch is import('@babel/types').ArrayExpression {
+  return (
+    t.isArrayExpression(branch) &&
+    branch.elements.some(
+      el => t.isSpreadElement(el) && t.isIdentifier(el.argument, { name }),
+    )
+  );
+}
+
+// Preserves tuple types when a conditional picks between a const array and a spread extension
+function typeConditionalTupleSpread(path: NodePath<VariableDeclarator>): void {
+  const { id, init } = path.node;
+  if (!t.isIdentifier(id) || id.typeAnnotation) return;
+  if (!t.isConditionalExpression(init)) return;
+  const pairs: [Expression, Expression][] = [
+    [init.consequent, init.alternate],
+    [init.alternate, init.consequent],
+  ];
+  const pair = pairs.find(
+    (
+      entry,
+    ): entry is [
+      import('@babel/types').Identifier,
+      import('@babel/types').ArrayExpression,
+    ] => t.isIdentifier(entry[0]) && isSpreadOf(entry[1], entry[0].name),
+  );
+  if (!pair) return;
+  const [base, spread] = pair;
+  const binding = path.scope.getBinding(base.name);
+  if (!binding?.constant || !binding.path.isVariableDeclarator()) return;
+  const baseInit = binding.path.node.init;
+  if (!t.isArrayExpression(baseInit) && !t.isTSAsExpression(baseInit)) return;
+  const extra = spread.elements.slice(1);
+  if (!extra.every(el => t.isIdentifier(el))) return;
+  if (t.isArrayExpression(baseInit)) binding.path.node.init = asConst(baseInit);
+  id.typeAnnotation = t.tsTypeAnnotation(
+    t.tsTypeOperator(
+      t.tsTupleType([
+        t.tsRestType(t.tsTypeQuery(t.identifier(base.name))),
+        ...extra.map(el => t.tsOptionalType(t.tsTypeQuery(el))),
+      ]),
+      'readonly',
+    ),
+  );
+}
+
+function typeCatchClause(path: NodePath<CatchClause>): void {
+  const param = path.node.param;
+  if (t.isIdentifier(param) && !param.typeAnnotation)
+    param.typeAnnotation = t.tsTypeAnnotation(t.tsAnyKeyword());
+}
+
+function typeUnresolvedPromise(path: NodePath<NewExpression>): void {
+  const { node } = path;
+  if (!t.isIdentifier(node.callee, { name: 'Promise' })) return;
+  if (node.typeParameters || node.typeArguments) return;
+  const executor = path.get('arguments.0');
+  if (
+    Array.isArray(executor) ||
+    (!executor.isArrowFunctionExpression() && !executor.isFunctionExpression())
+  )
+    return;
+  const resolve = executor.node.params[0];
+  if (!t.isIdentifier(resolve)) return;
+  const binding = executor.scope.getBinding(resolve.name);
+  if (binding && binding.referencePaths.length === 0)
+    node.typeParameters = t.tsTypeParameterInstantiation([t.tsNeverKeyword()]);
 }
 
 function entityOf(node: Expression): TSEntityName | null {

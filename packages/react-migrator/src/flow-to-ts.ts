@@ -1,4 +1,5 @@
 // Reads Flow's type syntax as the TypeScript it stands for, so a Flow file ports as a TS one
+import type { NodePath } from '@babel/traverse';
 import type {
   File,
   Node,
@@ -296,6 +297,40 @@ function convert(node: Node, key: string | number | null): Node | null {
   );
 }
 
+const TYPE_IMPORT = 'type';
+
+// Flow lets a value-imported constructor stand for its instance type
+function valueImportedConstructor(
+  path: NodePath,
+  converted: Node,
+): TSType | null {
+  if (!t.isTSTypeReference(converted) || !t.isIdentifier(converted.typeName))
+    return null;
+  if (converted.typeParameters || path.scope.getBinding('InstanceType'))
+    return null;
+  const binding = path.scope.getBinding(converted.typeName.name);
+  const declaration = binding?.path.parentPath;
+  if (!declaration?.isImportDeclaration()) return null;
+  if (declaration.node.importKind === TYPE_IMPORT) return null;
+  if (
+    t.isImportSpecifier(binding?.path.node) &&
+    binding.path.node.importKind === TYPE_IMPORT
+  )
+    return null;
+  const isInstantiated = binding?.referencePaths.some(
+    ref =>
+      ref.parentPath?.isNewExpression() &&
+      ref.parentPath.node.callee === ref.node,
+  );
+  if (!isInstantiated) return null;
+  return t.tsTypeReference(
+    t.identifier('InstanceType'),
+    t.tsTypeParameterInstantiation([
+      t.tsTypeQuery(t.identifier(converted.typeName.name)),
+    ]),
+  );
+}
+
 // Keep call generics separate so the visitor handles one conversion at a time
 function convertCallGenerics(node: Node): void {
   const isCall =
@@ -355,9 +390,10 @@ export function convertFlowToTs(
       }
       // Flow keeps a call's generics in a field of their own, where no rule for TypeScript looks
       convertCallGenerics(node);
-      const converted = convert(path.node, path.key);
-      if (converted === null || path.key === null || path.container === null)
-        return;
+      const raw = convert(path.node, path.key);
+      if (raw === null || path.key === null || path.container === null) return;
+      const converted =
+        (isFlowFile && valueImportedConstructor(path, raw)) || raw;
       const { start, end, loc } = path.node;
       t.inheritsComments(converted, path.node);
       Object.assign(converted, { start, end, loc });

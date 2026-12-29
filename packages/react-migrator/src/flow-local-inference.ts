@@ -194,6 +194,20 @@ export function typeOptionalBeforeRequired(node: ClassMethod): void {
   let hasRequired = false;
   for (const param of [...node.params].reverse()) {
     if (!t.isIdentifier(param)) continue;
+    if (
+      !hasRequired &&
+      !param.optional &&
+      t.isTSTypeAnnotation(param.typeAnnotation)
+    ) {
+      const type = param.typeAnnotation.typeAnnotation;
+      const acceptsUndefined =
+        t.isTSUnionType(type) &&
+        type.types.some(part => t.isTSUndefinedKeyword(part));
+      if (acceptsUndefined) {
+        param.optional = true;
+        continue;
+      }
+    }
     if (!param.optional) {
       hasRequired = true;
       continue;
