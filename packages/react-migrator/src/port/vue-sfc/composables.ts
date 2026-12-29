@@ -17,6 +17,7 @@ import {
   isStatefulHook,
 } from './composable-hoist.ts';
 import { defaultedParams, readParamsOverTime } from './defaulted-params.ts';
+import { rewriteStoreStatements } from './external-store.ts';
 import { boxOwnReturns, forwardsHook } from './forwarded-hooks.ts';
 import {
   constDeclaration,
@@ -26,6 +27,7 @@ import {
 import type { IHookRules } from './hooks.ts';
 import { reactiveParamsOf } from './reactive-arguments.ts';
 import { captureInitializedRef, refPrefix } from './ref-returns.ts';
+import { canReturn } from './react-use.ts';
 import { derivedHookReturns } from '../derived-hooks.ts';
 
 // The `export function useX(): A;` lines above a hook's body say what it returns too
@@ -119,6 +121,7 @@ function rewriteSetupComposable(
   }
   readParamsOverTime(fn, rules, positions);
   nameReturnedHook(fn, rules);
+  rewriteStoreStatements(body, rules, react, []);
   const refs = refPrefix(body, rules);
   rewriteComponentHooks(body, { ...rules, react });
   const returns = countReturns(body);
@@ -126,17 +129,18 @@ function rewriteSetupComposable(
   if (returns === 0 || (returns === 1 && hasBuildGuard(fn))) return;
   if (!last?.isReturnStatement() || !last.node.argument)
     return refuse('custom hook with an early return: no rule yet');
-  if (refs && returns > 1) {
+  if (returns > 1) {
+    const start = refs || body.get('body').findIndex(canReturn);
+    if (start < 0) {
+      return refuse('custom hook with an early return: no rule yet');
+    }
     const getter = typedGetter(
       fn,
-      t.blockStatement(body.node.body.splice(refs)),
+      t.blockStatement(body.node.body.splice(start)),
     );
     body.node.body.push(t.returnStatement(rules.reactivity.box(getter)));
     typeAsDerived(fn, rules);
     return;
-  }
-  if (returns > 1) {
-    return refuse('custom hook with an early return: no rule yet');
   }
   if (refs) captureInitializedRef(last);
   last.node.argument = rules.reactivity.box(

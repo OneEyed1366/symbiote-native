@@ -15,7 +15,7 @@ import { babelTypes as t } from '../../source-graph.ts';
 
 import { refuse } from '../ledger.ts';
 
-import { REACT_API, isFunctionValue } from '../react-shapes.ts';
+import { REACT_API, isFunctionValue, unwrapCasts } from '../react-shapes.ts';
 import { snapshotElementReads } from './element-reads.ts';
 import { replaceReads, rewriteSetter } from './dynamic-tag.ts';
 import type { IJsxTagRewriter } from './dynamic-tag.ts';
@@ -129,14 +129,33 @@ function plainHookSource(
   return refuse(`${hook} in a component: no rule yet`);
 }
 
+function rewrapCasts(outer: Expression, inner: Expression): Expression {
+  if (t.isTSAsExpression(outer)) {
+    return t.tsAsExpression(
+      rewrapCasts(outer.expression, inner),
+      outer.typeAnnotation,
+    );
+  }
+  if (t.isTSSatisfiesExpression(outer)) {
+    return t.tsSatisfiesExpression(
+      rewrapCasts(outer.expression, inner),
+      outer.typeAnnotation,
+    );
+  }
+  return inner;
+}
+
 function hookSource(
   declarator: NodePath<VariableDeclarator>,
   rules: IHookRules,
 ): IRefSource | null {
-  const { id, init } = declarator.node;
+  const { id, init: rawInit } = declarator.node;
+  if (!rawInit) return null;
+  const init = unwrapCasts(rawInit);
   if (!t.isCallExpression(init)) return null;
   const hook = hookNameOf(init, rules);
   if (hook === null) return null;
+  if (init !== rawInit && hook !== REACT_API.useCallback) return null;
   if (hook === REACT_API.useState) return stateSource(declarator, init, rules);
   if (hook === REACT_API.useReducer) {
     // A reducer is a state, and the dispatch that folds an action into it is declared right after
@@ -149,7 +168,10 @@ function hookSource(
     return takenApartSource(declarator, id, init, rules);
   }
   if (!t.isIdentifier(id)) return refuse(`${hook} result destructured`);
-  return plainHookSource(declarator, id, init, rules);
+  const source = plainHookSource(declarator, id, init, rules);
+  if (init !== rawInit)
+    return { ...source, init: rewrapCasts(rawInit, source.init) };
+  return source;
 }
 
 // One instance for the component's life, which a setup that runs once makes a plain const
@@ -190,7 +212,11 @@ function refuseStrayHooks(
   bare: NodePath<CallExpression>[],
   rules: IHookRules,
 ): void {
-  const taken = sources.map(source => source.declarator.node.init);
+  const taken = sources.map(source =>
+    source.declarator.node.init
+      ? unwrapCasts(source.declarator.node.init)
+      : source.declarator.node.init,
+  );
   const placed = new Set([...taken, ...bare.map(call => call.node)]);
   body.traverse({
     CallExpression(path) {

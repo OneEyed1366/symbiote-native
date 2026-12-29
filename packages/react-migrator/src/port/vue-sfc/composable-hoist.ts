@@ -48,6 +48,7 @@ const SETUP_HOOKS: ReadonlySet<string> = new Set([
   REACT_API.useMemo,
   REACT_API.useCallback,
   REACT_API.useId,
+  'useSyncExternalStore',
   ...EFFECT_HOOKS,
 ]);
 
@@ -64,8 +65,16 @@ export function isStatefulHook(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
 ): boolean {
+  return hasSetupHook(fn.get('body'), rules);
+}
+
+// Reused by `external-store.ts` to detect stateful hook closures inside factories
+export function hasSetupHook(
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+): boolean {
   let isStateful = false;
-  fn.get('body').traverse({
+  body.traverse({
     CallExpression(path) {
       if (SETUP_HOOKS.has(hookNameOf(path.node, rules) ?? ''))
         isStateful = true;
@@ -292,6 +301,29 @@ function hoistCustomHookCall(
   path.replaceWith(rules.reactivity.read(t.identifier(local)));
 }
 
+// Kept apart so `hoistHookCalls` stays flat
+function hoistReanimatedHook(
+  path: NodePath<CallExpression>,
+  owner: NodePath<FunctionDeclaration>,
+  hoist: IHoist,
+  rules: IHookRules,
+): void {
+  boxHookArguments(path, owner.scope, rules.reactivity.box, hoist.inlining);
+  const context = { owner, hoist, rules, allowHookResult: true };
+  for (const read of bodyLocalsRead(path, owner)) liftLocal(read, context);
+  const local = owner.scope.generateUidIdentifier('shared');
+  const binding = t.cloneNode(local);
+  if (
+    path.parentPath.isReturnStatement() &&
+    t.isTSTypeAnnotation(owner.node.returnType)
+  )
+    binding.typeAnnotation = t.cloneNode(owner.node.returnType);
+  hoist.statements.push(
+    t.variableDeclaration('const', [t.variableDeclarator(binding, path.node)]),
+  );
+  path.replaceWith(local);
+}
+
 export function hoistHookCalls(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
@@ -306,22 +338,7 @@ export function hoistHookCalls(
   fn.get('body').traverse({
     CallExpression(path) {
       if (isReanimatedHook(path.node) && path.getFunctionParent() === fn) {
-        boxHookArguments(path, fn.scope, rules.reactivity.box, hoist.inlining);
-        const context = { owner: fn, hoist, rules, allowHookResult: true };
-        for (const read of bodyLocalsRead(path, fn)) liftLocal(read, context);
-        const local = fn.scope.generateUidIdentifier('shared');
-        const binding = t.cloneNode(local);
-        if (
-          path.parentPath.isReturnStatement() &&
-          t.isTSTypeAnnotation(fn.node.returnType)
-        )
-          binding.typeAnnotation = t.cloneNode(fn.node.returnType);
-        hoist.statements.push(
-          t.variableDeclaration('const', [
-            t.variableDeclarator(binding, path.node),
-          ]),
-        );
-        path.replaceWith(local);
+        hoistReanimatedHook(path, fn, hoist, rules);
         return;
       }
       const hook = hookNameOf(path.node, rules);

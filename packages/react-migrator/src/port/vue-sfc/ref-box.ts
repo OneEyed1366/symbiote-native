@@ -33,6 +33,18 @@ export type IRefSource = {
 const VUE_COMPUTED = 'computed' as const;
 const SOLID_MEMO = 'createMemo' as const;
 
+// Kept apart so `initialStartOf` stays readable
+function isDerivedInit(init: CallExpression, rules: IHookRules): boolean {
+  const hook = hookNameOf(init, rules);
+  const callee = t.isIdentifier(init.callee) ? init.callee.name : '';
+  return (
+    hook === REACT_API.useMemo ||
+    hook === REACT_API.useState ||
+    callee === VUE_COMPUTED ||
+    callee === SOLID_MEMO
+  );
+}
+
 function initialStartOf(
   declarator: NodePath<VariableDeclarator>,
   initial: Expression | undefined,
@@ -41,19 +53,20 @@ function initialStartOf(
   if (isFunctionValue(initial)) return t.callExpression(initial, []);
   if (!t.isIdentifier(initial)) return initial;
   const binding = declarator.scope.getBinding(initial.name)?.path;
+  if (
+    t.isIdentifier(binding?.node) &&
+    t.isTSTypeAnnotation(binding.node.typeAnnotation) &&
+    t.isTSFunctionType(binding.node.typeAnnotation.typeAnnotation)
+  )
+    return t.callExpression(initial, []);
   const owner = binding?.isVariableDeclarator()
     ? binding
     : binding?.findParent(path => path.isVariableDeclarator());
   const init = owner?.isVariableDeclarator() ? owner.node.init : undefined;
   if (!t.isCallExpression(init)) return initial;
-  const hook = hookNameOf(init, rules);
-  const callee = t.isIdentifier(init.callee) ? init.callee.name : '';
-  const derived =
-    hook === REACT_API.useMemo ||
-    hook === REACT_API.useState ||
-    callee === VUE_COMPUTED ||
-    callee === SOLID_MEMO;
-  return derived ? rules.reactivity.local(t.cloneNode(initial)) : initial;
+  return isDerivedInit(init, rules)
+    ? rules.reactivity.local(t.cloneNode(initial))
+    : initial;
 }
 
 export function stateSource(

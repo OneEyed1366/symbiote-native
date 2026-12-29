@@ -51,7 +51,7 @@ export function isContextBinding(
   );
 }
 
-function canReturn(statement: NodePath): boolean {
+export function canReturn(statement: NodePath): boolean {
   if (statement.isReturnStatement()) return true;
   if (statement.isFunction()) return false;
   let found = false;

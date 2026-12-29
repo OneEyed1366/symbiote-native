@@ -278,6 +278,31 @@ function declareInstanceHandle(
   return handle;
 }
 
+function decollideExports(
+  statements: Statement[],
+  scope: NodePath<Statement>['scope'],
+): Statement[] {
+  return statements.flatMap(each => {
+    if (
+      !t.isExportNamedDeclaration(each) ||
+      !t.isVariableDeclaration(each.declaration) ||
+      each.declaration.declarations.length !== 1
+    )
+      return [each];
+    const [decl] = each.declaration.declarations;
+    if (!t.isIdentifier(decl.id) || !scope.hasBinding(decl.id.name))
+      return [each];
+    const alias = scope.generateUidIdentifier(decl.id.name);
+    const local = t.variableDeclaration(each.declaration.kind, [
+      t.variableDeclarator(alias, decl.init),
+    ]);
+    const exported = t.exportNamedDeclaration(null, [
+      t.exportSpecifier(t.identifier(alias.name), t.identifier(decl.id.name)),
+    ]);
+    return [local, exported];
+  });
+}
+
 // A target that exports each name leaves the plain object unused, which tsc refuses
 function declareClosureHandle(
   site: IFactorySite,
@@ -293,7 +318,7 @@ function declareClosureHandle(
   const declared = t.variableDeclaration('const', [
     t.variableDeclarator(id, object),
   ]);
-  const given = handOut(handle);
+  const given = decollideExports(handOut(handle), statement.scope);
   const isRead = given.some(each =>
     someNode(each, node => t.isIdentifier(node, { name })),
   );

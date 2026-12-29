@@ -1,7 +1,12 @@
 // The components of one file, each ported where it stood in the file's own module
 import type { NodePath } from '@babel/traverse';
-import type { ImportDeclaration, JSXElement, Node } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import type {
+  ImportDeclaration,
+  JSXElement,
+  Node,
+  TSTypeQuery,
+} from '@babel/types';
+import { babelTypes as t, importedNameOf } from '../../source-graph.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
 import { dropDangling } from '../dropped-references.ts';
 import { keepBareImport } from '../native-views.ts';
@@ -77,6 +82,46 @@ export type IViewNames = {
   isHeld: boolean;
 };
 
+// Shadowing an imported view with its string tag breaks `typeof X` type queries in the same file
+function preserveTypeQueries(
+  program: ISitesModule['program'],
+  local: string,
+  binding: ReturnType<typeof program.scope.getBinding>,
+): void {
+  const declaration = binding?.path.parentPath;
+  const specifierNode = binding?.path.node;
+  if (!declaration?.isImportDeclaration() || !specifierNode) return;
+  if (
+    !t.isImportSpecifier(specifierNode) &&
+    !t.isImportDefaultSpecifier(specifierNode)
+  ) {
+    return;
+  }
+  const queries: NodePath<TSTypeQuery>[] = [];
+  program.traverse({
+    TSTypeQuery(path) {
+      if (
+        t.isIdentifier(path.node.exprName, { name: local }) &&
+        path.scope.getBinding(local) === binding
+      ) {
+        queries.push(path);
+      }
+    },
+  });
+  if (queries.length === 0) return;
+  const alias = program.scope.generateUidIdentifier(`${local}Type`);
+  const imported = t.isImportDefaultSpecifier(specifierNode)
+    ? t.importDefaultSpecifier(alias)
+    : t.importSpecifier(alias, t.identifier(importedNameOf(specifierNode)));
+  const typeImport = t.importDeclaration(
+    [imported],
+    t.stringLiteral(declaration.node.source.value),
+  );
+  typeImport.importKind = TYPE_ONLY;
+  declaration.insertBefore(typeImport);
+  for (const query of queries) query.node.exprName = t.cloneNode(alias);
+}
+
 export function bindViewNames(
   program: ISitesModule['program'],
   locals: Iterable<string>,
@@ -88,6 +133,7 @@ export function bindViewNames(
     const view = viewOf(local);
     if (view === null) continue;
     const binding = program.scope.getBinding(local);
+    if (isHeld) preserveTypeQueries(program, local, binding);
     const declaration =
       !isHeld && binding?.referenced
         ? binding.path.parentPath
