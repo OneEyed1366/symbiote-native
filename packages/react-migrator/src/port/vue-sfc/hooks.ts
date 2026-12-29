@@ -395,6 +395,7 @@ export function rewriteComponentHooks(
     onJsxTag,
   });
   applySourceUpdates(body, sources, memos, rules);
+  body.scope.crawl();
   boxCustomHookArguments(body, sources, bare, rules);
   return reads;
 }

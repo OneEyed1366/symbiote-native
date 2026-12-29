@@ -1,4 +1,6 @@
 import '../slow-compile.fixture';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
 import { PORT_TARGET } from './port-package';
@@ -101,8 +103,8 @@ const RUNE_CYCLE_SOURCE = {
     export * from './view';
   `,
   'spec.ts': `
-    import type { MyView } from './view';
-    export type ViewRef = typeof MyView;
+    import type { useMyHook } from './hook';
+    export type HookRef = typeof useMyHook;
     export interface SpecInfo { id: string }
   `,
   'hook.ts': `
@@ -203,4 +205,104 @@ it('infers Solid listener method names when passing hook accessor', () => {
   );
   expect(statusOf(port, 'useCam')).toBe('ported');
   expect(typecheckPort(port.outDir, PORT_TARGET.solid)).toEqual([]);
+});
+
+const REST_PROPS_TO_HOOK_SOURCE = `
+import React from 'react';
+import { View } from 'react-native';
+
+export interface BaseProps {
+  device: string;
+  isActive: boolean;
+  optional?: number;
+}
+export interface CompProps extends BaseProps {
+  mode?: string;
+}
+function useBase(props: BaseProps): { ok: boolean } {
+  return { ok: Boolean(props.device && props.isActive) };
+}
+export function Comp({ mode = 'auto', ...props }: CompProps) {
+  const res = useBase(props);
+  return <View accessibilityLabel={mode + String(res.ok)} />;
+}
+`;
+
+it('casts vue-sfc useAttrs rest holder to the omitted props type', () => {
+  const port = portSource(
+    'vision-camera-fixes/vue-sfc-rest-props',
+    { 'index.tsx': REST_PROPS_TO_HOOK_SOURCE },
+    PORT_TARGET.vueSfc,
+  );
+  expect(statusOf(port, 'Comp')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.vueSfc)).toEqual([]);
+});
+
+it('types angular setup inputs as full props so forwarded rest props satisfy hooks', () => {
+  const port = portSource(
+    'vision-camera-fixes/angular-rest-props',
+    { 'index.tsx': REST_PROPS_TO_HOOK_SOURCE },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Comp')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+});
+
+const THROW_GUARD_SOURCE = `
+import React from 'react';
+import { View } from 'react-native';
+
+interface Device {
+  id: string;
+}
+function useDevice(): Device | undefined {
+  return undefined;
+}
+function DeviceView({ device }: { device: Device }) {
+  return <View accessibilityLabel={device.id} />;
+}
+export function Scanner() {
+  const device = useDevice();
+  if (device == null) {
+    throw new Error('No device available!');
+  }
+  return <DeviceView device={device} />;
+}
+`;
+
+it.each([
+  PORT_TARGET.vueSfc,
+  PORT_TARGET.vueTsx,
+  PORT_TARGET.solid,
+  PORT_TARGET.svelte,
+  PORT_TARGET.angular,
+])('preserves narrowing across throwing null guard in %s', target => {
+  const port = portSource(
+    `vision-camera-fixes/throw-guard/${target}`,
+    { 'index.tsx': THROW_GUARD_SOURCE },
+    target,
+  );
+  expect(statusOf(port, 'Scanner')).toBe('ported');
+  expect(typecheckPort(port.outDir, target)).toEqual([]);
+});
+
+it('rewrites sibling hook imports to injectX in Angular', () => {
+  const port = portSource(
+    'vision-camera-fixes/angular-sibling-hook',
+    {
+      'index.ts': `
+        import { useSampleDevice } from 'sample-camera';
+        export function useScanner() {
+          return useSampleDevice('back');
+        }
+      `,
+    },
+    PORT_TARGET.angular,
+    {
+      siblings: { 'sample-camera': 'sample-camera' },
+    },
+  );
+  expect(statusOf(port, 'useScanner')).toBe('ported');
+  const emitted = readFileSync(join(port.outDir, port.entryOut), 'utf8');
+  expect(emitted).toContain('injectSampleDevice as useSampleDevice');
 });

@@ -2,6 +2,9 @@
 import type { NodePath } from '@babel/traverse';
 import type { ImportDeclaration } from '@babel/types';
 import { babelTypes as t, importedNameOf } from '../source-graph.ts';
+import { injectedHookName } from './angular/hook-names.ts';
+import { isHookName } from './react-shapes.ts';
+import { PORT_TARGET } from './targets.ts';
 import { isTypeSpecifier } from './type-imports.ts';
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
 
@@ -56,6 +59,24 @@ function typeMissingAsUnknown(
   });
 }
 
+function renameAngularSiblingHooks(
+  declaration: NodePath<ImportDeclaration>,
+  exported: ReadonlySet<string> | undefined,
+): void {
+  for (const specifier of declaration.node.specifiers) {
+    if (
+      !t.isImportSpecifier(specifier) ||
+      isTypeSpecifier(declaration.node, specifier)
+    )
+      continue;
+    const imported = importedNameOf(specifier);
+    if (!isHookName(imported) || exported?.has(imported)) continue;
+    const renamed = injectedHookName(imported);
+    if (exported !== undefined && !exported.has(renamed)) continue;
+    specifier.imported = t.identifier(renamed);
+  }
+}
+
 // A package of ours already ported by hand is imported where upstream's own was
 // Answers whether the import is gone, with nothing left in it to take
 export function useSibling(
@@ -66,6 +87,8 @@ export function useSibling(
   if (ours === undefined) return false;
   declaration.node.source = t.stringLiteral(ours);
   const exported = state.siblingExports[ours];
+  if (state.target === PORT_TARGET.angular)
+    renameAngularSiblingHooks(declaration, exported);
   if (exported === undefined) return false;
   for (const specifier of declaration.node.specifiers) {
     if (t.isImportSpecifier(specifier))

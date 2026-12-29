@@ -4,16 +4,13 @@ import type {
   ArrowFunctionExpression,
   CallExpression,
   Expression,
-  Function as IFunction,
   Identifier,
   Node,
   Program,
   SpreadElement,
-  TSDeclareFunction,
 } from '@babel/types';
 import { babelTypes as t, parseFile, traverse } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
-import { isLocalTypeReference } from '../open-types.ts';
 import { REACT_API, isHookName } from '../react-shapes.ts';
 import type { IReactApi } from '../react-shapes.ts';
 import {
@@ -29,6 +26,11 @@ import {
   pruneObjectPattern,
   resolvePattern,
 } from './local-patterns.ts';
+import {
+  hookAccessorCallee,
+  hookCallName,
+  unwrapBoxedHookAccessor,
+} from './hook-accessor.ts';
 
 export { hookInputTypes } from './hook-input-types.ts';
 
@@ -68,13 +70,6 @@ export function reactiveRestOf(hook: string): number | undefined {
   return index !== undefined && reactiveParamsOf(hook).has(index)
     ? index
     : undefined;
-}
-
-function hookCallName({ callee }: CallExpression): string | null {
-  if (t.isIdentifier(callee)) return callee.name;
-  return t.isMemberExpression(callee) && t.isIdentifier(callee.property)
-    ? callee.property.name
-    : null;
 }
 
 function isReactiveHookCall(call: CallExpression): boolean {
@@ -292,7 +287,11 @@ function localValue(binding: Binding, kept: ReadonlySet<Node>): Expression {
 
 // The locals an argument moved into its getter, and the ones a hook made, which stay where they are
 // A hook's result moved into a getter would be made again there, a second memo or a second effect
-export type IInlining = { inlined: Set<NodePath>; kept: ReadonlySet<Node> };
+export type IInlining = {
+  inlined: Set<NodePath>;
+  kept: ReadonlySet<Node>;
+  accessors?: ReadonlySet<string>;
+};
 
 function callsHook(binding: Binding): boolean {
   const init = binding.path.isVariableDeclarator()
@@ -355,6 +354,41 @@ function boxSpreadArgument(
   inlineLocals(mapped, scope, inlining);
 }
 
+type IReactiveValueContext = {
+  calleeName: string;
+  isRest: boolean;
+  scope: Scope;
+  box: IBox;
+  inlining: IInlining;
+};
+
+// Boxes one non-callback argument at a reactive parameter or rest position
+function boxReactiveValue(
+  argument: NodePath<CallExpression['arguments'][number]>,
+  context: IReactiveValueContext,
+): void {
+  const { calleeName, isRest, scope, box, inlining } = context;
+  const storeBox = storeArgumentBox(calleeName);
+  const wrap = storeBox ?? box;
+  if (argument.isSpreadElement() && isRest) {
+    boxSpreadArgument(argument, scope, wrap, inlining);
+    return;
+  }
+  if (!argument.isExpression()) return refuse(`${calleeName} spread argument`);
+  const existing = storeBox
+    ? null
+    : hookAccessorCallee(argument.node, scope, inlining.accessors);
+  if (existing !== null) {
+    argument.replaceWith(existing);
+    return;
+  }
+  const [boxed] = argument.replaceWith(
+    wrap(t.arrowFunctionExpression([], argument.node)),
+  );
+  inlineLocals(boxed, scope, inlining);
+  if (!storeBox) unwrapBoxedHookAccessor(boxed, scope, inlining.accessors);
+}
+
 // Each argument at a position the callee reads over time becomes a getter of its value
 export function boxHookArguments(
   call: NodePath<CallExpression>,
@@ -367,6 +401,7 @@ export function boxHookArguments(
   const positions = reactiveParamsOf(callee.name);
   const callbacks = inlineCallbacks(positions);
   const rest = reactiveRestOf(callee.name);
+  const isReanimated = isReanimatedHook(call.node);
   call.get('arguments').forEach((argument, index) => {
     if (
       callbacks?.has(index) &&
@@ -375,38 +410,17 @@ export function boxHookArguments(
       inlineLocals(argument, scope, inlining);
       return;
     }
-    if (isReanimatedHook(call.node)) return;
+    if (isReanimated) return;
     const isRest = rest !== undefined && index >= rest;
     if (!positions.has(index) && !isRest) return;
-    const wrap = storeArgumentBox(callee.name) ?? box;
-    if (argument.isSpreadElement() && isRest) {
-      boxSpreadArgument(argument, scope, wrap, inlining);
-      return;
-    }
-    if (!argument.isExpression())
-      return refuse(`${callee.name} spread argument`);
-    const existing = hookAccessorCallee(argument.node, scope);
-    if (existing !== null && !storeArgumentBox(callee.name)) {
-      argument.replaceWith(existing);
-      return;
-    }
-    const [boxed] = argument.replaceWith(
-      wrap(t.arrowFunctionExpression([], argument.node)),
-    );
-    inlineLocals(boxed, scope, inlining);
+    boxReactiveValue(argument, {
+      calleeName: callee.name,
+      isRest,
+      scope,
+      box,
+      inlining,
+    });
   });
-}
-
-function hookAccessorCallee(node: Expression, scope: Scope): Expression | null {
-  if (!t.isCallExpression(node) || node.arguments.length !== 0) return null;
-  if (!t.isIdentifier(node.callee)) return null;
-  const binding = scope.getBinding(node.callee.name)?.path;
-  if (
-    !binding?.isVariableDeclarator() ||
-    !t.isCallExpression(binding.node.init)
-  )
-    return null;
-  return hookCallName(binding.node.init) === null ? null : node.callee;
 }
 
 // A local the argument moved into its getter is dropped once nothing reads it any more

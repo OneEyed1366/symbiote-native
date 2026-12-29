@@ -180,11 +180,7 @@ function setupParams(options: {
     );
     return param;
   };
-  const partial = t.tsTypeReference(
-    t.identifier('Partial'),
-    t.tsTypeParameterInstantiation([t.cloneNode(propsType)]),
-  );
-  const own = signalOf(inputs, partial);
+  const own = signalOf(inputs, t.cloneNode(propsType));
   if (registry === null && projected === null) return [own];
   const child = t.tsTypeReference(t.identifier(PORT_RUNTIME.portedChild));
   const registeredParam = signalOf(

@@ -119,7 +119,12 @@ function lowerRestReads(script: IScript, restName: string): void {
   const program = script.fn.scope.getProgramParent();
   const body = program?.path.isProgram() ? program.path.node.body : undefined;
   const type = restPropsType(pattern, body);
-  if (type) held.id.typeAnnotation = t.tsTypeAnnotation(type);
+  if (type && held.init) {
+    held.init = t.tsAsExpression(
+      t.tsAsExpression(held.init, t.tsUnknownKeyword()),
+      type,
+    );
+  }
 }
 
 export function restChildReads(

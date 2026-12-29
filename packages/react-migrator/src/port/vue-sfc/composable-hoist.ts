@@ -273,7 +273,10 @@ function hoistCustomHookCall(
   context: ILiftContext,
 ): void {
   const { owner: fn, hoist, rules } = context;
-  boxHookArguments(path, fn.scope, rules.reactivity.box, hoist.inlining);
+  boxHookArguments(path, fn.scope, rules.reactivity.box, {
+    ...hoist.inlining,
+    accessors: hoist.results,
+  });
   if (hoistGuardedRegistration(path, context)) return;
   for (const read of bodyLocalsRead(path, fn)) liftLocal(read, context);
   if (path.parentPath.isExpressionStatement()) {

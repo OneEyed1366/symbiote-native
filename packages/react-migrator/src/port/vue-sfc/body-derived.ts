@@ -30,6 +30,7 @@ import { flattenNestedProps } from './component-props.ts';
 import { foldEarlyReturns } from './early-returns.ts';
 import { inlineGuardLocal } from '../type-guard-locals.ts';
 import { effectOn } from './render-checks.ts';
+import { narrowThrowingGuard } from './throwing-guard.ts';
 import { destructureWholeProps } from './whole-props.ts';
 
 // What these hand back is one holder for the component's life
@@ -257,6 +258,7 @@ function repeatOnChange(
   });
   if (names.length === 0 || hookOf(expression, react) !== null || isReturning)
     return;
+  if (narrowThrowingGuard(statement, react)) return;
   const effect = effectOn(statement.node, names, react);
   effect.extra = { fromRender: true };
   statement.replaceWith(effect);

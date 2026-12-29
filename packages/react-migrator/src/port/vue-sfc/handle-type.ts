@@ -70,12 +70,6 @@ function refMemberType(
   return null;
 }
 
-function unwrapRefInner(raw: TSType | null): TSType | null {
-  if (!raw || !t.isTSTypeReference(raw)) return null;
-  const [inner] = raw.typeParameters?.params ?? [];
-  return inner ? t.cloneNode(inner, true) : null;
-}
-
 function refPropHandleType(
   fn: NodePath<IFunction>,
   refName: string | null,
@@ -89,10 +83,11 @@ function refPropHandleType(
   const program = fn.findParent(path => path.isProgram());
   if (!program?.isProgram()) return null;
   const propsType = annotation.typeAnnotation;
-  const fromAst = unwrapRefInner(
-    refMemberType(program.node, propsType, refName),
-  );
-  if (fromAst) return fromAst;
+  const raw = refMemberType(program.node, propsType, refName);
+  const [inner] = t.isTSTypeReference(raw)
+    ? (raw.typeParameters?.params ?? [])
+    : [];
+  if (inner) return t.cloneNode(inner, true);
   if (t.isTSTypeReference(propsType) && t.isIdentifier(propsType.typeName)) {
     const saved = droppedRefs.get(program.node)?.get(propsType.typeName.name);
     if (saved) return t.cloneNode(saved, true);
