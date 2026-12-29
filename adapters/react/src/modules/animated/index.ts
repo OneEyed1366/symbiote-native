@@ -12,7 +12,10 @@ import {
 } from '@symbiote-native/engine';
 import { FlatList } from '../../components/flat-list';
 import { SectionList } from '../../components/section-list';
-import { createAnimatedComponent } from './create-animated-component';
+import {
+  createAnimatedComponent,
+  type IWithAnimatedProps,
+} from './create-animated-component';
 
 export { createAnimatedComponent } from './create-animated-component';
 // The pure graph leaves now live in @symbiote-native/engine (they extend AnimatedWithChildren,
@@ -40,8 +43,12 @@ const AnimatedImage = createAnimatedComponent('image');
 // The two below REMAIN because the list family is tier 3: a render prop decides their output shape
 // in JS, so there is no tag for `<Animated.X>` to be an alias of. Both stay LAZY, mirroring RN's
 // own `get FlatList() { return require(...) }`.
-type IAnimatedFlatList = ComponentType<ComponentProps<typeof FlatList>>;
-type IAnimatedSectionList = ComponentType<ComponentProps<typeof SectionList>>;
+type IAnimatedFlatList = ComponentType<
+  IWithAnimatedProps<ComponentProps<typeof FlatList>>
+>;
+type IAnimatedSectionList = ComponentType<
+  IWithAnimatedProps<ComponentProps<typeof SectionList>>
+>;
 
 let animatedFlatList: IAnimatedFlatList | undefined;
 let animatedSectionList: IAnimatedSectionList | undefined;

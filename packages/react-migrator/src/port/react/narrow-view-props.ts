@@ -80,10 +80,10 @@ function declaresOwnMember(
 }
 
 // An adapter's `IViewProps` can already declare a field that upstream owns in its subtype
-export function narrowViewPropsMember(
+export function narrowViewPropsMembers(
   program: NodePath<Program>,
   adapterModule: string,
-  name: string,
+  names: readonly string[],
   importedName = ADAPTER_VIEW_PROPS,
 ): void {
   if (program.scope.hasBinding(OMIT)) return;
@@ -95,9 +95,16 @@ export function narrowViewPropsMember(
   if (viewPropsNames.size === 0) return;
   program.traverse({
     TSInterfaceDeclaration(path) {
-      if (!declaresOwnMember(path.node, name)) return;
+      const own = names.filter(name => declaresOwnMember(path.node, name));
+      if (own.length === 0) return;
       const heritageList = path.get('extends');
       if (!Array.isArray(heritageList)) return;
+      const omitted =
+        own.length === 1
+          ? t.tsLiteralType(t.stringLiteral(own[0]))
+          : t.tsUnionType(
+              own.map(name => t.tsLiteralType(t.stringLiteral(name))),
+            );
       for (const heritage of heritageList) {
         const expr = heritage.node.expression;
         if (!t.isIdentifier(expr) || !viewPropsNames.has(expr.name)) continue;
@@ -106,11 +113,20 @@ export function narrowViewPropsMember(
             t.identifier(OMIT),
             t.tsTypeParameterInstantiation([
               t.tsTypeReference(t.cloneNode(expr)),
-              t.tsLiteralType(t.stringLiteral(name)),
+              omitted,
             ]),
           ),
         );
       }
     },
   });
+}
+
+export function narrowViewPropsMember(
+  program: NodePath<Program>,
+  adapterModule: string,
+  name: string,
+  importedName = ADAPTER_VIEW_PROPS,
+): void {
+  narrowViewPropsMembers(program, adapterModule, [name], importedName);
 }

@@ -6,7 +6,10 @@ import { isTypeSpecifier } from './type-imports.ts';
 import { importedType, optionalPropType } from './codegen.ts';
 import { importedTypeName } from './open-types.ts';
 import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
-import { narrowViewPropsMember } from './react/narrow-view-props.ts';
+import {
+  narrowViewPropsMember,
+  narrowViewPropsMembers,
+} from './react/narrow-view-props.ts';
 import { PORT_TARGET, type IPortTarget } from './targets.ts';
 
 export { projectTouchableWithoutFeedbackProps } from './react/touchable-props.ts';
@@ -90,7 +93,16 @@ export function projectViewProps(
       !isTypeSpecifier(statement.node, specifier)
     )
       continue;
-    if (isCodegenModule(program.node) || hasLocalOmit(program)) return;
+    if (hasLocalOmit(program)) return;
+    if (isCodegenModule(program.node)) {
+      narrowViewPropsMembers(
+        program,
+        REACT_NATIVE_MODULE,
+        VIEW_PRESS_KEYS,
+        'ViewProps',
+      );
+      return;
+    }
     const local = specifier.local;
     specifier.local = statement.scope.generateUidIdentifier(name);
     const alias = nativeViewPropsAlias(

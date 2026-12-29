@@ -1,0 +1,369 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { typecheckPort } from '../oracle/typecheck';
+import '../slow-compile.fixture';
+import { portSource } from './rules-harness';
+import { PORT_TARGET } from './targets';
+
+const ALL_TARGETS = Object.values(PORT_TARGET);
+
+describe('maplibre wave2a root causes', () => {
+  it('narrows ViewProps press keys on codegen NativeProps that declare their own onPress', () => {
+    const files = {
+      'index.ts': `export { default } from './MarkerViewNativeComponent';`,
+      'MarkerViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+type NativeMarkerPressEvent = { id: string };
+
+export interface NativeProps extends ViewProps {
+  id: string;
+  onPress?: CodegenTypes.BubblingEventHandler<NativeMarkerPressEvent>;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNMarkerView',
+) as HostComponent<NativeProps>;
+`,
+    };
+
+    for (const target of ALL_TARGETS) {
+      const ported = portSource('maplibre-native-onpress', files, target);
+      const emitted = readFileSync(
+        join(ported.outDir, 'MarkerViewNativeComponent.ts'),
+        'utf8',
+      );
+      expect(emitted, target).toMatch(
+        /extends Omit<ViewProps,\s*['"]onPress['"]>/,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('keeps both press keys narrowed when a codegen NativeProps overrides onPress and onLongPress', () => {
+    const files = {
+      'index.ts': `export { default } from './MapViewNativeComponent';`,
+      'MapViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+type NativePressEvent = { lngLat: number[] };
+
+export interface NativeProps extends ViewProps {
+  onPress?: CodegenTypes.BubblingEventHandler<NativePressEvent>;
+  onLongPress?: CodegenTypes.BubblingEventHandler<NativePressEvent>;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNMapView',
+) as HostComponent<NativeProps>;
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-native-press-pair',
+      files,
+      PORT_TARGET.react,
+    );
+    const emitted = readFileSync(
+      join(ported.outDir, 'MapViewNativeComponent.ts'),
+      'utf8',
+    );
+    expect(emitted).toMatch(
+      /extends Omit<ViewProps,\s*["']onPress["']\s*\|\s*["']onLongPress["']>/,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('exposes Animated.AnimatedWithChildren on every target', () => {
+    const files = {
+      'index.ts': `export { AnimatedPoint } from './AnimatedPoint';`,
+      'AnimatedPoint.ts': `
+import { Animated } from 'react-native';
+
+const AnimatedWithChildren = Object.getPrototypeOf(
+  Animated.ValueXY,
+) as typeof Animated.AnimatedWithChildren;
+
+export class AnimatedPoint extends AnimatedWithChildren {
+  override __attach(): void {}
+  override __detach(): void {}
+}
+`,
+    };
+
+    for (const target of ALL_TARGETS) {
+      const ported = portSource(
+        'maplibre-animated-with-children',
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('does not add override to methods extending untyped Object.getPrototypeOf', () => {
+    const files = {
+      'index.ts': `export { AnimatedSub } from './AnimatedSub';`,
+      'AnimatedSub.ts': `
+import { Animated } from 'react-native';
+
+const Base = Object.getPrototypeOf(Animated.ValueXY);
+
+export class AnimatedSub extends Base {
+  __detach(): void {
+    super.__detach();
+  }
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-untyped-super',
+      files,
+      PORT_TARGET.react,
+    );
+    const emitted = readFileSync(join(ported.outDir, 'AnimatedSub.ts'), 'utf8');
+    expect(emitted).not.toContain('override __detach');
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('keeps StyleValue processColor symbol guard compiling against engine processColor', () => {
+    const files = {
+      'index.ts': `export { transformColor } from './StyleValue';`,
+      'StyleValue.ts': `
+import { processColor } from 'react-native';
+
+export type RawValueType = string | number | boolean;
+
+export function transformColor(raw: string): RawValueType {
+  let rawStyle: RawValueType | undefined = raw;
+  const color = processColor(rawStyle);
+  if (color === null || color === undefined || typeof color === 'symbol') {
+    rawStyle = 'ff0000';
+  } else {
+    rawStyle = color;
+  }
+  return rawStyle;
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-style-value-color',
+      files,
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('allows AnimatedWithChildren subclass to override addListener with a custom payload', () => {
+    const files = {
+      'index.ts': `export { AnimatedPoint } from './AnimatedPoint';`,
+      'AnimatedPoint.ts': `
+import { Animated } from 'react-native';
+
+const AnimatedWithChildren = Object.getPrototypeOf(
+  Animated.ValueXY,
+) as typeof Animated.AnimatedWithChildren;
+
+export class AnimatedPoint extends AnimatedWithChildren {
+  addListener(callback?: (value: { type: 'Point'; coordinates: [number, number] }) => void): string {
+    callback?.({ type: 'Point', coordinates: [0, 0] });
+    return '1';
+  }
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-animated-point-listener',
+      files,
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('lowers Animated.WithAnimatedObject and lets createAnimatedComponent accept AnimatedNode props', () => {
+    const files = {
+      'index.ts': `export { Demo } from './Demo';`,
+      'Demo.tsx': `
+import React from 'react';
+import { Animated as RNAnimated } from 'react-native';
+
+interface RawProps {
+  data: string | { type: 'Point'; coordinates: [number, number] };
+}
+
+function RawSource(_props: RawProps) {
+  return null;
+}
+
+const AnimatedSource = RNAnimated.createAnimatedComponent(RawSource);
+
+export function Demo(data: { type: 'Point'; coordinates: [number, number] }) {
+  return (
+    <AnimatedSource
+      data={data as RNAnimated.WithAnimatedObject<{ type: 'Point'; coordinates: [number, number] }>}
+    />
+  );
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-with-animated-object',
+      files,
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('retypes Component<ComponentProps<typeof NativeSpec>> & ReactNativeElement refs to IHostInstance for Commands', () => {
+    const files = {
+      'index.ts': `export { Annotation, type NativeAnnotationRef } from './Annotation';`,
+      'PointAnnotationNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  codegenNativeCommands,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+export interface NativeProps extends ViewProps {
+  id: string;
+}
+
+interface NativeCommands {
+  refresh: (viewRef: React.ElementRef<typeof PointAnnotationNativeComponent>) => void;
+}
+
+export const Commands = codegenNativeCommands<NativeCommands>({
+  supportedCommands: ['refresh'],
+});
+
+const PointAnnotationNativeComponent = codegenNativeComponent<NativeProps>(
+  'MLRNPointAnnotation',
+) as HostComponent<NativeProps>;
+
+export default PointAnnotationNativeComponent;
+`,
+      'Annotation.tsx': `
+import { Component, type ComponentProps, useRef } from 'react';
+import type { ReactNativeElement } from 'react-native';
+import PointAnnotationNativeComponent, {
+  Commands,
+} from './PointAnnotationNativeComponent';
+
+export type NativeAnnotationRef = Component<
+  ComponentProps<typeof PointAnnotationNativeComponent>
+> &
+  ReactNativeElement;
+
+export function Annotation() {
+  const nativeRef = useRef<NativeAnnotationRef>(null);
+  if (nativeRef.current) {
+    Commands.refresh(nativeRef.current);
+  }
+  return <PointAnnotationNativeComponent id="a" ref={nativeRef} />;
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-native-command-ref',
+      files,
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+
+  it('accepts Symbiote NativeSyntheticEvent handlers spread onto a codegen NativeComponent', () => {
+    const files = {
+      'index.ts': `export { MapView } from './Map';`,
+      'MapViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+type NativePressEvent = { lngLat: [number, number] };
+
+export interface NativeProps extends ViewProps {
+  onPress?: CodegenTypes.BubblingEventHandler<NativePressEvent>;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNMapView',
+) as HostComponent<NativeProps>;
+`,
+      'TextureMapViewNativeComponent.ts': `
+import {
+  codegenNativeComponent,
+  type CodegenTypes,
+  type HostComponent,
+  type ViewProps,
+} from 'react-native';
+
+type NativePressEvent = { lngLat: [number, number] };
+
+export interface NativeProps extends ViewProps {
+  onPress?: CodegenTypes.BubblingEventHandler<NativePressEvent>;
+}
+
+export default codegenNativeComponent<NativeProps>(
+  'MLRNTextureMapView',
+) as HostComponent<NativeProps>;
+`,
+      'Map.tsx': `
+import { type ReactElement, useMemo } from 'react';
+import type { NativeSyntheticEvent, ViewProps } from 'react-native';
+import MapViewNativeComponent from './MapViewNativeComponent';
+import TextureMapViewNativeComponent from './TextureMapViewNativeComponent';
+
+interface PressEvent {
+  lngLat: [number, number];
+}
+
+interface MapProps extends Omit<ViewProps, 'onPress'> {
+  onPress?: (event: NativeSyntheticEvent<PressEvent>) => void;
+}
+
+export function MapView(props: MapProps) {
+  const { isReady, useTexture, ...rest } = props as MapProps & {
+    isReady?: boolean;
+    useTexture?: boolean;
+  };
+  const nativeProps = useMemo(() => ({ ...rest }), [rest]);
+  let map: React.ReactElement | null = null;
+  if (isReady) {
+    const NativeMapView = useTexture
+      ? TextureMapViewNativeComponent
+      : MapViewNativeComponent;
+    map = <NativeMapView {...nativeProps} />;
+  }
+  return map;
+}
+`,
+    };
+
+    const ported = portSource(
+      'maplibre-native-spread-onpress',
+      files,
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+  });
+});

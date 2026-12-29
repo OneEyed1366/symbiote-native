@@ -1,5 +1,5 @@
 import type { NodePath } from '@babel/traverse';
-import type { Program } from '@babel/types';
+import type { BinaryExpression, Program } from '@babel/types';
 import { babelTypes as t } from '../source-graph.ts';
 import { retargetAnimatedTypes } from './animated-types.ts';
 import { importedType } from './codegen.ts';
@@ -51,6 +51,51 @@ function lowerTextInputState(
   program.scope.crawl();
 }
 
+// RN uses `symbol` for opaque colors; Symbiote uses `IOpaqueColorValue` objects
+function isProcessColorBinding(
+  path: NodePath<BinaryExpression>,
+  name: string,
+): boolean {
+  const declarator = path.scope.getBinding(name)?.path;
+  if (!declarator?.isVariableDeclarator()) return false;
+  const { init } = declarator.node;
+  return (
+    t.isCallExpression(init) &&
+    t.isIdentifier(init.callee) &&
+    isNativeImport(declarator.scope, init.callee.name, 'processColor')
+  );
+}
+
+function narrowOpaqueColorGuards(program: NodePath<Program>): void {
+  program.traverse({
+    BinaryExpression(path) {
+      const { operator, left, right } = path.node;
+      if (operator !== '===' && operator !== '!==') return;
+      if (
+        !t.isUnaryExpression(left, { operator: 'typeof' }) ||
+        !t.isIdentifier(left.argument) ||
+        !t.isStringLiteral(right, { value: 'symbol' })
+      ) {
+        return;
+      }
+      if (!isProcessColorBinding(path, left.argument.name)) return;
+      const isObject = t.binaryExpression(
+        operator,
+        t.unaryExpression('typeof', t.cloneNode(left.argument)),
+        t.stringLiteral('object'),
+      );
+      path.replaceWith(
+        t.logicalExpression(
+          operator === '===' ? '||' : '&&',
+          t.cloneNode(path.node),
+          isObject,
+        ),
+      );
+      path.skip();
+    },
+  });
+}
+
 // These reads still need their original React Native bindings
 export function lowerNativeReferences(
   program: NodePath<Program>,
@@ -68,4 +113,5 @@ export function lowerNativeReferences(
   lowerImageAssets(program);
   forwardResponderEventTypes(program);
   narrowLayoutReads(program);
+  narrowOpaqueColorGuards(program);
 }

@@ -11,6 +11,7 @@ import {
 
 // Состав `Animated` в RN без `createAnimatedComponent`, который приходит из адаптера
 const RN_DRIVER_KEYS = [
+  'AnimatedWithChildren',
   'Color',
   'Event',
   'Interpolation',

@@ -124,17 +124,12 @@ export class AnimatedColor extends AnimatedWithChildren {
   }
 
   resetAnimation(callback?: IColorCallback): void {
-    for (const channel of this.channels()) channel.resetAnimation();
+    for (const channel of channelsOf(this)) channel.resetAnimation();
     callback?.(this.__getValue());
   }
 
-  private channels(): readonly AnimatedValue[] {
-    return [this.r, this.g, this.b, this.a];
-  }
-
-  // setOffset / flattenOffset / extractOffset do NOT flush or fire listeners in
-  // symbiote's per-channel AnimatedValue (offset writes are silent), so there is
-  // no 4×-fire to suspend here, matching RN, where only setValue suspends.
+  // Offset writes are silent in per-channel `AnimatedValue`, no 4x fire to suspend
+  // Matches RN where only `setValue` suspends
   setOffset(offset: IRgbaValue): void {
     this.r.setOffset(offset.r);
     this.g.setOffset(offset.g);
@@ -157,7 +152,7 @@ export class AnimatedColor extends AnimatedWithChildren {
   }
 
   stopAnimation(callback?: IColorCallback): void {
-    for (const channel of this.channels()) channel.stopAnimation();
+    for (const channel of channelsOf(this)) channel.stopAnimation();
     callback?.(this.__getValue());
   }
 
@@ -202,6 +197,16 @@ export class AnimatedColor extends AnimatedWithChildren {
         this.nativeColor === null ? null : processColor(this.nativeColor),
     };
   }
+}
+
+// Pulled out so `AnimatedColor` stays readable with one concern per method
+function channelsOf(color: {
+  r: AnimatedValue;
+  g: AnimatedValue;
+  b: AnimatedValue;
+  a: AnimatedValue;
+}): readonly AnimatedValue[] {
+  return [color.r, color.g, color.b, color.a];
 }
 
 function numericValue(node: AnimatedValue): number {

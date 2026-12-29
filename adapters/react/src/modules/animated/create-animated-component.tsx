@@ -24,6 +24,7 @@ import {
   type Ref,
 } from 'react';
 import {
+  type AnimatedNode,
   createAnimatedLeafLifecycle,
   isSymbioteNode,
   type IAnimatedLeafLifecycle,
@@ -59,7 +60,11 @@ export type IAnimatedComponentProps = {
 // Base components carry their own concrete prop shape (View wants ViewStyle, etc.).
 // We stay generic over that P so reduced props type-check against the base, while
 // presenting an open animated-friendly surface (IAnimatedComponentProps) to callers.
-type IAnimatableProps = { style?: unknown; children?: unknown };
+type IAnimatableProps = object;
+
+export type IWithAnimatedProps<P> = {
+  [K in keyof P]: K extends 'key' | 'ref' ? P[K] : P[K] | AnimatedNode;
+};
 
 // The base may be a COMPONENT or an intrinsic TAG: `View`/`Text` are tags themselves (a
 // capitalized export whose value is `'symbiote-view'`), so `createAnimatedComponent(View)` hands
@@ -76,10 +81,9 @@ function baseNameOf<P extends IAnimatableProps>(
 
 export function createAnimatedComponent<
   P extends IAnimatableProps = IAnimatedComponentProps,
->(Component: IAnimatableBase<P>): ComponentType<P> {
-  function AnimatedComponent(props: P): ReactElement {
+>(Component: IAnimatableBase<P>): ComponentType<IWithAnimatedProps<P>> {
+  function AnimatedComponent(props: IWithAnimatedProps<P>): ReactElement {
     const rest: Record<string, unknown> = { ...props };
-    const forwardedRef = rest.ref;
     const passthrough = rest.passthroughAnimatedPropExplicitValues;
     delete rest.ref;
     delete rest.passthroughAnimatedPropExplicitValues;
@@ -113,6 +117,7 @@ export function createAnimatedComponent<
 
     // Стабильный ref, как у RN: пока `ref` приложения тот же, он не отцепляется и не цепляется
     // заново на каждый рендер. Приложению уходит исходный instance, а узлу для привязки - host node
+    const forwardedRef = 'ref' in props ? props.ref : undefined;
     const captureRef = useCallback(
       (instance: unknown): void => {
         nodeRef.current = resolveHostNode(instance);
