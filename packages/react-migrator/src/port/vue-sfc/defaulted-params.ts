@@ -20,7 +20,71 @@ const plainMember = (node: Node): string =>
     ? node.name
     : refuse('hook parameter with a nested or defaulted name');
 
-// `({ a, b: c })` takes one value, so each member is read off what that value holds now
+function memberRead(
+  scope: Scope,
+  member: Expression,
+  fallback: Expression | null,
+): Expression {
+  if (fallback === null) return member;
+  const tmp = scope.generateUidIdentifier('value');
+  return t.callExpression(
+    t.arrowFunctionExpression(
+      [],
+      t.blockStatement([
+        constDeclaration(tmp.name, member),
+        t.returnStatement(
+          t.conditionalExpression(
+            t.binaryExpression(
+              '===',
+              t.identifier(tmp.name),
+              t.unaryExpression('void', t.numericLiteral(0)),
+            ),
+            t.cloneNode(fallback, true),
+            t.identifier(tmp.name),
+          ),
+        ),
+      ]),
+    ),
+    [],
+  );
+}
+
+function objectRestRead(
+  scope: Scope,
+  source: Expression,
+  extractedKeys: string[],
+  restName: string,
+): Expression {
+  const rest = scope.generateUidIdentifier(restName);
+  const pattern = t.objectPattern([
+    ...extractedKeys.map(key =>
+      t.objectProperty(t.identifier(key), scope.generateUidIdentifier(key)),
+    ),
+    t.restElement(t.identifier(rest.name)),
+  ]);
+  return t.callExpression(
+    t.arrowFunctionExpression(
+      [],
+      t.blockStatement([
+        t.variableDeclaration('const', [t.variableDeclarator(pattern, source)]),
+        t.returnStatement(t.identifier(rest.name)),
+      ]),
+    ),
+    [],
+  );
+}
+
+function replaceMemberReads(
+  scope: Scope,
+  name: string,
+  read: () => Expression,
+): void {
+  snapshotElementReads(scope.getBinding(name), scope, read, () =>
+    replaceReads(scope, name, read),
+  );
+}
+
+// `({ a, b: c, d = 1, ...rest })` reads each member off what that value holds now
 function readMembersOverTime(
   fn: NodePath<FunctionDeclaration>,
   param: NodePath<ObjectPattern>,
@@ -28,18 +92,42 @@ function readMembersOverTime(
 ): void {
   const whole = fn.scope.generateUidIdentifier('options');
   whole.typeAnnotation = param.node.typeAnnotation;
+  const extractedKeys: string[] = [];
+  let restName: string | null = null;
   for (const property of param.node.properties) {
+    if (t.isRestElement(property)) {
+      if (restName !== null)
+        return refuse('hook parameter with a rest is read over time');
+      restName = plainMember(property.argument);
+      continue;
+    }
     if (!t.isObjectProperty(property))
       return refuse('hook parameter with a rest is read over time');
     const key = plainMember(property.key);
-    const read = (): Expression =>
-      t.memberExpression(
+    extractedKeys.push(key);
+    const { value } = property;
+    const isDefaulted = t.isAssignmentPattern(value);
+    const fallback = isDefaulted ? value.right : null;
+    const read = (): Expression => {
+      const source = rules.reactivity.read(t.identifier(whole.name));
+      const member = t.memberExpression(source, t.identifier(key));
+      return memberRead(fn.scope, member, fallback);
+    };
+    replaceMemberReads(
+      fn.scope,
+      plainMember(isDefaulted ? value.left : value),
+      read,
+    );
+  }
+  if (restName !== null) {
+    const rest = restName;
+    replaceMemberReads(fn.scope, rest, () =>
+      objectRestRead(
+        fn.scope,
         rules.reactivity.read(t.identifier(whole.name)),
-        t.identifier(key),
-      );
-    const name = plainMember(property.value);
-    snapshotElementReads(fn.scope.getBinding(name), fn.scope, read, () =>
-      replaceReads(fn.scope, name, read),
+        extractedKeys,
+        rest,
+      ),
     );
   }
   param.replaceWith(whole);

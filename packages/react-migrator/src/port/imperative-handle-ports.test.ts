@@ -145,6 +145,32 @@ describe.each(CASES)(
 
       expect(statusOf(ported, 'Box')).toContain('useImperativeHandle');
     });
+
+    it('ports a getter member in useImperativeHandle and passes tsc', () => {
+      const source = [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        'export type IBoxHandle = { ping: () => void; readonly count: number };',
+        'export const Box = React.forwardRef<IBoxHandle>((_props, ref) => {',
+        '  const [count] = React.useState(1);',
+        '  React.useImperativeHandle(ref, () => ({',
+        '    ping: () => {},',
+        '    get count(): number {',
+        '      return count;',
+        '    },',
+        '  }));',
+        '  return <View />;',
+        '});',
+      ].join('\n');
+      const ported = portSource(
+        `handle-getter-${target}`,
+        { 'index.tsx': source },
+        target,
+      );
+
+      expect(statusOf(ported, 'Box')).toBe('ported');
+      expect(typecheckPort(ported.outDir, target)).toEqual([]);
+    });
   },
 );
 

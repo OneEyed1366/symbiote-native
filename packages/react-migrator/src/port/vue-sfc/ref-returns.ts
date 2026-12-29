@@ -1,6 +1,6 @@
 import type { NodePath } from '@babel/traverse';
 import type { BlockStatement } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { REACT_API } from '../react-shapes.ts';
 import { hookNameOf } from './hook-rules.ts';
 import type { IHookRules } from './hook-rules.ts';
@@ -53,12 +53,12 @@ export function refPrefix(
     count++;
   }
   if (!count) return 0;
-  for (const statement of body.get('body').slice(count)) {
-    statement.traverse({
-      CallExpression(path) {
-        if (hookNameOf(path.node, rules) !== null) count = 0;
-      },
-    });
+  for (const statement of body.node.body.slice(count)) {
+    const hasHookCall = someNode(
+      statement,
+      node => t.isCallExpression(node) && hookNameOf(node, rules) !== null,
+    );
+    if (hasHookCall) return 0;
   }
   return count;
 }

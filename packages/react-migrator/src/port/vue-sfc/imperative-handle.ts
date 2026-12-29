@@ -118,7 +118,9 @@ function closuresOf(
   const named = new Map<string, string>();
   const keys = object.properties.map(property => {
     if (!t.isSpreadElement(property) && t.isIdentifier(property.key)) {
-      const isMethod = t.isObjectMethod(property) && property.kind === 'method';
+      const isMethod =
+        t.isObjectMethod(property) &&
+        (property.kind === 'method' || property.kind === 'get');
       const value = t.isObjectProperty(property) ? property.value : null;
       const local =
         t.isIdentifier(value) && functions.has(value.name) ? value.name : null;

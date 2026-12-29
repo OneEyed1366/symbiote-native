@@ -85,6 +85,18 @@ function nameReturnedHook(
   if (!t.isCallExpression(call)) return;
   const hook = hookNameOf(call, rules);
   if (hook === null) return;
+  // Moving `useMemo` out of `return` drops the hook's contextual return type
+  const factory = call.arguments[0];
+  const isUntypedFactory =
+    (t.isArrowFunctionExpression(factory) || t.isFunctionExpression(factory)) &&
+    !factory.returnType;
+  if (
+    hook === 'useMemo' &&
+    t.isTSTypeAnnotation(fn.node.returnType) &&
+    isUntypedFactory
+  ) {
+    factory.returnType = t.cloneNode(fn.node.returnType, true);
+  }
   const local = fn.scope.generateUidIdentifier(hook).name;
   last.insertBefore(constDeclaration(local, call));
   last.node.argument = t.identifier(local);

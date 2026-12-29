@@ -3,6 +3,7 @@ import type { NodePath } from '@babel/traverse';
 import type { ImportDeclaration, JSXElement, Node } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
+import { dropDangling } from '../dropped-references.ts';
 import { keepBareImport } from '../native-views.ts';
 import {
   inlineAwareNativeSpec,
@@ -251,6 +252,8 @@ export function portTsxSites(
       portSite(site, run, { source, print, tagOf: tagOfFor(nativeLocals) }) ||
       hasJsx;
   }
+  for (const statement of run.program.get('body'))
+    dropDangling(statement, run.entries);
   bindViewNames(run.program, nativeLocals, {
     viewOf,
     state,
