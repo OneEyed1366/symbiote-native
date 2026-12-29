@@ -118,4 +118,69 @@ describe('maps non-React refusal fixes', () => {
       expect(statusOf(ported, 'Overlay'), target).toBe('ported');
     }
   });
+
+  it('folds constructors with undefined field initializers and method bind statements', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View, type ViewProps } from 'react-native';",
+        'export class MarkerBox extends React.Component<ViewProps> {',
+        '  private marker: React.RefObject<View | null>;',
+        '  private isFabric?: boolean = undefined;',
+        '  constructor(props: ViewProps) {',
+        '    super(props);',
+        '    this.marker = React.createRef<View>();',
+        '    this.ping = this.ping.bind(this);',
+        '  }',
+        '  ping() {',
+        '    this.marker.current?.setNativeProps({});',
+        '  }',
+        '  render() {',
+        '    const { testID } = this.props;',
+        '    return <View testID={testID} ref={this.marker} />;',
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-ctor-bind-undef-${target}`, files, target);
+      expect(statusOf(ported, 'MarkerBox'), target).not.toBe(
+        'class component member constructor has no rule',
+      );
+    }
+  });
+
+  it('attaches a local createRef box to a local getNativeComponent tag', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View, type ViewProps } from 'react-native';",
+        'type NativeProps = ViewProps & { ref: React.RefObject<View | null> };',
+        'export class CircleShape extends React.Component<ViewProps> {',
+        '  getNativeComponent!: () => React.ComponentType<NativeProps>;',
+        "  private circle: NativeProps['ref'];",
+        '  constructor(props: ViewProps) {',
+        '    super(props);',
+        '    this.circle = React.createRef<View>();',
+        '  }',
+        '  setNativeProps(props: Partial<NativeProps>) {',
+        '    this.circle.current?.setNativeProps(props);',
+        '  }',
+        '  render() {',
+        '    const { testID } = this.props;',
+        '    const NativeCircle = this.getNativeComponent();',
+        '    return <NativeCircle testID={testID} ref={this.circle} />;',
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-local-native-ref-${target}`, files, target);
+      const expected =
+        target === PORT_TARGET.angular
+          ? 'a ref on a local component has no query'
+          : 'ported';
+      expect(statusOf(ported, 'CircleShape'), target).toBe(expected);
+    }
+  });
 });

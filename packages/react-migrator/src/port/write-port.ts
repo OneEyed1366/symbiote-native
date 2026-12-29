@@ -29,6 +29,7 @@ export { plainFile, publicDeclarations };
 const LEDGER_FILE = 'ledger.json';
 const DECLARATION_FILE = '.d.ts';
 const AMBIENT_DECLARATION = /^\s*declare\s+(?:module\s+['"]|global\s*\{)/m;
+const STATIC_ASSET = /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|ttf|otf|woff2?)$/i;
 const RUNTIME_EXTENSIONS = ['.ts', '.tsx', '.svelte'] as const;
 const SHARED_RUNTIME_DIR = './shared-runtime/';
 
@@ -72,7 +73,11 @@ export function clearOutDir(outDir: string): void {
   rmSync(outDir, { recursive: true, force: true });
 }
 
-export function writeOut(outDir: string, path: string, code: string): void {
+export function writeOut(
+  outDir: string,
+  path: string,
+  code: string | Uint8Array,
+): void {
   const target = join(outDir, path);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, code);
@@ -126,6 +131,17 @@ function copyAmbient(root: string, outDir: string): string[] {
   });
 }
 
+// Binary image/font assets are referenced by relative path but never walked as JS/TS modules
+function copyAssets(root: string, outDir: string): string[] {
+  return filesUnder(root)
+    .filter(file => STATIC_ASSET.test(file))
+    .map(file => {
+      const path = relative(root, file);
+      writeOut(outDir, path, readFileSync(file));
+      return path;
+    });
+}
+
 export function writePort(
   outDir: string,
   ported: IPortedFile[],
@@ -135,7 +151,10 @@ export function writePort(
   alignHookInterfaceReturns(ported, state.target);
   typeNamedObjects(ported);
   reconcilePublicClassFields(ported, state.root);
-  const written: string[] = copyAmbient(state.root, outDir);
+  const written: string[] = [
+    ...copyAmbient(state.root, outDir),
+    ...copyAssets(state.root, outDir),
+  ];
   written.push(
     ...bundleExternalJson(ported, state.root, (path, code) =>
       writeOut(outDir, path, code),

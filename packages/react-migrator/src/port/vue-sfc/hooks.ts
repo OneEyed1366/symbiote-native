@@ -79,6 +79,14 @@ function takenApartSource(
       members,
     };
   }
+  if (hook === REACT_API.useContext) {
+    return {
+      ...source,
+      init: readContext(init.arguments[0]),
+      holder: 'read',
+      members: hookMembers(pattern, hook),
+    };
+  }
   if (customHookName(init, rules) === null)
     return refuse(`${hook} result destructured`);
   return {

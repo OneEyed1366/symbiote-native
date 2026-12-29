@@ -1,5 +1,5 @@
 import { parse, parseExpression } from '@babel/parser';
-import type { NodePath, Scope } from '@babel/traverse';
+import type { NodePath } from '@babel/traverse';
 import type {
   BlockStatement,
   Expression,
@@ -9,6 +9,7 @@ import type {
 import { babelTypes as t, importedNameOf } from '../../source-graph.ts';
 import { isHookName, REACT_API, REACT_MODULE } from '../react-shapes.ts';
 import { boundName, type IProps } from './component-props.ts';
+import { isHostWrapperTag } from '../host-wrapper-tag.ts';
 import { hookNameOf, PORT_RUNTIME } from './hooks.ts';
 import type { IHookRules } from './hooks.ts';
 import { VUE_API } from './runtime-names.ts';
@@ -16,21 +17,6 @@ import { isHostTag, isRefAttribute, TAG_KIND } from './template.ts';
 import type { ITemplateHost } from './template.ts';
 
 type ITagOf = ITemplateHost['tagOf'];
-
-function isAnimatedComponent(scope: Scope, tag: string): boolean {
-  const declaration = scope.getBinding(tag)?.path.node;
-  if (
-    !t.isVariableDeclarator(declaration) ||
-    !t.isCallExpression(declaration.init)
-  ) {
-    return false;
-  }
-  const { callee } = declaration.init;
-  return (
-    t.isMemberExpression(callee, { computed: false }) &&
-    t.isIdentifier(callee.property, { name: 'createAnimatedComponent' })
-  );
-}
 
 export function componentRefBinder(waitForCommit = false): Expression {
   return parseExpression(
@@ -203,11 +189,6 @@ export function lowerVueComponentRefs(
   rules: IHookRules,
   tagOf: ITagOf,
 ): void {
-  const propNames = new Set(
-    (site.props.kept ?? []).flatMap(each =>
-      t.isObjectProperty(each) ? [boundName(each)] : [],
-    ),
-  );
   const rewritten = new Set<string>();
   site.body.traverse({
     JSXAttribute(path) {
@@ -222,12 +203,15 @@ export function lowerVueComponentRefs(
       const tag = tagOf(element.openingElement.name);
       if (tag.kind !== TAG_KIND.component || tag.hasHandle || isHostTag(tag))
         return;
-      if (
-        isAnimatedComponent(path.scope, tag.name) &&
-        lowerAnimatedRef(path, target.name, rules, rewritten)
-      ) {
+      if (isHostWrapperTag(path.scope, tag.name) &&
+        lowerAnimatedRef(path, target.name, rules, rewritten)) {
         return;
       }
+      const propNames = new Set(
+        (site.props.kept ?? []).flatMap(each =>
+          t.isObjectProperty(each) ? [boundName(each)] : [],
+        ),
+      );
       if (propNames.has(target.name) || isHookResult(path, target)) {
         lowerPropRef({
           path,

@@ -66,14 +66,42 @@ function isAnimatedValue(value: Expression, member: NodePath<ClassMethod>) {
   return t.isIdentifier(binding.node.imported, { name: 'Animated' });
 }
 
-function availableFields(owner: ClassDeclaration) {
+function isSelfBindStatement(statement: Statement): boolean {
+  if (!t.isExpressionStatement(statement)) return false;
+  const { expression } = statement;
+  if (
+    !t.isAssignmentExpression(expression, { operator: '=' }) ||
+    !t.isCallExpression(expression.right)
+  )
+    return false;
+  const target = thisMemberName(expression.left);
+  const { callee, arguments: args } = expression.right;
+  if (!target || !t.isMemberExpression(callee)) return false;
+  return (
+    t.isIdentifier(callee.property, { name: 'bind' }) &&
+    thisMemberName(callee.object) === target &&
+    args.length === 1 &&
+    t.isThisExpression(args[0])
+  );
+}
+
+function availableFields(
+  owner: ClassDeclaration,
+  member: NodePath<ClassMethod>,
+) {
   const fields = new Map<string, ClassProperty>();
   for (const node of owner.body.body) {
     if (!t.isClassProperty(node) || node.static) continue;
     if (node.computed || !t.isIdentifier(node.key) || node.decorators?.length)
       return;
     // An eager initializer could observe a field before the constructor sets it
-    if (node.value && !isFunctionValue(node.value)) return;
+    const { value } = node;
+    const isPure =
+      value != null &&
+      (isFunctionValue(value) ||
+        t.isIdentifier(value, { name: 'undefined' }) ||
+        isCreateRefCall(value, member));
+    if (value && !isPure) return;
     if (!node.value && node.key.name !== 'state')
       fields.set(node.key.name, node);
   }
@@ -133,7 +161,7 @@ function initializeFields(
   if (!t.isCallExpression(call) || !t.isSuper(call.callee)) return false;
   if (call.arguments.length !== 1) return false;
   if (!t.isIdentifier(call.arguments[0], { name: param.name })) return false;
-  const fields = availableFields(owner);
+  const fields = availableFields(owner, member);
   if (!fields) return false;
   return assignFields(rest, fields, member);
 }
@@ -146,6 +174,7 @@ function assignFields(
 ): boolean {
   const values = new Map<ClassProperty, Expression>();
   for (const statement of rest) {
+    if (isSelfBindStatement(statement)) continue;
     if (!t.isExpressionStatement(statement)) return false;
     const assignment = statement.expression;
     if (!t.isAssignmentExpression(assignment, { operator: '=' })) return false;

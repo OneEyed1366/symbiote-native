@@ -20,6 +20,7 @@ import { PORT_RUNTIME, hookNameOf } from './hooks.ts';
 import type { IHookRules, IPortRuntime } from './hooks.ts';
 import { VUE_API } from './runtime-names.ts';
 import { TAG_KIND, isHostTag, isRefAttribute } from './template.ts';
+import { isWrapperTag } from '../host-wrapper-tag.ts';
 import type { ITemplateHost } from './template.ts';
 
 type ITagOf = ITemplateHost['tagOf'];
@@ -331,9 +332,9 @@ export function carryLocalRef(
   if (carried.has(path.node)) return true;
   const found = localRefTarget(path, localRefs, tagOf);
   if (found === null) return false;
-  const isHost = isHostTag(found.tag);
+  const isHost =
+    isHostTag(found.tag) || isWrapperTag(path.scope, found.tag);
   const isHandleChild =
-    !isHost &&
     'adapter' in target &&
     found.tag.kind === TAG_KIND.component &&
     found.tag.hasHandle === true;

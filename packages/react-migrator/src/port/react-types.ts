@@ -207,7 +207,7 @@ const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
 ]);
 
 // React's types of plain data, which describe a port as well as they did the source
-const DATA = ['CSSProperties', 'Ref', 'RefObject', 'MutableRefObject'] as const;
+const DATA = ['CSSProperties', 'Ref', 'RefObject', 'MutableRefObject', 'Component', 'SyntheticEvent'] as const;
 const DATA_TYPES: ReadonlySet<string> = new Set<(typeof DATA)[number]>(DATA);
 
 export function isDataType(

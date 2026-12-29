@@ -13,6 +13,7 @@ import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { printCode, stripExpressionTypes } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import { containsJsx } from '../react-shapes.ts';
+import { isWrapperTag } from '../host-wrapper-tag.ts';
 import type { IPortRuntime } from './hooks.ts';
 
 export const TAG_KIND = {
@@ -153,7 +154,9 @@ function renderRefAttribute(
   const isLocal = t.isIdentifier(value) && host.localRefs.has(value.name);
   if (isLocal && isHostTag(tag)) return host.dialect.hostRef(value.name, host);
   const isChildHandle =
-    isLocal && tag.kind === TAG_KIND.component && tag.hasHandle === true;
+    isLocal &&
+    tag.kind === TAG_KIND.component &&
+    (tag.hasHandle === true || isWrapperTag(host.body.scope, tag));
   if (isChildHandle && host.dialect.childRef)
     return host.dialect.childRef(value.name);
   return refuse('a ref other than the forwarded one');
