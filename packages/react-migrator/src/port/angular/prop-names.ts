@@ -52,6 +52,7 @@ export type ITypeSource = {
   file: string;
   readFile: IReadFile;
   open?: readonly string[];
+  siblings?: Readonly<Record<string, string>>;
 };
 
 type IBoundType = { type: TSType; source: IWalkSource };
@@ -132,7 +133,11 @@ function followModuleExport(
   const target =
     resolveModule(source.file, module) ??
     resolveOwnPackageEntry(source.file, module);
-  if (target === null) return null;
+  if (target === null) {
+    return source.siblings?.[module] === undefined
+      ? null
+      : { kind: 'native', members: [] };
+  }
   return resolveNamedType(
     imported,
     { ...source, file: target, typeArgs: undefined },

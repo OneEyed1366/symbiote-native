@@ -68,6 +68,7 @@ export type ITsxComponentInput = {
   // The source file and its reader, for a target that walks the props type
   file: string;
   readFile: IReadFile;
+  siblings?: Readonly<Record<string, string>>;
 };
 
 // A class stands as it is, an expression is bound to the component's name
@@ -113,6 +114,17 @@ export function rewritePropReads(
     snapshotGuardedReads(fn.scope, name, read, () =>
       replaceReads(fn.scope, name, read),
     );
+    const outer = fn.scope.getBinding(name);
+    fn.traverse({
+      TSTypeQuery(path) {
+        if (!t.isIdentifier(path.node.exprName, { name })) return;
+        if (outer && path.scope.getBinding(name) !== outer) return;
+        path.node.exprName = t.tsQualifiedName(
+          t.identifier(reads.propsName),
+          t.identifier(propKey(property)),
+        );
+      },
+    });
   }
   if (props.childrenName !== null)
     replaceReads(fn.scope, props.childrenName, reads.children);

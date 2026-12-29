@@ -34,13 +34,9 @@ function forwardedTargetProps(target: string): TSType {
     t.identifier('InstanceType'),
     t.tsTypeParameterInstantiation([t.tsTypeQuery(t.identifier(target))]),
   );
-  const props = t.tsIndexedAccessType(
+  return t.tsIndexedAccessType(
     instance,
     t.tsLiteralType(t.stringLiteral('$props')),
-  );
-  return t.tsTypeReference(
-    t.identifier('Partial'),
-    t.tsTypeParameterInstantiation([props]),
   );
 }
 
@@ -67,6 +63,32 @@ function castSpreadsToTargets(
   });
 }
 
+// Kept apart so `setupFunction` stays readable: handles only the `attrs` rest binding
+function bindRestAttrs(
+  fn: NodePath<IFunction>,
+  first: IFunction['params'][number] | undefined,
+  body: BlockStatement,
+  attrsName: string,
+) {
+  const attrs = fn.scope.generateUidIdentifier('attrs');
+  const rest = restAttributes(attrsName, t.cloneNode(attrs));
+  const program = fn.scope.getProgramParent();
+  const programBody = program?.path.isProgram()
+    ? program.path.node.body
+    : undefined;
+  const type = t.isObjectPattern(first)
+    ? restPropsType(first, programBody)
+    : null;
+  const declaration = rest.declarations[0];
+  if (type && declaration && t.isIdentifier(declaration.id)) {
+    declaration.id.typeAnnotation = null;
+    declaration.init = t.tsAsExpression(t.cloneNode(attrs), type);
+  }
+  body.body.unshift(rest);
+  castSpreadsToTargets(fn, attrsName);
+  return t.objectProperty(t.identifier('attrs'), attrs);
+}
+
 export function setupFunction(
   fn: NodePath<IFunction>,
   body: BlockStatement,
@@ -86,25 +108,8 @@ export function setupFunction(
   const context = [SLOTS, ...(handle === null ? [] : [EXPOSE])].map(
     shorthandProperty,
   );
-  if (attrsName !== null) {
-    const attrs = fn.scope.generateUidIdentifier('attrs');
-    context.push(t.objectProperty(t.identifier('attrs'), attrs));
-    const rest = restAttributes(attrsName, t.cloneNode(attrs));
-    const program = fn.scope.getProgramParent();
-    const programBody = program?.path.isProgram()
-      ? program.path.node.body
-      : undefined;
-    const type = t.isObjectPattern(first)
-      ? restPropsType(first, programBody)
-      : null;
-    const declaration = rest.declarations[0];
-    if (type && declaration && t.isIdentifier(declaration.id)) {
-      declaration.id.typeAnnotation = null;
-      declaration.init = t.tsAsExpression(t.cloneNode(attrs), type);
-    }
-    body.body.unshift(rest);
-    castSpreadsToTargets(fn, attrsName);
-  }
+  if (attrsName !== null)
+    context.push(bindRestAttrs(fn, first, body, attrsName));
   const bindings = t.objectPattern(context);
   if (fn.node.typeParameters) {
     bindings.typeAnnotation = t.tsTypeAnnotation(

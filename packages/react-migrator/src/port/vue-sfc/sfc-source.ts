@@ -8,4 +8,5 @@ export type ISfcSource = {
   indexedProps?: ReadonlyMap<string, boolean>;
   declaredProps?: ReadonlyMap<string, boolean>;
   refusedTypes?: ReadonlySet<string>;
+  siblings?: Readonly<Record<string, string>>;
 };

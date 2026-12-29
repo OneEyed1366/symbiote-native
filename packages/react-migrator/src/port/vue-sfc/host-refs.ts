@@ -13,6 +13,7 @@ import type {
   Statement,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { printCode } from '../codegen.ts';
 import { REACT_API } from '../react-shapes.ts';
 import { hostNodeType } from '../react-types.ts';
 import { PORT_RUNTIME, hookNameOf } from './hooks.ts';
@@ -115,14 +116,60 @@ function retypeNodeParameter(
   return { isNodeOnly: !isNullable };
 }
 
-// A box for the function a `ref={name}` calls, null where the name holds anything else. Its
-// `current` calls it once for each node, as React does for a stable one: Vue calls on every redraw
-function boxOf(
+function callbackParamType(callback: IFunction, fallback: string): string {
+  const [first] = callback.params;
+  if (!t.isIdentifier(first) || !t.isTSTypeAnnotation(first.typeAnnotation))
+    return fallback;
+  const declared = first.typeAnnotation.typeAnnotation;
+  const printed = printCode(declared);
+  const isNullable =
+    t.isTSUnionType(declared) &&
+    declared.types.some(each => t.isTSNullKeyword(each));
+  return isNullable ? printed : `${printed} | null`;
+}
+
+function vueCallbackBox(
   name: string,
   box: string,
-  declared: Node | undefined,
+  isNodeOnly: boolean,
   rules: IHookRules,
-): Statement[] | null {
+): Statement[] {
+  rules.runtime.add(PORT_RUNTIME.committedRef);
+  const args: Expression[] = [t.identifier(name)];
+  if (!isNodeOnly) {
+    args.push(
+      t.arrowFunctionExpression(
+        [],
+        t.callExpression(t.identifier(name), [t.nullLiteral()]),
+      ),
+    );
+  }
+  const initBox = t.callExpression(
+    t.identifier(PORT_RUNTIME.committedRef),
+    args,
+  );
+  return [
+    t.variableDeclaration('const', [
+      t.variableDeclarator(t.identifier(box), initBox),
+    ]),
+  ];
+}
+
+// A box for the function a `ref={name}` calls, null where the name holds anything else. Its
+// `current` calls it once for each node, as React does for a stable one: Vue calls on every redraw
+function boxOf({
+  name,
+  box,
+  declared,
+  rules,
+  isHost = true,
+}: {
+  name: string;
+  box: string;
+  declared: Node | undefined;
+  rules: IHookRules;
+  isHost?: boolean;
+}): Statement[] | null {
   const init = t.isVariableDeclarator(declared) ? declared.init : null;
   const isKept =
     t.isCallExpression(init) &&
@@ -133,28 +180,13 @@ function boxOf(
   if (t.isFunctionDeclaration(declared)) callback = declared;
   if (!t.isFunction(callback)) return null;
   const { hostAdapter } = rules.reactivity;
-  const { isNodeOnly } = retypeNodeParameter(callback, hostAdapter);
-  if (hostAdapter === VUE_ADAPTER) {
-    rules.runtime.add(PORT_RUNTIME.committedRef);
-    const args: Expression[] = [t.identifier(name)];
-    if (!isNodeOnly)
-      args.push(
-        t.arrowFunctionExpression(
-          [],
-          t.callExpression(t.identifier(name), [t.nullLiteral()]),
-        ),
-      );
-    const initBox = t.callExpression(
-      t.identifier(PORT_RUNTIME.committedRef),
-      args,
-    );
-    return [
-      t.variableDeclaration('const', [
-        t.variableDeclarator(t.identifier(box), initBox),
-      ]),
-    ];
-  }
-  const given = `import('${hostAdapter}').IHostInstance | null`;
+  const { isNodeOnly } = isHost
+    ? retypeNodeParameter(callback, hostAdapter)
+    : { isNodeOnly: false };
+  if (hostAdapter === VUE_ADAPTER)
+    return vueCallbackBox(name, box, isNodeOnly, rules);
+  const hostType = `import('${hostAdapter}').IHostInstance | null`;
+  const given = isHost ? hostType : callbackParamType(callback, hostType);
   const code = [
     `let ${box}Node: ${given} = null;`,
     `const ${box} = {`,
@@ -174,6 +206,7 @@ function boxCallbackRefs(
   body: NodePath<BlockStatement>,
   rules: IHookRules,
   skipsRef?: (path: NodePath<JSXAttribute>, name: string) => boolean,
+  tagOf?: ITagOf,
 ): string[] {
   const boxes = new Map<string, string>();
   const declarations: Statement[] = [];
@@ -183,11 +216,15 @@ function boxCallbackRefs(
       const given = t.isJSXExpressionContainer(value) ? value.expression : null;
       if (!isRefAttribute(path.node) || !t.isIdentifier(given)) return;
       if (skipsRef?.(path, given.name)) return;
+      const isHost =
+        tagOf === undefined ||
+        (path.parentPath.isJSXOpeningElement() &&
+          isHostTag(tagOf(path.parentPath.node.name)));
       const box =
         boxes.get(given.name) ?? path.scope.generateUid(`${given.name}Box`);
       if (!boxes.has(given.name)) {
         const declared = path.scope.getBinding(given.name)?.path.node;
-        const made = boxOf(given.name, box, declared, rules);
+        const made = boxOf({ name: given.name, box, declared, rules, isHost });
         if (made === null) return;
         declarations.push(...made);
       }
@@ -211,8 +248,9 @@ export function localRefNames(
   body: NodePath<BlockStatement>,
   rules: IHookRules,
   skipsRef?: (path: NodePath<JSXAttribute>, name: string) => boolean,
+  tagOf?: ITagOf,
 ): Set<string> {
-  const callbacks = boxCallbackRefs(body, rules, skipsRef);
+  const callbacks = boxCallbackRefs(body, rules, skipsRef, tagOf);
   const names = declaredRefNames(body, rules);
   // Both Vue printers bind `node` as the parameter of the generated ref callback
   if (rules.reactivity.hostAdapter === VUE_ADAPTER && names.delete('node')) {

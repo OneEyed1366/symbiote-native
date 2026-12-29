@@ -14,12 +14,8 @@ import type { ISfcSource } from './sfc-source.ts';
 import { refuse } from '../ledger.ts';
 import { containsJsx, isHeadless, memoBody } from '../react-shapes.ts';
 import { blockBody } from './block-body.ts';
-import {
-  CHILDREN_PROP,
-  boundName,
-  printSfcSetup,
-  readProps,
-} from './component-props.ts';
+import { CHILDREN_PROP, boundName, readProps } from './component-props.ts';
+import { printSfcSetup } from './sfc-setup.ts';
 import type { IProps, IPropsTyping } from './component-props.ts';
 import {
   BRIDGE_METHOD,
@@ -332,15 +328,11 @@ function disableInheritedAttrs(
   body.unshiftContainer('body', t.expressionStatement(defined));
 }
 
-export function portComponent(
+function settleComponentProps(
   input: IComponentInput,
   dialect: ISfcDialect,
-): IComponentPort {
-  if (dialect.isChildrenSlot)
-    lowerScrollRefresh(input.fn, input.rules.runtime, true);
-  const shape = componentShape(input.fn, {
-    declaresRestReads: input.requiredRestProps !== undefined,
-  });
+  shape: ReturnType<typeof componentShape>,
+) {
   const { props, body, returned } = shape;
   if (dialect.isChildrenSlot && props.childrenName !== null)
     lowerSlotFallbacks(returned, props.childrenName);
@@ -351,6 +343,20 @@ export function portComponent(
   };
   settleProps(scriptProps, props, dialect);
   dialect.lowerChildren?.(body, props, input.rules);
+  return scriptProps;
+}
+
+export function portComponent(
+  input: IComponentInput,
+  dialect: ISfcDialect,
+): IComponentPort {
+  if (dialect.isChildrenSlot)
+    lowerScrollRefresh(input.fn, input.rules.runtime, true);
+  const shape = componentShape(input.fn, {
+    declaresRestReads: input.requiredRestProps !== undefined,
+  });
+  const { props, body, returned } = shape;
+  const scriptProps = settleComponentProps(input, dialect, shape);
   const refs = settleRefs(shape, input, dialect);
   typeHostRefs(body, returned, input);
   const provides: IProvides = { raw: [] };
@@ -364,14 +370,12 @@ export function portComponent(
   });
   if (scriptProps.holdsAttrsRest === true && host.restName !== null)
     host.writtenRest = host.restName;
-  // Rewritten first where the template reads state as the script does
   if (!dialect.isTemplateUnwrapping) rewriteComponentHooks(body, input.rules);
   const programNames = new Set<string>();
   const argument = returned.get('argument');
   if (!argument.isExpression()) return refuse('component returns nothing');
   collectProgramNames(argument, input.program, programNames);
   disableInheritedAttrs(body, host, argument.node, dialect.restAttrs);
-  // `return null` draws nothing, where markup of `null` would paint an empty text node
   const isNullReturn = argument.isNullLiteral();
   const template = isNullReturn
     ? dialect.wrap([])

@@ -71,6 +71,7 @@ function portSite(
     indexedProps,
     declaredProps,
     refusedTypes,
+    siblings: state.siblings,
   };
   expandAdapterOmits(input.fn, state.adapterModule);
   inlineMarkupLocals(input.fn, input.rules.react);

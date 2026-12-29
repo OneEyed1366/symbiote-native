@@ -344,6 +344,7 @@ export function unreadTypes(program: Program): string[] {
 export function typeCarrier(
   program: NodePath<Program>,
   into: Set<string>,
+  siblings?: Readonly<Record<string, string>>,
 ): ITypeCarrier {
   return names => {
     const { body } = program.node;
@@ -352,6 +353,7 @@ export function typeCarrier(
       return (
         source !== undefined &&
         source !== REACT_NATIVE_MODULE &&
+        siblings?.[source] === undefined &&
         !/^(\.|@symbiote-native\/)/.test(source)
       );
     });

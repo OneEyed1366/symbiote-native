@@ -192,18 +192,18 @@ function forwardedRefReader(
   };
 }
 
-// Kept apart so `refVisitor` stays readable: handles only the `ref` binder lookup
-function refVisitor(
+function makeRefSite(
   returned: NodePath<ReturnStatement>,
   props: IProps,
-  { fn, localRefs, tagOf, runtime, vueApis }: IAttributes,
+  localRefs: ReadonlySet<string>,
+  runtime: IAttributes['runtime'],
 ) {
   const propNames = new Set(
     props.kept.flatMap(each =>
       t.isObjectProperty(each) ? [boundName(each)] : [],
     ),
   );
-  const refs = {
+  return {
     body: returned.scope.path,
     localRefs,
     propNames,
@@ -215,6 +215,14 @@ function refVisitor(
       return name;
     },
   };
+}
+
+// Kept apart so `refVisitor` stays readable: handles only the `ref` binder lookup
+function refVisitor(
+  returned: NodePath<ReturnStatement>,
+  props: IProps,
+  { fn, localRefs, tagOf, runtime, vueApis }: IAttributes,
+) {
   const readForwardedRef = forwardedRefReader(returned, fn, vueApis);
   const bound = new WeakSet<JSXAttribute>();
   return (path: NodePath<JSXAttribute>) => {
@@ -240,7 +248,7 @@ function refVisitor(
             tag: tagOf(parent.node.name),
             value,
             returned,
-            refs,
+            refs: makeRefSite(returned, props, localRefs, runtime),
             runtime,
           })
         : null;
@@ -253,6 +261,21 @@ function refVisitor(
   };
 }
 
+// Capitalized root components need explicit spread attributes so required props stay typed
+function spreadsOnRootComponent(
+  root: ReturnStatement['argument'],
+  restName: string | null,
+): boolean {
+  if (restName === null || !t.isJSXElement(root)) return false;
+  const { name, attributes } = root.openingElement;
+  if (!t.isJSXIdentifier(name) || !/^[A-Z]/.test(name.name)) return false;
+  return attributes.some(
+    attr =>
+      t.isJSXSpreadAttribute(attr) &&
+      t.isIdentifier(attr.argument, { name: restName }),
+  );
+}
+
 export function jsxAttributes(
   returned: NodePath<ReturnStatement>,
   props: IProps,
@@ -260,8 +283,6 @@ export function jsxAttributes(
 ) {
   const root = returned.node.argument;
   const scope = returned.parentPath.node;
-  const isBelow =
-    t.isExpression(root) && isSpreadBelowRoot(root, props.restName, scope);
   // Class rest would shadow the setup parameter `props`
   const spreadName =
     props.restName === PROPS
@@ -274,7 +295,12 @@ export function jsxAttributes(
   const isRead =
     rest &&
     rest.referencePaths.some(ref => !ref.parentPath?.isJSXSpreadAttribute());
-  const attrsName = isBelow || isRead ? spreadName : null;
+  const isBelow =
+    t.isExpression(root) && isSpreadBelowRoot(root, props.restName, scope);
+  const attrsName =
+    isBelow || isRead || spreadsOnRootComponent(root, props.restName)
+      ? spreadName
+      : null;
   const visitors = {
     JSXAttribute: refVisitor(returned, props, input),
     JSXSpreadAttribute(path: NodePath<JSXSpreadAttribute>) {

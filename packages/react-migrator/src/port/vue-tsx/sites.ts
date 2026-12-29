@@ -290,6 +290,7 @@ export function portTsxSites(
     nativePropsOf,
     file: run.file,
     readFile: state.readFile,
+    siblings: state.siblings,
   };
   let hasJsx = false;
   for (const site of run.components) {

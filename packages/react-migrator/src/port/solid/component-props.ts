@@ -20,6 +20,7 @@ import { isFunctionValue } from '../react-shapes.ts';
 import type { IReactBindings } from '../react-shapes.ts';
 import { hostNodeType } from '../host-ref-types.ts';
 import { REACT_NATIVE_MODULE } from '../vue-sfc/sfc-imports.ts';
+import { REF_PROP } from '../vue-sfc/component-props.ts';
 
 const HOST_MODULE = '@symbiote-native/solid';
 
@@ -128,6 +129,59 @@ function solidRefMember(
   return t.tsUnionType(params);
 }
 
+const REF_OBJECT = 'RefObject';
+
+function isRefLiteral(type: TSType): boolean {
+  return (
+    t.isTSLiteralType(type) &&
+    t.isStringLiteral(type.literal, { value: REF_PROP })
+  );
+}
+
+function hasRefObjectMember(
+  declaration: import('@babel/types').TSInterfaceDeclaration,
+  react: IReactBindings,
+  site: NodePath,
+): boolean {
+  return declaration.body.body.some(member => {
+    if (
+      !t.isTSPropertySignature(member) ||
+      member.computed ||
+      !t.isIdentifier(member.key, { name: REF_PROP })
+    ) {
+      return false;
+    }
+    const type = member.typeAnnotation?.typeAnnotation;
+    return (
+      type !== undefined &&
+      t.isTSTypeReference(type) &&
+      drawnName(type, react, site) === REF_OBJECT
+    );
+  });
+}
+
+// Solid converts `Ref<T>` on base interfaces, so `ref?: RefObject<...>` needs `'ref'` omitted
+function omitRefFromExtendedBases(
+  declaration: import('@babel/types').TSInterfaceDeclaration,
+): void {
+  if (!declaration.extends?.length) return;
+  const refKey = t.tsLiteralType(t.stringLiteral(REF_PROP));
+  for (const base of declaration.extends) {
+    if (
+      !t.isIdentifier(base.expression, { name: 'Omit' }) ||
+      base.typeParameters?.params.length !== 2
+    ) {
+      continue;
+    }
+    const [, keys] = base.typeParameters.params;
+    if (isRefLiteral(keys)) continue;
+    if (t.isTSUnionType(keys) && keys.types.some(isRefLiteral)) continue;
+    base.typeParameters.params[1] = t.isTSUnionType(keys)
+      ? t.tsUnionType([...keys.types, refKey])
+      : t.tsUnionType([keys, refKey]);
+  }
+}
+
 export function retargetSolidComponentProps(
   program: NodePath<Program>,
   react: IReactBindings,
@@ -136,6 +190,10 @@ export function retargetSolidComponentProps(
 ): void {
   program.scope.crawl();
   program.traverse({
+    TSInterfaceDeclaration(path) {
+      if (hasRefObjectMember(path.node, react, path))
+        omitRefFromExtendedBases(path.node);
+    },
     TSTypeReference(path) {
       if (drawnName(path.node, react, path) !== 'ComponentProps') return;
       const [query] = path.node.typeParameters?.params ?? [];

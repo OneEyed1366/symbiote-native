@@ -209,12 +209,12 @@ function usesRefCurrent(program: NodePath<Program>): boolean {
       const { node } = path;
       if (node.computed || !t.isIdentifier(node.property, { name: 'current' }))
         return;
-      if (
-        !t.isMemberExpression(node.object) ||
-        node.object.computed ||
-        !t.isIdentifier(node.object.property, { name: REF_MEMBER })
-      )
-        return;
+      const isBareRef = t.isIdentifier(node.object, { name: REF_MEMBER });
+      const isMemberRef =
+        t.isMemberExpression(node.object) &&
+        !node.object.computed &&
+        t.isIdentifier(node.object.property, { name: REF_MEMBER });
+      if (!isBareRef && !isMemberRef) return;
       found = true;
       path.stop();
     },
