@@ -50,7 +50,11 @@ function portSite(
   dialect: ISfcDialect,
 ) {
   const { run, state } = scope;
-  const typeSource = { file: run.file, readFile: state.readFile };
+  const typeSource = {
+    file: run.file,
+    readFile: state.readFile,
+    siblings: state.siblings,
+  };
   const commonUnionProps = dialect.isChildrenSlot
     ? commonUnionPropsOf(input, typeSource)
     : undefined;
@@ -71,7 +75,6 @@ function portSite(
     indexedProps,
     declaredProps,
     refusedTypes,
-    siblings: state.siblings,
   };
   expandAdapterOmits(input.fn, state.adapterModule);
   inlineMarkupLocals(input.fn, input.rules.react);

@@ -180,4 +180,41 @@ describe('face-detector Camera wrapper patterns', () => {
     const refused = entries.filter(entry => entry.status === 'refused');
     expect(refused).toEqual([]);
   });
+
+  it('emits typed defineProps in vue-sfc when extending a sibling props base with rest', () => {
+    const { outDir, entryOut, entries } = portSource(
+      'fd-vue-sfc-typed-props',
+      { 'index.tsx': CAMERA_WRAPPER },
+      PORT_TARGET.vueSfc,
+      { siblings: SIBLINGS },
+    );
+    const code = readEmitted(outDir, entryOut, entries, PORT_TARGET.vueSfc);
+    expect(code).toMatch(/defineProps<\{/);
+    expect(code).not.toMatch(/defineProps\(\[/);
+  });
+
+  it('preserves non-host callback ref param type in svelte', () => {
+    const { outDir, entryOut, entries } = portSource(
+      'fd-svelte-callback-ref-type',
+      { 'index.tsx': CAMERA_WRAPPER },
+      PORT_TARGET.svelte,
+      { siblings: SIBLINGS },
+    );
+    const code = readEmitted(outDir, entryOut, entries, PORT_TARGET.svelte);
+    expect(code).toMatch(
+      /const setCameraRef\s*=\s*\(camera:\s*CameraRef \| null\)/,
+    );
+    expect(code).toMatch(/set current\(node:\s*CameraRef \| null\)/);
+  });
+
+  it('unwraps Signal in typeof prop type queries in angular', () => {
+    const { outDir, entryOut, entries } = portSource(
+      'fd-angular-typeof-signal-prop',
+      { 'index.tsx': CAMERA_WRAPPER },
+      PORT_TARGET.angular,
+      { siblings: SIBLINGS },
+    );
+    const code = readEmitted(outDir, entryOut, entries, PORT_TARGET.angular);
+    expect(code).toContain('ReturnType<typeof onFacesDetected>');
+  });
 });

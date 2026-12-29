@@ -116,18 +116,6 @@ function retypeNodeParameter(
   return { isNodeOnly: !isNullable };
 }
 
-function callbackParamType(callback: IFunction, fallback: string): string {
-  const [first] = callback.params;
-  if (!t.isIdentifier(first) || !t.isTSTypeAnnotation(first.typeAnnotation))
-    return fallback;
-  const declared = first.typeAnnotation.typeAnnotation;
-  const printed = printCode(declared);
-  const isNullable =
-    t.isTSUnionType(declared) &&
-    declared.types.some(each => t.isTSNullKeyword(each));
-  return isNullable ? printed : `${printed} | null`;
-}
-
 function vueCallbackBox(
   name: string,
   box: string,
@@ -153,6 +141,42 @@ function vueCallbackBox(
       t.variableDeclarator(t.identifier(box), initBox),
     ]),
   ];
+}
+
+// Kept apart so `boxOf` stays readable: builds the setter box for non-Vue adapters
+function setterCallbackBox(
+  name: string,
+  box: string,
+  callback: IFunction,
+  options: { hostAdapter: string; isHost: boolean; isNodeOnly: boolean },
+): Statement[] {
+  const { hostAdapter, isHost, isNodeOnly } = options;
+  let given = `import('${hostAdapter}').IHostInstance | null`;
+  const [first] = callback.params;
+  if (
+    !isHost &&
+    t.isIdentifier(first) &&
+    t.isTSTypeAnnotation(first.typeAnnotation)
+  ) {
+    const declaredType = first.typeAnnotation.typeAnnotation;
+    const printed = printCode(declaredType);
+    const isNullable =
+      t.isTSUnionType(declaredType) &&
+      declaredType.types.some(each => t.isTSNullKeyword(each));
+    given = isNullable ? printed : `${printed} | null`;
+  }
+  const code = [
+    `let ${box}Node: ${given} = null;`,
+    `const ${box} = {`,
+    `  set current(node: ${given}) {`,
+    `    if (node === ${box}Node) return;`,
+    `    ${box}Node = node;`,
+    isNodeOnly ? `    if (node !== null) ${name}(node);` : `    ${name}(node);`,
+    '  },',
+    '};',
+  ].join('\n');
+  return parse(code, { sourceType: 'module', plugins: ['typescript'] }).program
+    .body;
 }
 
 // A box for the function a `ref={name}` calls, null where the name holds anything else. Its
@@ -185,20 +209,11 @@ function boxOf({
     : { isNodeOnly: false };
   if (hostAdapter === VUE_ADAPTER)
     return vueCallbackBox(name, box, isNodeOnly, rules);
-  const hostType = `import('${hostAdapter}').IHostInstance | null`;
-  const given = isHost ? hostType : callbackParamType(callback, hostType);
-  const code = [
-    `let ${box}Node: ${given} = null;`,
-    `const ${box} = {`,
-    `  set current(node: ${given}) {`,
-    `    if (node === ${box}Node) return;`,
-    `    ${box}Node = node;`,
-    isNodeOnly ? `    if (node !== null) ${name}(node);` : `    ${name}(node);`,
-    '  },',
-    '};',
-  ].join('\n');
-  return parse(code, { sourceType: 'module', plugins: ['typescript'] }).program
-    .body;
+  return setterCallbackBox(name, box, callback, {
+    hostAdapter,
+    isHost,
+    isNodeOnly,
+  });
 }
 
 // A callback ref is given a box first, so one rule carries both kinds to a native view

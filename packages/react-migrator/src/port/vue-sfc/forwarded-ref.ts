@@ -267,6 +267,29 @@ function dropRootForwardedRefProps(site: IForwardingSite, keep: boolean): void {
 }
 
 // The refs first: a handle takes the forwarded one, and the rest are boxes the elements fill
+// Kept apart so `settleRefs` stays readable: root ref lowering is one step
+function lowerRootRefs(context: {
+  site: IForwardingSite;
+  input: IRefsInput;
+  how: IRefsTarget;
+  target: IHandleTarget & IRefsTarget;
+  merged: string | null;
+}) {
+  const { site, input, how, target } = context;
+  const merged =
+    context.merged ??
+    unmergeMemoizedRef(
+      site,
+      input.rules,
+      declaredRefNames(site.body, input.rules),
+    );
+  const reached = reachForwardedRef(site, input.tagOf, target, merged);
+  dropRootForwardedRefProps(site, how.keepsRootRefProps === true);
+  lowerChildRefs(site.body, input.rules, input.tagOf);
+  if (how.isChildrenSlot) lowerVueComponentRefs(site, input.rules, input.tagOf);
+  return { merged, reached };
+}
+
 export function settleRefs(
   site: IForwardingSite,
   input: IRefsInput,
@@ -294,16 +317,7 @@ export function settleRefs(
   let merged = unmergeRefs(site, input.rules);
   let reached = NOTHING_REACHED;
   if (how.isRefRootOnly) {
-    merged ??= unmergeMemoizedRef(
-      site,
-      input.rules,
-      declaredRefNames(site.body, input.rules),
-    );
-    reached = reachForwardedRef(site, input.tagOf, target, merged);
-    dropRootForwardedRefProps(site, how.keepsRootRefProps === true);
-    lowerChildRefs(site.body, input.rules, input.tagOf);
-    if (how.isChildrenSlot)
-      lowerVueComponentRefs(site, input.rules, input.tagOf);
+    ({ merged, reached } = lowerRootRefs({ site, input, how, target, merged }));
   }
   const skipsRef =
     how.isRefRootOnly && !how.isChildrenSlot
@@ -311,7 +325,7 @@ export function settleRefs(
           isHandlelessHookRef(path, name, input.tagOf)
       : undefined;
   const boxes = new Set([
-    ...localRefNames(site.body, input.rules, skipsRef),
+    ...localRefNames(site.body, input.rules, skipsRef, input.tagOf),
     ...reached.boxes,
   ]);
   const shared = forwarding ? rootHostRef(site.returned, input.tagOf) : merged;

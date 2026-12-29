@@ -183,18 +183,6 @@ function readPropsEntry(
   props.kept.push(t.cloneNode(property, true));
 }
 
-// A destructured `ref` whose `.current` is used is a RefObject prop, not a forwarded ref
-function usesBareRefCurrent(fn: IFunction, refName: string): boolean {
-  return someNode(
-    fn.body,
-    node =>
-      t.isMemberExpression(node) &&
-      !node.computed &&
-      t.isIdentifier(node.property, { name: 'current' }) &&
-      t.isIdentifier(node.object, { name: refName }),
-  );
-}
-
 export function readProps(fn: IFunction): IProps {
   const [first, second] = fn.params;
   const props: IProps = {
@@ -208,10 +196,19 @@ export function readProps(fn: IFunction): IProps {
   if (!t.isObjectPattern(first))
     return refuse('props taken whole, not destructured');
   for (const property of first.properties) readPropsEntry(property, props);
+  const { refName } = props;
+  // A destructured `ref` whose `.current` is used is a RefObject prop, not a forwarded ref
   if (
     !t.isIdentifier(second) &&
-    props.refName !== null &&
-    usesBareRefCurrent(fn, props.refName)
+    refName !== null &&
+    someNode(
+      fn.body,
+      node =>
+        t.isMemberExpression(node) &&
+        !node.computed &&
+        t.isIdentifier(node.property, { name: 'current' }) &&
+        t.isIdentifier(node.object, { name: refName }),
+    )
   ) {
     const refProperty = first.properties.find(
       property =>

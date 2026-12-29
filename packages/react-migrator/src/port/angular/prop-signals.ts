@@ -110,7 +110,35 @@ function signalForProp(name: string, options: IPropSignalOptions): Statement {
   );
 }
 
+// In Angular `setup`, destructured props become `Signal<T>`, so `typeof prop` must unwrap it
+function unwrapSignalTypeQueries(
+  fn: NodePath<IFunction>,
+  names: readonly string[],
+): void {
+  const nameSet = new Set(names);
+  fn.traverse({
+    TSTypeQuery(path) {
+      if (
+        !t.isIdentifier(path.node.exprName) ||
+        !nameSet.has(path.node.exprName.name)
+      ) {
+        return;
+      }
+      const name = path.node.exprName.name;
+      if (path.scope.getBinding(name) !== fn.scope.getBinding(name)) return;
+      path.replaceWith(
+        t.tsTypeReference(
+          t.identifier('ReturnType'),
+          t.tsTypeParameterInstantiation([t.cloneNode(path.node)]),
+        ),
+      );
+      path.skip();
+    },
+  });
+}
+
 function snapshotPropReads(fn: NodePath<IFunction>, names: string[]): void {
+  unwrapSignalTypeQueries(fn, names);
   for (const name of names) {
     const read = () => call(name);
     snapshotGuardedReads(fn.scope, name, read, () =>
