@@ -232,6 +232,19 @@ describe('typecheck of a copy, as upstream builds', () => {
     },
   );
 
+  // `lib.dom.d.ts` accepts any callback in `setTimeout`, including Promise's `resolve`
+  it.each(['react', 'solid'] as const)(
+    'accepts a Promise resolve callback in setTimeout under %s',
+    target => {
+      const { outDir } = copyOf(
+        `delay-${target}`,
+        'export const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));',
+      );
+
+      expect(typecheckPort(outDir, target)).toEqual([]);
+    },
+  );
+
   // Metro inlines `process.env`, so an app reads it with no node types
   it('reads process.env as Metro inlines it', () => {
     const { outDir } = copyOf(

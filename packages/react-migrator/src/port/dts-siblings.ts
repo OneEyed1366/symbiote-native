@@ -22,6 +22,15 @@ import {
   typeUntypedLocals,
 } from './dts-sibling-members.ts';
 import { finishSiblingTypes, inlineDtsConstTypes } from './dts-type-finish.ts';
+import {
+  bindingNamesOf,
+  declaredTypeNames,
+  enumAlias,
+  exportedNamesIn,
+  innerOf,
+  topLevelBindings,
+  unwrapAmbientModule,
+} from './dts-ast.ts';
 
 type ITypeEntry = { statement: Statement; exported: boolean; name: string };
 type IBucket = {
@@ -32,75 +41,6 @@ type IBucket = {
   imports: Map<string, ImportDeclaration>;
   reExports: ExportNamedDeclaration[];
 };
-
-const innerOf = (statement: Statement): Node => {
-  if (t.isExportNamedDeclaration(statement))
-    return statement.declaration ?? statement;
-  if (t.isExportDefaultDeclaration(statement)) return statement.declaration;
-  return statement;
-};
-
-function bindingNamesOf(decl: Node): string[] {
-  if (t.isFunctionDeclaration(decl)) return decl.id ? [decl.id.name] : [];
-  if (t.isClassDeclaration(decl)) return decl.id ? [decl.id.name] : [];
-  if (!t.isVariableDeclaration(decl)) return [];
-  return decl.declarations.flatMap(item =>
-    Object.keys(t.getBindingIdentifiers(item.id)),
-  );
-}
-
-function topLevelBindings(program: Program): Set<string> {
-  const lists = program.body.map(statement => {
-    if (t.isImportDeclaration(statement))
-      return statement.specifiers.map(s => s.local.name);
-    return bindingNamesOf(innerOf(statement));
-  });
-  return new Set(lists.flat());
-}
-
-function declaredTypeNames(program: Program): Set<string> {
-  const found = new Set<string>();
-  for (const statement of program.body) {
-    const inner = innerOf(statement);
-    if (t.isTSTypeAliasDeclaration(inner)) found.add(inner.id.name);
-    else if (t.isTSInterfaceDeclaration(inner)) found.add(inner.id.name);
-  }
-  return found;
-}
-
-function exportedNamesIn(program: Program): Set<string> {
-  const lists = program.body.flatMap(statement => {
-    if (t.isExportDefaultDeclaration(statement)) return [['default']];
-    if (!t.isExportNamedDeclaration(statement)) return [[]];
-    if (statement.exportKind === TYPE_ONLY) return [[]];
-    const named = statement.specifiers.flatMap(spec => {
-      if (!t.isExportSpecifier(spec) || !t.isIdentifier(spec.exported))
-        return [];
-      return spec.exportKind === TYPE_ONLY ? [] : [spec.exported.name];
-    });
-    return [[...named, ...bindingNamesOf(innerOf(statement))]];
-  });
-  return new Set(lists.flat());
-}
-
-function enumAlias(
-  node: Extract<Node, { type: 'TSEnumDeclaration' }>,
-  exported: boolean,
-): Statement {
-  const values = node.members.flatMap(member => {
-    if (!t.isTSEnumMember(member) || !member.initializer) return [];
-    const init = member.initializer;
-    return t.isStringLiteral(init) || t.isNumericLiteral(init)
-      ? [t.tsLiteralType(t.cloneNode(init, true))]
-      : [];
-  });
-  const alias = t.tsTypeAliasDeclaration(
-    t.identifier(node.id.name),
-    null,
-    values.length > 0 ? t.tsUnionType(values) : t.tsNeverKeyword(),
-  );
-  return exported ? t.exportNamedDeclaration(alias, [], null) : alias;
-}
 
 function recordTypeDecl(
   inner: Declaration,
@@ -141,7 +81,7 @@ function collectDts(dts: File): IBucket {
     imports: new Map(),
     reExports: [],
   };
-  for (const statement of dts.program.body) {
+  for (const statement of unwrapAmbientModule(dts.program.body)) {
     if (t.isImportDeclaration(statement)) {
       for (const spec of statement.specifiers)
         bucket.imports.set(spec.local.name, statement);

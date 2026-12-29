@@ -57,6 +57,8 @@ const SOLID_WEB_GLOBALS = [
   'interface HTMLDivElement { setAttribute(qualifiedName: string, value: string): void }',
   'declare const window: { readonly document: { readonly createElement: unknown } };',
   'declare const navigator: { readonly product: string };',
+  // Matches `lib.dom.d.ts` `TimerHandler` overload for `setTimeout` callbacks
+  'declare function setTimeout(handler: string | Function, timeout?: number, ...arguments: any[]): number;',
   '',
 ].join('\n');
 

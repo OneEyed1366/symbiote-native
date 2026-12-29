@@ -13,6 +13,24 @@ const NAME_LISTING: ts.CompilerOptions = {
   types: [],
 };
 
+function ambientModuleSymbols(
+  source: ts.SourceFile,
+  checker: ts.TypeChecker,
+): ts.Symbol[] | undefined {
+  const declarations = source.statements.filter(
+    (statement): statement is ts.ModuleDeclaration =>
+      ts.isModuleDeclaration(statement) &&
+      ts.isStringLiteral(statement.name) &&
+      statement.body !== undefined &&
+      ts.isModuleBlock(statement.body),
+  );
+  if (declarations.length === 0) return undefined;
+  return declarations.flatMap(declaration => {
+    const symbol = checker.getSymbolAtLocation(declaration.name);
+    return symbol === undefined ? [] : checker.getExportsOfModule(symbol);
+  });
+}
+
 // The symbols and not their names only: the call check follows each one to its declaration
 export function moduleExports(entry: string): {
   checker: ts.TypeChecker;
@@ -21,10 +39,13 @@ export function moduleExports(entry: string): {
   const program = ts.createProgram([entry], NAME_LISTING);
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(entry);
-  const module =
-    source === undefined ? undefined : checker.getSymbolAtLocation(source);
-  if (module === undefined) throw new Error(`${entry} is no module`);
-  return { checker, symbols: checker.getExportsOfModule(module) };
+  if (source === undefined) throw new Error(`${entry} is no module`);
+  const module = checker.getSymbolAtLocation(source);
+  if (module !== undefined)
+    return { checker, symbols: checker.getExportsOfModule(module) };
+  const ambient = ambientModuleSymbols(source, checker);
+  if (ambient === undefined) throw new Error(`${entry} is no module`);
+  return { checker, symbols: ambient };
 }
 
 const exportedNames = (entry: string): string[] =>

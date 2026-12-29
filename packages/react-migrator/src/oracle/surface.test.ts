@@ -108,4 +108,32 @@ describe('surface check', () => {
     expect(missingExports(upstream, copy, 'angular')).toEqual([]);
     expect(missingExports(upstream, copy, 'vue-sfc')).toEqual(['useThing']);
   });
+
+  it('reads exports from an ambient declare module sibling .d.ts', () => {
+    const upstream = entryOf('ambient-upstream', {
+      'index.js': 'export const open = () => 1; export default { open };',
+      'index.d.ts': [
+        'declare module "example-picker" {',
+        '  type Preset = "low" | "high";',
+        '  export interface Options { preset?: Preset }',
+        '  export function open(): number;',
+        '  const Picker: { open(): number };',
+        '  export default Picker;',
+        '}',
+      ].join('\n'),
+    }).replace(/index\.ts$/, 'index.js');
+    const partial = entryOf('ambient-partial', {
+      'index.ts': 'export const open = () => 1; export default { open };',
+    });
+    const complete = entryOf('ambient-complete', {
+      'index.ts': [
+        'export interface Options { preset?: "low" | "high" }',
+        'export const open = () => 1;',
+        'export default { open };',
+      ].join('\n'),
+    });
+
+    expect(missingExports(upstream, partial, 'solid')).toEqual(['Options']);
+    expect(missingExports(upstream, complete, 'solid')).toEqual([]);
+  });
 });

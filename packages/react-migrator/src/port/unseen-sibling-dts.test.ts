@@ -189,6 +189,79 @@ describe('unseen package sibling declarations and class shapes', () => {
     expect(statusOf(ported, 'Locker')).toBe('ported');
     expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
   });
+
+  it.each(Object.values(PORT_TARGET))(
+    'unwraps an ambient declare module sibling index.d.ts in %s',
+    target => {
+      const ported = portSource(
+        `sibling-ambient-dts-${target}`,
+        {
+          'index.js': [
+            'export const open = () => 1;',
+            'export default { open };',
+          ].join('\n'),
+          'index.d.ts': [
+            'declare module "example-picker" {',
+            '  type Preset = "low" | "high";',
+            '  export interface Options { preset?: Preset }',
+            '  export type Result = { ok: boolean };',
+            '  export function open(): number;',
+            '  export interface Picker { open(): number }',
+            '  const Picker: Picker;',
+            '  export default Picker;',
+            '}',
+          ].join('\n'),
+        },
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target)).toEqual([]);
+      const entryOut = existsSync(join(ported.outDir, ported.entryOut))
+        ? ported.entryOut
+        : 'index.ts';
+      expect(
+        missingExports(
+          join(ported.outDir, '../in/index.js'),
+          join(ported.outDir, entryOut),
+          target,
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it('does not re-declare types already re-exported from a barrel when unwrapping ambient .d.ts', () => {
+    const ported = portSource(
+      'sibling-ambient-reexport',
+      {
+        'types.js': 'export {};',
+        'types.d.ts': [
+          'export type DeviceId = string;',
+          'export interface ScanOptions { allowDuplicates?: boolean }',
+        ].join('\n'),
+        'index.js': [
+          "export type { DeviceId, ScanOptions } from './types';",
+        ].join('\n'),
+        'index.d.ts': [
+          "declare module 'example-ble' {",
+          '  export type DeviceId = string;',
+          '  export interface ScanOptions { allowDuplicates?: boolean }',
+          '  export interface Extra { id: DeviceId; options?: ScanOptions }',
+          '}',
+        ].join('\n'),
+      },
+      PORT_TARGET.react,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.react)).toEqual([]);
+    const entryOut = existsSync(join(ported.outDir, ported.entryOut))
+      ? ported.entryOut
+      : 'index.ts';
+    expect(
+      missingExports(
+        join(ported.outDir, '../in/index.js'),
+        join(ported.outDir, entryOut),
+        PORT_TARGET.react,
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe('addedErrors sanity', () => {
