@@ -2,8 +2,9 @@ import type { NodePath } from '@babel/traverse';
 import type {
   ImportDeclaration,
   Program,
-  TSInterfaceDeclaration,
   TSType,
+  TSTypeAliasDeclaration,
+  TSTypeElement,
 } from '@babel/types';
 import { babelTypes as t, importedNameOf } from '../../source-graph.ts';
 import { isTypeSpecifier } from '../type-imports.ts';
@@ -67,15 +68,55 @@ function collectViewPropsNames(
   return names;
 }
 
-function declaresOwnMember(
-  node: TSInterfaceDeclaration,
+function hasNamedMember(
+  members: readonly TSTypeElement[],
   name: string,
 ): boolean {
-  return node.body.body.some(
+  return members.some(
     member =>
       t.isTSPropertySignature(member) &&
       !member.computed &&
       t.isIdentifier(member.key, { name }),
+  );
+}
+
+function addOmittedKeys(type: TSType, keys: readonly string[]): TSType {
+  const literals = keys.map(name => t.tsLiteralType(t.stringLiteral(name)));
+  if (
+    t.isTSTypeReference(type) &&
+    t.isIdentifier(type.typeName, { name: OMIT }) &&
+    type.typeParameters?.params.length === 2
+  ) {
+    const [, existing] = type.typeParameters.params;
+    type.typeParameters.params[1] = t.isTSUnionType(existing)
+      ? t.tsUnionType([...existing.types, ...literals])
+      : t.tsUnionType([existing, ...literals]);
+    return type;
+  }
+  const omitted =
+    literals.length === 1 ? literals[0] : t.tsUnionType(literals);
+  return t.tsTypeReference(
+    t.identifier(OMIT),
+    t.tsTypeParameterInstantiation([type, omitted]),
+  );
+}
+
+// Kept apart so `narrowViewPropsMembers` stays readable: one branch per declaration shape
+function narrowIntersectionAlias(
+  node: TSTypeAliasDeclaration,
+  names: readonly string[],
+): void {
+  const annotation = node.typeAnnotation;
+  if (!t.isTSIntersectionType(annotation)) return;
+  const own = names.filter(name =>
+    annotation.types.some(
+      member =>
+        t.isTSTypeLiteral(member) && hasNamedMember(member.members, name),
+    ),
+  );
+  if (own.length === 0) return;
+  annotation.types = annotation.types.map(member =>
+    t.isTSTypeReference(member) ? addOmittedKeys(member, own) : member,
   );
 }
 
@@ -95,7 +136,9 @@ export function narrowViewPropsMembers(
   if (viewPropsNames.size === 0) return;
   program.traverse({
     TSInterfaceDeclaration(path) {
-      const own = names.filter(name => declaresOwnMember(path.node, name));
+      const own = names.filter(name =>
+        hasNamedMember(path.node.body.body, name),
+      );
       if (own.length === 0) return;
       const heritageList = path.get('extends');
       if (!Array.isArray(heritageList)) return;
@@ -118,6 +161,9 @@ export function narrowViewPropsMembers(
           ),
         );
       }
+    },
+    TSTypeAliasDeclaration(path) {
+      narrowIntersectionAlias(path.node, names);
     },
   });
 }

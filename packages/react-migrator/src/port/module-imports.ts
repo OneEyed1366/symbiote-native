@@ -220,6 +220,7 @@ export function retargetNativeImports(
     if (!retainedProps.has('ViewProps')) projectViewProps(statement, program);
     retargetReactNative(statement, state, { retainedProps });
   }
+  projectCodegenEvents({ file, program, state });
 }
 
 function exportListsFor(target: string, module: IModuleFile): Statement[] {

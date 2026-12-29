@@ -33,6 +33,7 @@ import {
   fragmentContent,
   inlineScopedChildren,
   isDynamicPropTag,
+  lowerAngularChildrenLocals,
   lowerBodyRenderHelpers,
   projectionsIn,
   viewKindOf,
@@ -358,6 +359,7 @@ export function portAngularComponent(
   const input = withViewChoices(site, true);
   const shape = componentShape(input.fn);
   restoreCallChildren(input.fn, shape.props);
+  lowerAngularChildrenLocals(input.fn);
   inlineScopedChildren(shape, input.rules.react);
   lowerBodyRenderHelpers(input.fn, input.tagOf, input.rules, true);
   // The handle takes the forwarded ref, so it is declared before the root is asked to carry it

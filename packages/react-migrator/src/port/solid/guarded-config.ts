@@ -1,6 +1,7 @@
 import type { NodePath } from '@babel/traverse';
 import type {
   ArrowFunctionExpression,
+  BlockStatement,
   CallExpression,
   ConditionalExpression,
   Expression,
@@ -8,6 +9,7 @@ import type {
   Identifier,
   IfStatement,
   Program,
+  Statement,
   VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t, someNode } from '../../source-graph.ts';
@@ -102,7 +104,98 @@ function firstGuard(
   return test.object.arguments.length === 0 ? first : null;
 }
 
+function collectMemoSnapshots(memoBody: BlockStatement): Set<string> {
+  const snapshots = new Set<string>();
+  for (const stmt of memoBody.body) {
+    if (!t.isVariableDeclaration(stmt, { kind: 'const' })) continue;
+    if (stmt.declarations.length !== 1) continue;
+    const [decl] = stmt.declarations;
+    if (!decl || !t.isIdentifier(decl.id) || !t.isCallExpression(decl.init))
+      continue;
+    if (decl.init.arguments.length !== 0) continue;
+    snapshots.add(decl.id.name);
+  }
+  return snapshots;
+}
+
+function returnedMemoBody(
+  statements: readonly NodePath<Statement>[],
+): NodePath<BlockStatement> | null {
+  const ret = statements.at(-1);
+  if (!ret?.isReturnStatement()) return null;
+  const arg = ret.get('argument');
+  if (
+    !arg.isCallExpression() ||
+    !t.isIdentifier(arg.node.callee, { name: SOLID_API.createMemo })
+  )
+    return null;
+  const memoFn = arg.get('arguments.0');
+  if (!memoFn.isArrowFunctionExpression()) return null;
+  const memoBody = memoFn.get('body');
+  return memoBody.isBlockStatement() ? memoBody : null;
+}
+
+function hoistLeakedMemoSnapshots(program: NodePath<Program>): void {
+  program.traverse({
+    Function(fn) {
+      const body = fn.get('body');
+      if (!body.isBlockStatement()) return;
+      const statements = body.get('body');
+      const memoBody = returnedMemoBody(statements);
+      if (!memoBody) return;
+      const snapshots = collectMemoSnapshots(memoBody.node);
+      if (snapshots.size === 0) return;
+      const earliest = earliestSnapshotUses(
+        statements.slice(0, -1),
+        snapshots,
+        fn.scope,
+      );
+      if (earliest.size === 0) return;
+      moveLeakedSnapshots(memoBody, earliest);
+    },
+  });
+}
+
+function earliestSnapshotUses(
+  statements: readonly NodePath<Statement>[],
+  snapshots: ReadonlySet<string>,
+  fnScope: NodePath<IFunction>['scope'],
+) {
+  const earliest = new Map<string, NodePath<Statement>>();
+  for (const stmt of statements) {
+    stmt.traverse({
+      Identifier(id) {
+        if (!id.isReferencedIdentifier()) return;
+        const { name } = id.node;
+        if (!snapshots.has(name) || earliest.has(name)) return;
+        const localBinding = id.scope.getBinding(name);
+        if (localBinding && localBinding.scope !== fnScope) return;
+        earliest.set(name, stmt);
+      },
+    });
+  }
+  return earliest;
+}
+
+function moveLeakedSnapshots(
+  memoBody: NodePath<BlockStatement>,
+  earliest: ReadonlyMap<string, NodePath<Statement>>,
+): void {
+  for (const stmt of memoBody.get('body')) {
+    if (!stmt.isVariableDeclaration({ kind: 'const' })) continue;
+    const [decl] = stmt.node.declarations;
+    if (!decl || !t.isIdentifier(decl.id)) continue;
+    const target = earliest.get(decl.id.name);
+    if (!target) continue;
+    const binding = memoBody.scope.getBinding(decl.id.name);
+    if (binding && binding.referencePaths.length > 0) continue;
+    target.insertBefore(t.cloneNode(stmt.node, true));
+    stmt.remove();
+  }
+}
+
 export function snapshotGuardedConfig(program: NodePath<Program>): void {
+  hoistLeakedMemoSnapshots(program);
   program.traverse({
     CallExpression(path) {
       if (!t.isIdentifier(path.node.callee, { name: SOLID_API.createMemo }))

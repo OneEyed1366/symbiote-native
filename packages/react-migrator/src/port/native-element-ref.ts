@@ -73,7 +73,7 @@ function isNativeElementType(site: NodePath<TSType>): boolean {
   );
 }
 
-function isReactType(
+export function isReactType(
   site: NodePath<TSTypeReference>,
   react: IReactBindings,
   matches: (name: string) => boolean,

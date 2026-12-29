@@ -1,9 +1,82 @@
-import type { NodePath } from '@babel/traverse';
+import type { NodePath, Scope } from '@babel/traverse';
 import type { Identifier, Program } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { isNativeImport } from '../native-value-imports.ts';
+import { TYPE_ONLY } from '../react-shapes.ts';
 
 const CREATE_ANIMATED_COMPONENT = 'createAnimatedComponent';
+const ANIMATED_COMPONENT = 'AnimatedComponent';
+const RN_MODULE = 'react-native';
+
+function rnAnimatedValueLocal(program: NodePath<Program>): string | null {
+  for (const statement of program.node.body) {
+    if (
+      !t.isImportDeclaration(statement) ||
+      statement.source.value !== RN_MODULE ||
+      statement.importKind === TYPE_ONLY
+    )
+      continue;
+    for (const specifier of statement.specifiers) {
+      if (
+        t.isImportSpecifier(specifier) &&
+        specifier.importKind !== TYPE_ONLY &&
+        t.isIdentifier(specifier.imported, { name: 'Animated' })
+      ) {
+        return specifier.local.name;
+      }
+    }
+  }
+  return null;
+}
+
+function isRnAnimatedImport(scope: Scope, name: string): boolean {
+  const binding = scope.getBinding(name);
+  if (!binding?.path.isImportSpecifier()) return false;
+  const decl = binding.path.parentPath?.node;
+  if (!t.isImportDeclaration(decl) || decl.source.value !== RN_MODULE)
+    return false;
+  return t.isIdentifier(binding.path.node.imported, { name: 'Animated' });
+}
+
+// `Animated.AnimatedComponent<T>` refers to RN's namespace, which the adapter replaces
+export function retypeAnimatedComponentTypes(
+  program: NodePath<Program>,
+): void {
+  const valueLocal = rnAnimatedValueLocal(program);
+  if (!valueLocal) return;
+  program.traverse({
+    TSTypeReference(path) {
+      const { typeName, typeParameters } = path.node;
+      if (
+        !t.isTSQualifiedName(typeName) ||
+        !t.isIdentifier(typeName.left) ||
+        !t.isIdentifier(typeName.right, { name: ANIMATED_COMPONENT })
+      )
+        return;
+      if (typeParameters?.params.length !== 1) return;
+      if (!isRnAnimatedImport(path.scope, typeName.left.name)) return;
+      const [target] = typeParameters.params;
+      const componentProps = t.tsImportType(
+        t.stringLiteral('react'),
+        t.identifier('ComponentProps'),
+        t.tsTypeParameterInstantiation([t.cloneNode(target, true)]),
+      );
+      const fnType = t.tsTypeQuery(
+        t.tsQualifiedName(
+          t.identifier(valueLocal),
+          t.identifier(CREATE_ANIMATED_COMPONENT),
+        ),
+        t.tsTypeParameterInstantiation([componentProps]),
+      );
+      path.replaceWith(
+        t.tsTypeReference(
+          t.identifier('ReturnType'),
+          t.tsTypeParameterInstantiation([fnType]),
+        ),
+      );
+    },
+  });
+}
 
 // RN takes the component type as `createAnimatedComponent<T>`, while the adapter takes props `P`
 export function dropAnimatedComponentTypeArgs(

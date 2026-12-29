@@ -73,8 +73,22 @@ function retargetNativeEventAnnotations({
   });
 }
 
+function isTypeNameReferenced(
+  program: NodePath<Program>,
+  declaration: NodePath<ImportDeclaration>,
+  name: string,
+): boolean {
+  if (declaration.scope.getBinding(name)?.referenced) return true;
+  return someNode(
+    program.node,
+    node =>
+      t.isTSTypeReference(node) && t.isIdentifier(node.typeName, { name }),
+  );
+}
+
 // A removed consumer should leave its original specifier available to import pruning
 function projectPropsImport(
+  program: NodePath<Program>,
   declaration: NodePath<ImportDeclaration>,
   propsType: string,
   adapter: string,
@@ -87,7 +101,7 @@ function projectPropsImport(
     )
       continue;
     const original = specifier.local.name;
-    if (!declaration.scope.getBinding(original)?.referenced) continue;
+    if (!isTypeNameReferenced(program, declaration, original)) continue;
     specifier.local = declaration.scope.generateUidIdentifier(
       `${original}Codegen`,
     );
@@ -129,9 +143,17 @@ export function isCodegenModule(program: Program): boolean {
   return someNode(program, isNativeCodegenCall);
 }
 
+const isCodegenSpecFile = (program: Program): boolean =>
+  someNode(
+    program,
+    node =>
+      t.isCallExpression(node) &&
+      t.isIdentifier(node.callee, { name: 'codegenNativeComponent' }),
+  );
+
 export function projectCodegenEvents(site: INativeTypeSite): void {
   const { file, program, state } = site;
-  if (isCodegenModule(program.node)) return;
+  if (isCodegenSpecFile(program.node)) return;
   const { body } = state.readFile(file).program;
   const specifiers = body.flatMap(statement => {
     const isValueImport =
@@ -150,7 +172,7 @@ export function projectCodegenEvents(site: INativeTypeSite): void {
     const target = resolveModule(file, declaration.node.source.value);
     const propsType = target === null ? undefined : specs.get(target);
     if (propsType === undefined) continue;
-    if (projectPropsImport(declaration, propsType, state.adapterModule))
+    if (projectPropsImport(program, declaration, propsType, state.adapterModule))
       hasProjectedProps = true;
   }
   if (hasProjectedProps) retargetNativeEventAnnotations(site);

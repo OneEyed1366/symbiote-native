@@ -169,6 +169,7 @@ export function retargetTypeAliasMember(
 export { projectTouchableWithoutFeedbackProps } from './touchable-props.ts';
 export {
   dropAnimatedComponentTypeArgs,
+  retypeAnimatedComponentTypes,
   wrapNativeViewAnimatedArgs,
 } from './animated-calls.ts';
 export { retypeLocalHostComponentRefs } from './host-component-refs.ts';

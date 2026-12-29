@@ -134,7 +134,8 @@ function nativeViewPropsAlias(
     t.tsUnionType(keys),
   ]);
   const base = t.tsTypeReference(t.identifier(OMIT), args);
-  if (!angularModule) return t.tsTypeAliasDeclaration(local, null, base);
+  if (!angularModule)
+    return t.tsTypeAliasDeclaration(t.identifier(local.name), null, base);
   // До привязки к `styleProp` компонент получает весь массив стилей RN
   const style = importedType(
     angularModule,
@@ -142,7 +143,7 @@ function nativeViewPropsAlias(
   );
   const type = importedType(angularModule, 'IStyleProp', style);
   return t.tsTypeAliasDeclaration(
-    local,
+    t.identifier(local.name),
     null,
     t.tsIntersectionType([base, optionalPropType('style', type)]),
   );

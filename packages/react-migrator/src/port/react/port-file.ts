@@ -28,6 +28,7 @@ import {
   narrowViewPropsMember,
   projectTouchableWithoutFeedbackProps,
   retargetPressHandlers,
+  retypeAnimatedComponentTypes,
   retypeLocalHostComponentRefs,
   loosenMergedCreateProps,
   wrapNativeViewAnimatedArgs,
@@ -136,6 +137,7 @@ export function portReactFile(
   dropAnimatedComponentTypeArgs(program);
   const entries = rewriteViews({ file, program, state, outPath });
   retargetPressHandlers(program, state.intrinsicTags);
+  retypeAnimatedComponentTypes(program);
   retargetNativeImports(program, state, file);
   keepRnFlatListForScrollWrapper(program, state.adapterModule);
   narrowViewPropsMember(program, state.adapterModule, 'ref');

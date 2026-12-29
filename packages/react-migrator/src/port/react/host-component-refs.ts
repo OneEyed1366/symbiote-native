@@ -3,8 +3,8 @@ import type { Program } from '@babel/types';
 import { babelTypes as t, type IReadFile } from '../../source-graph.ts';
 import { isNativeImport } from '../native-value-imports.ts';
 import { importOf, nativeSpecOf } from '../native-views.ts';
-import { importedTypeName, isLocalTypeReference } from '../open-types.ts';
-import { REACT_MODULE, reactTypeName } from '../react-shapes.ts';
+import { isReactType } from '../native-element-ref.ts';
+import { isLocalTypeReference } from '../open-types.ts';
 import type { IReactBindings } from '../react-shapes.ts';
 import { hostNodeType } from '../react-types.ts';
 
@@ -45,6 +45,28 @@ function localHostComponents(program: NodePath<Program>): Set<string> {
   return names;
 }
 
+function isImportedHostComponent(
+  path: NodePath,
+  name: string,
+  source: { file: string; readFile: IReadFile } | undefined,
+  cache: Map<string, boolean>,
+): boolean {
+  if (!source) return false;
+  const binding = path.scope.getBinding(name);
+  if (
+    binding &&
+    !binding.path.isImportDefaultSpecifier() &&
+    !binding.path.isImportSpecifier()
+  ) {
+    return false;
+  }
+  const cached = cache.get(name);
+  if (cached !== undefined) return cached;
+  const isNative = nativeSpecOf(source.file, name, source.readFile) !== null;
+  cache.set(name, isNative);
+  return isNative;
+}
+
 // Local or imported `as HostComponent<...>` keeps RN's element type under `ComponentRef<typeof X>`
 export function retypeLocalHostComponentRefs(
   program: NodePath<Program>,
@@ -55,35 +77,36 @@ export function retypeLocalHostComponentRefs(
   const locals = localHostComponents(program);
   if (locals.size === 0 && !source) return;
   const importedCache = new Map<string, boolean>();
-  const isImportedHost = (path: NodePath, name: string): boolean => {
-    if (!source) return false;
-    const binding = path.scope.getBinding(name);
-    if (
-      binding &&
-      !binding.path.isImportDefaultSpecifier() &&
-      !binding.path.isImportSpecifier()
-    ) {
-      return false;
-    }
-    const cached = importedCache.get(name);
-    if (cached !== undefined) return cached;
-    const isNative = nativeSpecOf(source.file, name, source.readFile) !== null;
-    importedCache.set(name, isNative);
-    return isNative;
-  };
   program.traverse({
     TSTypeReference(path) {
       if (isLocalTypeReference(path.get('typeName'))) return;
-      const name =
-        importedTypeName(path, REACT_MODULE) ?? reactTypeName(path.node, react);
-      if (!REF_TYPES.has(name ?? '')) return;
-      const [argument] = path.node.typeParameters?.params ?? [];
-      if (!argument || !t.isTSTypeQuery(argument)) return;
-      const { exprName } = argument;
-      if (!t.isIdentifier(exprName)) return;
-      if (!locals.has(exprName.name) && !isImportedHost(path, exprName.name))
+      if (!isReactType(path, react, name => REF_TYPES.has(name))) return;
+      const typeParams = path.get('typeParameters');
+      if (
+        Array.isArray(typeParams) ||
+        !typeParams.isTSTypeParameterInstantiation()
+      )
         return;
-      path.replaceWith(hostNodeType(adapter));
+      const [argPath] = typeParams.get('params');
+      if (!argPath) return;
+      const argument = argPath.node;
+      if (t.isTSTypeQuery(argument) && t.isIdentifier(argument.exprName)) {
+        const target = argument.exprName.name;
+        if (
+          locals.has(target) ||
+          isImportedHostComponent(path, target, source, importedCache)
+        ) {
+          path.replaceWith(hostNodeType(adapter));
+        }
+        return;
+      }
+      if (
+        argPath.isTSTypeReference() &&
+        !argPath.node.typeParameters &&
+        isReactType(argPath, react, name => name === 'ComponentType')
+      ) {
+        path.replaceWith(hostNodeType(adapter));
+      }
     },
   });
 }

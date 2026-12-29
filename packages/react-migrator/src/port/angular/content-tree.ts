@@ -27,6 +27,7 @@ import type { IAngularPartition } from './child-partition.ts';
 import { partitionContentOf, partitionPartOf } from './content-partition.ts';
 import { valueChild } from './content-value.ts';
 import type { IValuePart } from './content-value.ts';
+import { pairElementsOf, slotSelectOf } from './children-locals.ts';
 import {
   NO_RULE,
   conditionalSlot,
@@ -261,20 +262,32 @@ const partitionHelpers = (source: IContentSource) => ({
   refuse: () => refuse(NO_RULE),
 });
 
-function partOf(child: IChild, source: IContentSource): IPart | null {
-  if (isSlot(child, source.props.childrenName, source.props.restName))
-    return SLOT;
+function specialPartOf(child: IChild, source: IContentSource, hasSlot: boolean): IPart | null {
+  const select = slotSelectOf(child);
+  if (select !== null) return select;
+  if (!hasSlot) {
+    const pair = pairElementsOf(child);
+    if (pair !== null) {
+      const thenPart = drawnChild({ condition: null, element: pair.consequent }, source);
+      const elsePart = drawnChild({ condition: null, element: pair.alternate }, source);
+      if (thenPart !== null && elsePart !== null)
+        return { key: `drawn${source.tally.count++}`, test: pair.test, thenParts: [thenPart], elseParts: [elsePart] };
+    }
+  }
   const partitionPart = partitionPartOf(child, partitionHelpers(source));
   if (partitionPart !== null) return partitionPart;
   if (t.isJSXExpressionContainer(child) && t.isExpression(child.expression)) {
-    const state = scopedChildrenState(
-      child.expression,
-      source.props.childrenName,
-    );
+    const state = scopedChildrenState(child.expression, source.props.childrenName);
     if (state !== null) return { key: `drawn${source.tally.count++}`, state };
   }
-  const value = valueChild(child, source.props.childrenName, source.tally);
-  if (value !== null) return value;
+  return valueChild(child, source.props.childrenName, source.tally);
+}
+
+function partOf(child: IChild, source: IContentSource, hasSlot = false): IPart | null {
+  if (isSlot(child, source.props.childrenName, source.props.restName))
+    return SLOT;
+  const special = specialPartOf(child, source, hasSlot);
+  if (special !== null) return special;
   const guarded = guardedElement(child);
   if (!guarded) return null;
   const tag = source.tagOf(guarded.element.openingElement.name);
@@ -310,12 +323,13 @@ function drawnParts(
   source: IContentSource,
 ): IPart[] | null {
   const parts: IPart[] = [];
+  const hasSlot = element.children.some(c => isSlot(c, source.props.childrenName, source.props.restName));
   for (const child of element.children) {
     if (isIgnorableChild(child)) continue;
     const fallback = projectedFallback(child, source.props.childrenName);
     if (fallback) {
       const key = `drawn${source.tally.count++}`;
-      const inner = partOf(t.jsxExpressionContainer(fallback), source);
+      const inner = partOf(t.jsxExpressionContainer(fallback), source, hasSlot);
       if (inner === SLOT || (!inner && containsJsx(fallback)))
         return refuse(NO_RULE);
       const value = inner ?? {
@@ -327,7 +341,7 @@ function drawnParts(
       );
       continue;
     }
-    const part = partOf(child, source);
+    const part = partOf(child, source, hasSlot);
     if (part === null) return null;
     parts.push(part);
   }

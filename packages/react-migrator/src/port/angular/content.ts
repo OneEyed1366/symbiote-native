@@ -29,6 +29,7 @@ import {
 import { projectChildren, projectRest } from './content-rest.ts';
 export { inlineScopedChildren } from './scoped-children.ts';
 export { extractAngularChildPartition } from './child-partition.ts';
+export { lowerAngularChildrenLocals } from './children-locals.ts';
 export type { IAngularPartition } from './child-partition.ts';
 export {
   DYNAMIC_COMPONENT_TYPE,
