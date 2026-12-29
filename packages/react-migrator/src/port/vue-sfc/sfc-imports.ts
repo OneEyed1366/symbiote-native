@@ -124,7 +124,10 @@ function componentFile(
   // A split component is reached through its module, where Metro chooses the platform
   if (platformFilesOf(target).length > 0) return null;
   const sourceOut = scope.state.outPathOf(scope.file);
-  const componentOut = `${dirname(scope.state.outPathOf(target))}/${imported}${scope.state.sfcExtension}`;
+  const sfc =
+    exported.componentFiles?.[imported] ??
+    `${imported}${scope.state.sfcExtension}`;
+  const componentOut = `${dirname(scope.state.outPathOf(target))}/${sfc}`;
   return relativeSpecifier(sourceOut, componentOut);
 }
 

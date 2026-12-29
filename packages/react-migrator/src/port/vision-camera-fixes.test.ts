@@ -1,5 +1,5 @@
 import '../slow-compile.fixture';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
@@ -306,3 +306,54 @@ it('rewrites sibling hook imports to injectX in Angular', () => {
   const emitted = readFileSync(join(port.outDir, port.entryOut), 'utf8');
   expect(emitted).toContain('injectSampleDevice as useSampleDevice');
 });
+
+const MEMO_BARREL_SOURCE = {
+  'index.ts': `
+    export * from './views/Camera';
+    export * from './consumer';
+  `,
+  'views/Camera.tsx': `
+    import React from 'react';
+    import { View } from 'react-native';
+    export interface CameraViewProps {
+      isActive: boolean;
+    }
+    function CameraImpl(props: CameraViewProps) {
+      return <View testID={props.isActive ? 'on' : 'off'} />;
+    }
+    export const Camera = React.memo(CameraImpl);
+  `,
+  'consumer.tsx': `
+    import React from 'react';
+    import { Camera } from './views/Camera';
+    export function Preview() {
+      return <Camera isActive={true} />;
+    }
+  `,
+};
+
+it.each([
+  [PORT_TARGET.vueSfc, '.vue'],
+  [PORT_TARGET.svelte, '.svelte'],
+] as const)(
+  're-exports and imports memoized component barrel from its actual %s SFC file',
+  (target, ext) => {
+    const port = portSource(
+      `vision-camera-fixes/memo-barrel/${target}`,
+      MEMO_BARREL_SOURCE,
+      target,
+    );
+    const index = readFileSync(join(port.outDir, port.entryOut), 'utf8');
+    expect(index).toContain(
+      `export { default as Camera } from "./views/CameraImpl${ext}";`,
+    );
+    expect(index).not.toContain(`./views/Camera${ext}`);
+    expect(existsSync(join(port.outDir, 'views', `CameraImpl${ext}`))).toBe(
+      true,
+    );
+    expect(existsSync(join(port.outDir, 'views', `Camera${ext}`))).toBe(false);
+    const preview = readFileSync(join(port.outDir, `Preview${ext}`), 'utf8');
+    expect(preview).toContain(`from './views/CameraImpl${ext}'`);
+    expect(preview).not.toContain(`./views/Camera${ext}`);
+  },
+);

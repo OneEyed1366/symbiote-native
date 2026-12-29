@@ -94,6 +94,7 @@ export type IPropsNeeds = {
   hasClonedRefreshControl?: boolean;
   refreshAllowsSnippet?: boolean;
   refreshRuntime?: Set<import('../vue-sfc/runtime-names.ts').IPortRuntime>;
+  hasRef?: boolean;
   declaredComponentProps: TSTypeAnnotation | null;
   headlessProps: string | null;
   forwardedTo: { name: string; overrides: string[] }[];
@@ -317,6 +318,27 @@ function propsPattern(props: IProps, childrenName: string | null) {
   return pattern;
 }
 
+function propsAnnotationType(
+  declared: TSType,
+  props: IProps,
+  slotName: string | null,
+  needs: IPropsNeeds,
+): TSType {
+  const slotType = withImplicitSlot(declared, props, slotName);
+  const own = needs.hasClonedRefreshControl
+    ? withRefreshElement(slotType, needs)
+    : slotType;
+  if ((!needs.hasRef && props.refName === null) || props.restName === null)
+    return own;
+  return t.tsTypeReference(
+    t.identifier('Omit'),
+    t.tsTypeParameterInstantiation([
+      own,
+      t.tsLiteralType(t.stringLiteral('ref')),
+    ]),
+  );
+}
+
 export function propsLine(
   props: IProps,
   slotName: string | null,
@@ -345,10 +367,7 @@ export function propsLine(
   if (isEmpty && declared === null) return '';
   if (declared) {
     widenNullDefaults(declared, pattern);
-    const slotType = withImplicitSlot(declared, props, slotName);
-    const own = needs.hasClonedRefreshControl
-      ? withRefreshElement(slotType, needs)
-      : slotType;
+    const own = propsAnnotationType(declared, props, slotName, needs);
     pattern.typeAnnotation = t.tsTypeAnnotation(
       forwardedProps(own, props.names, needs, typing),
     );

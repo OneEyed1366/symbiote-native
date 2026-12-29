@@ -77,11 +77,12 @@ export function cloneElement<TElement extends IElement | IHostElement>(
     : IDrawn['props'],
   ...extraChildren: unknown[]
 ): TElement extends IHostElement ? IDrawn : TElement;
+// Matches `drawnElementType()` on svelte/angular callers expecting `ReactElement`
 export function cloneElement(
   element: unknown,
   extra?: object,
   ...extraChildren: unknown[]
-): IElement;
+): IDrawn;
 export function cloneElement(
   element: unknown,
   extra?: object,

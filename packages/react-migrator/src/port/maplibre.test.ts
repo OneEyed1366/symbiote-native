@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
+import { printModule, stripStatementTypes } from './codegen.ts';
 import { typecheckPort } from '../oracle/typecheck';
 import '../slow-compile.fixture';
 import { portSource, statusOf } from './rules-harness';
@@ -483,6 +485,140 @@ export function MapView({ isReady, useTexture, ...rest }: MapProps) {
 
       const ported = portSource(
         `maplibre-vue-spread-ref-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target)).toEqual([]);
+    },
+  );
+
+  it('preserves overload return types, type predicates, and local typeof param casts in stripStatementTypes', () => {
+    const carry = (names: string[]) =>
+      names.every(name => name === 'Promise' || name === 'PixelPoint');
+    const strip = (code: string) => {
+      const ast = parse(code, {
+        sourceType: 'module',
+        plugins: ['typescript'],
+      });
+      const stmt = ast.program.body[0]!;
+      return printModule(stripStatementTypes(stmt, carry));
+    };
+
+    expect(strip('function removeFeatureState(): Promise<void>;')).toBe(
+      'function removeFeatureState(): Promise<void>;',
+    );
+    expect(
+      strip(
+        'const isPoint = (value: PixelPoint | PixelPoint[]): value is PixelPoint => typeof value[0] === "number";',
+      ),
+    ).toContain('value is PixelPoint');
+    expect(
+      strip(
+        'const get = (target: object, prop: string | symbol) => target[prop as keyof typeof target];',
+      ),
+    ).toContain('prop as keyof typeof target');
+  });
+
+  it.each([PORT_TARGET.vueSfc, PORT_TARGET.svelte])(
+    'lowers children || <Fallback /> slot fallbacks in %s',
+    target => {
+      const files = {
+        'index.ts': `export { UserLocation } from './UserLocation';`,
+        'Puck.tsx': `export function Puck(props: { source: string }) { return null; }`,
+        'UserLocation.tsx': `
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import { Puck } from './Puck';
+
+export function UserLocation({ children }: { children?: ReactNode }) {
+  return <View>{children || <Puck source="user" />}</View>;
+}
+`,
+      };
+
+      const ported = portSource(
+        `maplibre-slot-fallback-or-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target)).toEqual([]);
+    },
+  );
+
+  it('omits consumed ref from ...props in Svelte when forwarding to a component with another ref type', () => {
+    const files = {
+      'index.ts': `export { Marker } from './Marker';`,
+      'ViewAnnotation.tsx': `
+import { type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
+import { View } from 'react-native';
+export interface ViewAnnotationRef { refresh(): void; }
+export interface ViewAnnotationProps { id?: string; children?: ReactNode; ref?: Ref<ViewAnnotationRef>; }
+export function ViewAnnotation({ ref, children }: ViewAnnotationProps) {
+  const inner = useRef(null);
+  useImperativeHandle(ref, () => ({ refresh: () => { void inner.current; } }));
+  return <View ref={inner}>{children}</View>;
+}
+`,
+      'Marker.tsx': `
+import { type Ref, useImperativeHandle, useRef } from 'react';
+import { ViewAnnotation, type ViewAnnotationRef } from './ViewAnnotation';
+export interface MarkerRef { getAnimatableRef(): unknown; }
+export interface MarkerProps { id?: string; ref?: Ref<MarkerRef>; }
+export const Marker = ({ ref, ...props }: MarkerProps) => {
+  const viewAnnotationRef = useRef<ViewAnnotationRef>(null);
+  useImperativeHandle(ref, () => ({ getAnimatableRef: () => viewAnnotationRef.current }));
+  return <ViewAnnotation ref={viewAnnotationRef} {...props} />;
+};
+`,
+    };
+    const ported = portSource(
+      'maplibre-svelte-marker-ref',
+      files,
+      PORT_TARGET.svelte,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.svelte)).toEqual([]);
+  });
+
+  it('narrows ref on ViewProps subtypes in Solid when the interface declares its own ref', () => {
+    const files = {
+      'index.ts': `export type { MarkerProps } from './Marker';`,
+      'Marker.tsx': `
+import type { Ref } from 'react';
+import type { ViewProps } from 'react-native';
+export interface MarkerRef { ping(): void; }
+export interface MarkerProps extends ViewProps {
+  id?: string;
+  ref?: Ref<MarkerRef>;
+}
+`,
+    };
+    const ported = portSource(
+      'maplibre-solid-marker-viewprops-ref',
+      files,
+      PORT_TARGET.solid,
+    );
+    expect(typecheckPort(ported.outDir, PORT_TARGET.solid)).toEqual([]);
+  });
+
+  it.each([PORT_TARGET.svelte, PORT_TARGET.angular])(
+    'types cloneElement fallback as IDrawn so Children.map returns ReactElement[] in %s',
+    target => {
+      const files = {
+        'index.ts': `export { cloneReactChildrenWithProps } from './utils';`,
+        'utils.ts': `
+import { Children, cloneElement, type ReactElement, type ReactNode } from 'react';
+export function cloneReactChildrenWithProps(
+  children: ReactNode,
+  propsToAdd: { [key: string]: string } = {},
+): ReactElement[] | null {
+  if (!children) return null;
+  const found = Array.isArray(children) ? children : [children];
+  return Children.map(found.filter(Boolean), child => cloneElement(child, propsToAdd));
+}
+`,
+      };
+      const ported = portSource(
+        `maplibre-clone-children-${target}`,
         files,
         target,
       );

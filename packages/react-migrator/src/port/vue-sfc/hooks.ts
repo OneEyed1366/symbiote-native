@@ -13,6 +13,7 @@ import type {
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 
+import { KEEP_RETURN_TYPE } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 
 import { REACT_API, isFunctionValue, unwrapCasts } from '../react-shapes.ts';
@@ -23,11 +24,11 @@ export { replaceReads } from './dynamic-tag.ts';
 export type { IJsxTagRewriter } from './dynamic-tag.ts';
 import { readMemoDependencies } from './memo-deps.ts';
 import { boxHookArguments, dropInlinedLocals } from './reactive-arguments.ts';
-import { refBox, stateSource } from './ref-box.ts';
+import { adaptSpreadRefInVueH, refBox, stateSource } from './ref-box.ts';
 import type { IRefSource } from './ref-box.ts';
 import { splitReducer } from './reducers.ts';
 import { bareHookCalls } from './render-checks.ts';
-import { PORT_RUNTIME } from './runtime-names.ts';
+import { PORT_RUNTIME, VUE_API } from './runtime-names.ts';
 import { splitStatePatterns } from './state-patterns.ts';
 import { hookMembers, memoParts } from './taken-apart.ts';
 import type { IMember } from './taken-apart.ts';
@@ -101,6 +102,10 @@ function plainHookSource(
     const getter = firstArgument(init, REACT_API.useMemo);
     // The annotation describes the memoized result, while the binding holds a reactive accessor
     if (t.isTSTypeAnnotation(id.typeAnnotation) && isFunctionValue(getter)) {
+      id.typeAnnotation.extra = {
+        ...id.typeAnnotation.extra,
+        [KEEP_RETURN_TYPE]: true,
+      };
       getter.returnType ??= id.typeAnnotation;
       id.typeAnnotation = null;
     }
@@ -396,6 +401,7 @@ export function rewriteComponentHooks(
   });
   applySourceUpdates(body, sources, memos, rules);
   body.scope.crawl();
+  if (rules.vueApis.has(VUE_API.h)) adaptSpreadRefInVueH(body, VUE_API.h);
   boxCustomHookArguments(body, sources, bare, rules);
   return reads;
 }

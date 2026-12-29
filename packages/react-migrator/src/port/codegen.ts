@@ -182,6 +182,7 @@ type ITypeField = (typeof TYPE_FIELDS)[number];
 
 export const KEEP_TYPE_ARGUMENT = 'portedTypeArgument';
 export const KEEP_LOCAL_TYPE_QUERY = 'portedLocalTypeQuery';
+export const KEEP_RETURN_TYPE = 'portedReturnType';
 
 function unwrapTypeExpression(
   path: NodePath,
@@ -271,6 +272,32 @@ function canCarryType(type: Node, carry: ITypeCarrier | undefined): boolean {
     : !kinds.has('TSTypeQuery') && carry(names);
 }
 
+function isKeptTypeField(
+  node: Node,
+  key: ITypeField,
+  value: Node | null | undefined,
+  carry: ITypeCarrier | undefined,
+): boolean {
+  if (key === 'typeAnnotation') {
+    return t.isTSTypeAnnotation(value) && canCarryType(value, carry);
+  }
+  if (carry === undefined) return false;
+  if (key === 'returnType') {
+    return (
+      t.isTSTypeAnnotation(value) &&
+      (t.isTSDeclareFunction(node) ||
+        t.isTSTypePredicate(value.typeAnnotation) ||
+        value.extra?.[KEEP_RETURN_TYPE] === true) &&
+      canCarryType(value, carry)
+    );
+  }
+  return (
+    node.extra?.[KEEP_TYPE_ARGUMENT] === true &&
+    t.isTSTypeParameterInstantiation(value) &&
+    canCarryType(value, carry)
+  );
+}
+
 function dropTypeFields(path: NodePath, carry: ITypeCarrier | undefined): void {
   const { node } = path;
   // A cast still here is one that stays, its type with it
@@ -279,30 +306,72 @@ function dropTypeFields(path: NodePath, carry: ITypeCarrier | undefined): void {
     const key: ITypeField = field;
     if (!(key in node)) continue;
     const value = Reflect.get(node, key);
-    const isAnnotation =
-      key === 'typeAnnotation' && t.isTSTypeAnnotation(value);
-    const keepsType =
-      carry !== undefined && node.extra?.[KEEP_TYPE_ARGUMENT] === true;
-    const isArgument = keepsType && t.isTSTypeParameterInstantiation(value);
-    if ((isAnnotation || isArgument) && canCarryType(value, carry)) continue;
+    if (isKeptTypeField(node, key, value, carry)) continue;
     Reflect.set(node, key, null);
   }
 }
 
+export function markLocalTypeQueries(
+  node: Node,
+  names: ReadonlySet<string>,
+): void {
+  t.traverseFast(node, each => {
+    if (
+      t.isTSTypeQuery(each) &&
+      t.isIdentifier(each.exprName) &&
+      names.has(each.exprName.name)
+    ) {
+      each.extra = { ...each.extra, [KEEP_LOCAL_TYPE_QUERY]: true };
+    }
+  });
+}
+
+function paramIdentifiers(node: Node): string[] {
+  if (!t.isFunction(node)) return [];
+  return node.params.flatMap(param => {
+    if (t.isIdentifier(param)) return [param.name];
+    if (t.isAssignmentPattern(param) && t.isIdentifier(param.left))
+      return [param.left.name];
+    return [];
+  });
+}
+
 function stripInside(holder: Statement, carry?: ITypeCarrier): void {
+  const localParams = new Set<string>();
+  const paramStack: string[][] = [];
+  const pushParams = (node: Node) => {
+    const added = paramIdentifiers(node).filter(name => !localParams.has(name));
+    if (added.length === 0) return;
+    for (const name of added) localParams.add(name);
+    paramStack.push(added);
+  };
+  const popParams = (node: Node) => {
+    if (paramIdentifiers(node).length === 0) return;
+    const fresh = paramStack.pop();
+    if (!fresh) return;
+    for (const name of fresh) localParams.delete(name);
+  };
   traverse(holder, {
     noScope: true,
     enter(path) {
       // `as` stores its type directly without a `TSTypeAnnotation` wrapper
       if (
         path.key === 'typeAnnotation' ||
+        path.key === 'returnType' ||
         path.isTSTypeParameterInstantiation()
       ) {
         path.skip();
         return;
       }
+      if (t.isTSAsExpression(path.node) && localParams.size > 0) {
+        markLocalTypeQueries(path.node.typeAnnotation, localParams);
+      }
       unwrapTypeExpression(path, carry);
       dropTypeFields(path, carry);
+      pushParams(path.node);
+    },
+    exit(path) {
+      popParams(path.node);
     },
   });
 }

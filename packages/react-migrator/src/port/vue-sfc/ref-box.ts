@@ -1,15 +1,19 @@
 // A React ref is a plain box nothing tracks: `useRef<T>(x)` -> `{ current: x }`
+import { parseExpression } from '@babel/parser';
 import type { NodePath } from '@babel/traverse';
 import type {
+  BlockStatement,
   CallExpression,
   Expression,
   Identifier,
   LVal,
+  Node,
+  ObjectExpression,
   TSPropertySignature,
   VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { KEEP_TYPE_ARGUMENT } from '../codegen.ts';
+import { KEEP_LOCAL_TYPE_QUERY, KEEP_TYPE_ARGUMENT } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import { namesTypeParameter } from '../open-types.ts';
 import { REACT_API, isFunctionValue } from '../react-shapes.ts';
@@ -172,4 +176,86 @@ export function refBox(
     id.typeAnnotation = t.tsTypeAnnotation(t.tsTypeLiteral([member]));
   }
   return t.objectExpression([t.objectProperty(t.identifier(CURRENT), current)]);
+}
+
+function adaptObjectRefProperty(
+  body: NodePath<BlockStatement>,
+  obj: ObjectExpression,
+): void {
+  for (const prop of obj.properties) {
+    if (
+      !t.isObjectProperty(prop) ||
+      prop.computed ||
+      !t.isIdentifier(prop.key, { name: 'ref' })
+    )
+      continue;
+    if (!t.isIdentifier(prop.value)) continue;
+    const refName = prop.value.name;
+    const decl = body.scope.getBinding(refName)?.path.node;
+    const isRefBox =
+      t.isVariableDeclarator(decl) &&
+      t.isObjectExpression(decl.init) &&
+      decl.init.properties.some(
+        each =>
+          t.isObjectProperty(each) &&
+          !each.computed &&
+          t.isIdentifier(each.key, { name: CURRENT }),
+      );
+    if (!isRefBox) continue;
+    const callback = parseExpression(
+      `(node: unknown) => { ${refName}.current = (node && typeof node === 'object' && '$el' in node ? node.$el : node) as typeof ${refName}.current; }`,
+      { plugins: ['typescript'] },
+    );
+    t.traverseFast(callback, node => {
+      if (t.isTSTypeQuery(node)) {
+        node.extra = { ...node.extra, [KEEP_LOCAL_TYPE_QUERY]: true };
+      }
+    });
+    prop.value = callback;
+  }
+}
+
+function computedObjectBodies(
+  body: NodePath<BlockStatement>,
+  name: string,
+): ObjectExpression[] {
+  const binding = body.scope.getBinding(name);
+  if (!binding?.path.isVariableDeclarator()) return [];
+  const init = binding.path.node.init;
+  if (
+    !t.isCallExpression(init) ||
+    !t.isIdentifier(init.callee, { name: VUE_COMPUTED })
+  )
+    return [];
+  const [getter] = init.arguments;
+  if (!t.isArrowFunctionExpression(getter)) return [];
+  if (t.isObjectExpression(getter.body)) return [getter.body];
+  if (!t.isBlockStatement(getter.body)) return [];
+  return getter.body.body.flatMap(stmt =>
+    t.isReturnStatement(stmt) && t.isObjectExpression(stmt.argument)
+      ? [stmt.argument]
+      : [],
+  );
+}
+
+export function adaptSpreadRefInVueH(
+  body: NodePath<BlockStatement>,
+  hName: string,
+): void {
+  body.traverse({
+    CallExpression(path) {
+      if (!t.isIdentifier(path.node.callee, { name: hName })) return;
+      const propsArg = path.node.arguments[1];
+      if (!t.isObjectExpression(propsArg)) return;
+      for (const prop of propsArg.properties) {
+        if (!t.isSpreadElement(prop)) continue;
+        const { argument } = prop;
+        if (!t.isMemberExpression(argument, { computed: false })) continue;
+        if (!t.isIdentifier(argument.property, { name: 'value' })) continue;
+        if (!t.isIdentifier(argument.object)) continue;
+        for (const obj of computedObjectBodies(body, argument.object.name))
+          adaptObjectRefProperty(body, obj);
+      }
+    },
+  });
 }

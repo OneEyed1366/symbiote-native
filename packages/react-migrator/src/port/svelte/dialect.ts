@@ -2,6 +2,7 @@
 import type { NodePath } from '@babel/traverse';
 import type { BlockStatement, Expression, ObjectMethod } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { printCode } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import type { IProps, ISfcDialect } from '../vue-sfc/component.ts';
 import { PORT_RUNTIME } from '../vue-sfc/hooks.ts';
@@ -120,6 +121,7 @@ export function svelteSfcDialect(): ISfcDialect {
         needs,
       ),
     lowerChildren: (body, props, rules) => {
+      needs.hasRef = props.refName !== null;
       needs.declaredComponentProps = declaredComponentProps(body);
       needs.childrenReader = lowerSvelteChildren(body, props, rules);
       needs.hasPendingRegistrySlot = rules.runtime.has(
@@ -221,6 +223,7 @@ export function svelteSfcDialect(): ISfcDialect {
       if (name === KEY_PROP) return refuse(KEY_REFUSAL);
       const isPlainString =
         t.isStringLiteral(value) && !NEEDS_EXPRESSION.test(value.value);
+      if (t.isTSAsExpression(value)) return `${name}={${printCode(value)}}`;
       return isPlainString
         ? `${name}="${value.value}"`
         : `${name}={${expressionCode(value)}}`;

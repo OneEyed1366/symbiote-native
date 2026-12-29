@@ -32,6 +32,7 @@ import {
   type Ref,
 } from 'solid-js';
 import {
+  type AnimatedNode,
   createAnimatedLeafLifecycle,
   isNativeAnimatedAvailable,
   isSymbioteNode,
@@ -106,14 +107,18 @@ function watchAnimatedLifecycle(
   });
 }
 
+export type IWithAnimatedProps<P> = {
+  [K in keyof P]: K extends 'key' | 'ref' ? P[K] : P[K] | AnimatedNode;
+};
+
 // The overload preserves each base's props while the implementation assembles a runtime bag
 // String tags need `createElement` + `spread`: capitalized JSX compiles to `createComponent`
 export function createAnimatedComponent<
   P extends object = IAnimatedComponentProps,
->(Base: HostComponent<P>): Component<P>;
+>(Base: HostComponent<P>): Component<IWithAnimatedProps<P>>;
 export function createAnimatedComponent<
   P extends object = IAnimatedComponentProps,
->(Base: Component<P> | string): Component<P>;
+>(Base: Component<P> | string): Component<IWithAnimatedProps<P>>;
 export function createAnimatedComponent(
   Base: Component<object> | string | HostComponent<object>,
 ): (props: IAnimatedComponentProps) => JSX.Element {

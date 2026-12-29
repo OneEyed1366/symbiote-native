@@ -9,7 +9,7 @@ import type {
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import {
-  KEEP_LOCAL_TYPE_QUERY,
+  markLocalTypeQueries,
   printCode,
   printModule,
   stripStatementTypes,
@@ -147,15 +147,7 @@ export function printSfcSetup(
     ),
   );
   const statements = body.node.body.map(each => {
-    t.traverseFast(each, node => {
-      if (
-        t.isTSTypeQuery(node) &&
-        t.isIdentifier(node.exprName) &&
-        keptPropNames.has(node.exprName.name)
-      ) {
-        node.extra = { ...node.extra, [KEEP_LOCAL_TYPE_QUERY]: true };
-      }
-    });
+    markLocalTypeQueries(each, keptPropNames);
     return printModule(stripStatementTypes(each, carry));
   });
   const typing = {

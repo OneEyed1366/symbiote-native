@@ -5,6 +5,7 @@ export type IFileExports = {
   values: string[];
   types: string[];
   components: string[];
+  componentFiles?: Record<string, string>;
   componentValues?: string[];
   forwardsDefaultHost?: boolean;
   defaultStatics?: Set<string>;

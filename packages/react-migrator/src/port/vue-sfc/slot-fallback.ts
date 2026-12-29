@@ -3,11 +3,17 @@ import type { Expression, ReturnStatement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 
 function fallbackOf(value: Expression, name: string): Expression | null {
-  if (!t.isLogicalExpression(value, { operator: '??' })) return null;
-  const { left, right } = value;
+  if (
+    !t.isLogicalExpression(value) ||
+    (value.operator !== '??' && value.operator !== '||')
+  )
+    return null;
+  const { left, right, operator } = value;
   if (t.isIdentifier(left, { name })) return right;
   const previous = fallbackOf(left, name);
-  return previous === null ? null : t.logicalExpression('??', previous, right);
+  return previous === null
+    ? null
+    : t.logicalExpression(operator, previous, right);
 }
 
 export function lowerSlotFallbacks(

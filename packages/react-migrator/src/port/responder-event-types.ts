@@ -69,6 +69,8 @@ export function projectViewSubsets(
       'children',
       'ViewProps',
     );
+  if (target === PORT_TARGET.solid)
+    narrowViewPropsMember(program, REACT_NATIVE_MODULE, 'ref', 'ViewProps');
   program.traverse({
     TSTypeReference(path) {
       addPressKeysToOmit(path, path.node.typeName);
