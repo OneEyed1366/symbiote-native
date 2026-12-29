@@ -13,36 +13,23 @@ import {
   importedNameOf,
   someNode,
 } from '../../source-graph.ts';
-import { refuse } from '../ledger.ts';
 import type { IReactBindings } from '../react-shapes.ts';
 import { importedType, optionalPropType } from '../codegen.ts';
 import { isCreateContext, REACT_MODULE } from '../react-shapes.ts';
 import { nativeFlowRef } from './flow-hooks.ts';
 import { dropFeedbackStyle } from './feedback-style.ts';
 import { hostNodeType } from '../react-types.ts';
+import {
+  nativePropsAlias,
+  toCreateElement,
+  viewProp,
+} from './native-view-helpers.ts';
 import { lowerViewChoices } from '../vue-sfc/chosen-views.ts';
 import { REACT_NATIVE_MODULE } from '../vue-sfc/sfc-imports.ts';
 import { TAG_KIND, attributeValue, refValueOf } from '../vue-sfc/template.ts';
 import type { ITemplateHost } from '../vue-sfc/template.ts';
-import { renameTag, tagNameOf, typeHandlers } from '../vue-tsx/component.ts';
+import { renameTag, typeHandlers } from '../vue-tsx/component.ts';
 import type { nativeViewsOf } from '../vue-tsx/sites.ts';
-
-function viewProp(
-  attribute: JSXElement['openingElement']['attributes'][number],
-): ObjectMember | SpreadElement {
-  if (t.isJSXSpreadAttribute(attribute))
-    return t.spreadElement(attribute.argument);
-  if (!t.isJSXIdentifier(attribute.name))
-    return refuse('namespaced JSX attribute');
-  const { name } = attribute.name;
-  const key = t.isValidIdentifier(name)
-    ? t.identifier(name)
-    : t.stringLiteral(name);
-  return t.objectProperty(
-    key,
-    attributeValue(attribute) ?? t.booleanLiteral(true),
-  );
-}
 
 const REFRESH_CONTROL_PROP = 'refreshControl';
 const SCROLL_VIEW_PROPS_TYPE = 'ScrollViewProps';
@@ -245,33 +232,6 @@ function lowerScrollRefreshControl(
 }
 
 // TypeScript takes no view-name string as a JSX tag, so React creates the view by that name
-function toCreateElement(
-  path: NodePath<JSXElement>,
-  create: Identifier,
-  propsType?: TSType,
-): void {
-  const { node } = path;
-  const props = t.objectExpression(
-    node.openingElement.attributes.map(viewProp),
-  );
-  const view = t.identifier(tagNameOf(node));
-  const children = t.react
-    .buildChildren(node)
-    .map(child =>
-      t.isJSXSpreadChild(child) ? t.spreadElement(child.expression) : child,
-    );
-  const call = t.callExpression(t.cloneNode(create), [
-    view,
-    props,
-    ...children,
-  ]);
-  if (propsType)
-    call.typeParameters = t.tsTypeParameterInstantiation([propsType]);
-  const isJsxChild =
-    path.parentPath.isJSXElement() || path.parentPath.isJSXFragment();
-  path.replaceWith(isJsxChild ? t.jsxExpressionContainer(call) : call);
-}
-
 function nativeCallbackProps(
   element: JSXElement,
   adapter: string,
@@ -401,24 +361,21 @@ export function reactViewVisitor({
         const resolve = owner ? resolveChoices(owner) : tagOf;
         const tag = resolve(name);
         if (tag.kind === TAG_KIND.provider) return;
+        const info = nativePropsAlias(tag, name.name, binding, viewOf);
         if (tag.kind === TAG_KIND.component) {
           renameTag(path.node, tag.name);
-          if (!tag.isView) {
+          if (!info.isNative) {
             dropFeedbackStyle(path, tag.name);
             lowerScrollRefreshControl(path, tag.name);
             return;
           }
         }
-        const isNativeSpec = tag.kind === TAG_KIND.native;
-        const propsAlias = isNativeSpec
-          ? viewOf(name.name)?.propsAlias
-          : undefined;
-        if (propsAlias) typeHandlers(path.node, propsAlias);
-        const isOnlyNative = isNativeSpec || tag.isOnlyNative === true;
+        if (info.propsAlias) typeHandlers(path.node, info.propsAlias);
         toCreateElement(
           path,
           create,
-          isOnlyNative ? nativeRefProps(path) : undefined,
+          info.isOnlyNative ? nativeRefProps(path) : undefined,
+          info.viewName,
         );
       },
     },

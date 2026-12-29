@@ -330,3 +330,30 @@ export function dropDisplayNameBlock(block: NodePath<Statement>): void {
   );
   if (isOwn && !makesCall) declaration.remove();
 }
+
+const FRAGMENT_NAME = 'Fragment';
+
+export function normalizeBareReactFragments(root: NodePath): void {
+  root.traverse({
+    JSXElement(path) {
+      const { openingElement, children } = path.node;
+      if (openingElement.attributes.length > 0) return;
+      const { name } = openingElement;
+      if (!t.isJSXMemberExpression(name)) return;
+      if (!t.isJSXIdentifier(name.object)) return;
+      if (!t.isJSXIdentifier(name.property, { name: FRAGMENT_NAME })) return;
+      const binding = path.scope.getBinding(name.object.name)?.path;
+      if (!binding || !t.isImportDeclaration(binding.parent)) return;
+      if (binding.parent.source.value !== REACT_MODULE) return;
+      if (binding.parent.importKind === 'type') return;
+      if (!binding.isImportDefaultSpecifier() && !binding.isImportNamespaceSpecifier()) return;
+      path.replaceWith(
+        t.jsxFragment(
+          t.jsxOpeningFragment(),
+          t.jsxClosingFragment(),
+          children,
+        ),
+      );
+    },
+  });
+}

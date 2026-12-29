@@ -1,6 +1,6 @@
 // One source file of the package for the React adapter: upstream's code, a native view's JSX aside
 import type { IModuleFile } from '../module-imports.ts';
-import { babelTypes as t, parseFile } from '../../source-graph.ts';
+import { babelTypes as t, parseFile, someNode } from '../../source-graph.ts';
 import { printJavaScript, printModule } from '../codegen.ts';
 import type { IPortEntry } from '../ledger.ts';
 import {
@@ -36,6 +36,17 @@ import {
 
 const CREATE_ELEMENT = 'createElement';
 
+function addCreateElementImport(
+  program: IModuleFile['program'],
+  create: Parameters<typeof wrapNativeViewAnimatedArgs>[2],
+): void {
+  const specifier = t.importSpecifier(create, t.identifier(CREATE_ELEMENT));
+  program.unshiftContainer(
+    'body',
+    t.importDeclaration([specifier], t.stringLiteral(REACT_MODULE)),
+  );
+}
+
 function bindNativeViews(
   module: IModuleFile,
   nativeLocals: ReadonlySet<string>,
@@ -43,6 +54,16 @@ function bindNativeViews(
   create: Parameters<typeof wrapNativeViewAnimatedArgs>[2],
 ): void {
   const { program, state, outPath } = module;
+  if (nativeLocals.size === 0) {
+    const hasCall = someNode(
+      program.node,
+      node =>
+        t.isCallExpression(node) &&
+        t.isIdentifier(node.callee, { name: create.name }),
+    );
+    if (hasCall) addCreateElementImport(program, create);
+    return;
+  }
   bindViewNames(program, nativeLocals, {
     viewOf,
     state,
@@ -50,11 +71,7 @@ function bindNativeViews(
     isHeld: true,
   });
   wrapNativeViewAnimatedArgs(program, nativeLocals, create);
-  const specifier = t.importSpecifier(create, t.identifier(CREATE_ELEMENT));
-  program.unshiftContainer(
-    'body',
-    t.importDeclaration([specifier], t.stringLiteral(REACT_MODULE)),
-  );
+  addCreateElementImport(program, create);
 }
 
 // Primitives become host tags and native views calls by name. A statement no rule covers is
@@ -95,8 +112,7 @@ function rewriteViews(module: IModuleFile): IPortEntry[] {
     file,
     readFile: state.readFile,
   });
-  if (nativeLocals.size !== 0)
-    bindNativeViews(module, nativeLocals, viewOf, create);
+  bindNativeViews(module, nativeLocals, viewOf, create);
   lowerInlineNativeDeclarations(program);
   return ledger.entries;
 }

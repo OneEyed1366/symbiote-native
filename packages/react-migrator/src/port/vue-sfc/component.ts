@@ -12,7 +12,13 @@ import type {
 import { babelTypes as t } from '../../source-graph.ts';
 import type { ISfcSource } from './sfc-source.ts';
 import { refuse } from '../ledger.ts';
-import { containsJsx, isHeadless, memoBody } from '../react-shapes.ts';
+import {
+  containsJsx,
+  isHeadless,
+  memoBody,
+  normalizeBareReactFragments,
+} from '../react-shapes.ts';
+export { normalizeBareReactFragments };
 import { blockBody } from './block-body.ts';
 import { CHILDREN_PROP, boundName, readProps } from './component-props.ts';
 import { printSfcSetup } from './sfc-setup.ts';
@@ -276,6 +282,7 @@ export function componentShape(
   const hasDeclaredRestReads =
     options?.declaresRestReads === true && destructureRestReads(fn);
   destructureWholeProps(fn);
+  normalizeBareReactFragments(fn);
   const props = readProps(fn.node);
   normalizeForwardedRef(fn, props.refName);
   const body = blockBody(fn);

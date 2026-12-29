@@ -4,10 +4,50 @@ import type {
   ClassMethod,
   ClassProperty,
   Expression,
+  Node,
   Statement,
 } from '@babel/types';
 import { babelTypes as t, someNode } from '../source-graph.ts';
-import { isFunctionValue, thisMemberName } from './react-shapes.ts';
+import {
+  REACT_MODULE,
+  isFunctionValue,
+  thisMemberName,
+} from './react-shapes.ts';
+
+const TYPE_KIND = 'type';
+const CREATE_REF = 'createRef';
+
+function createRefBinding(
+  callee: Expression | Node,
+): { name: string; isMember: boolean } | null {
+  if (
+    t.isMemberExpression(callee, { computed: false }) &&
+    t.isIdentifier(callee.property, { name: CREATE_REF }) &&
+    t.isIdentifier(callee.object)
+  ) {
+    return { name: callee.object.name, isMember: true };
+  }
+  return t.isIdentifier(callee, { name: CREATE_REF })
+    ? { name: callee.name, isMember: false }
+    : null;
+}
+
+function isCreateRefCall(value: Expression, member: NodePath<ClassMethod>) {
+  if (!t.isCallExpression(value) || value.arguments.length !== 0) return false;
+  const target = createRefBinding(value.callee);
+  if (target === null) return false;
+  const binding = member.scope.getBinding(target.name)?.path;
+  if (!binding || !t.isImportDeclaration(binding.parent)) return false;
+  if (binding.parent.source.value !== REACT_MODULE) return false;
+  if (binding.parent.importKind === TYPE_KIND) return false;
+  if (target.isMember)
+    return binding.isImportDefaultSpecifier() || binding.isImportNamespaceSpecifier();
+  return (
+    binding.isImportSpecifier() &&
+    binding.node.importKind !== TYPE_KIND &&
+    t.isIdentifier(binding.node.imported, { name: CREATE_REF })
+  );
+}
 
 function isAnimatedValue(value: Expression, member: NodePath<ClassMethod>) {
   if (!t.isNewExpression(value) || value.arguments.length !== 1) return false;
@@ -113,7 +153,11 @@ function assignFields(
     const field = name && fields.get(name);
     if (!field || values.has(field)) return false;
     const value = assignment.right;
-    if (!t.isBooleanLiteral(value) && !isAnimatedValue(value, member))
+    if (
+      !t.isBooleanLiteral(value) &&
+      !isAnimatedValue(value, member) &&
+      !isCreateRefCall(value, member)
+    )
       return false;
     values.set(field, value);
   }

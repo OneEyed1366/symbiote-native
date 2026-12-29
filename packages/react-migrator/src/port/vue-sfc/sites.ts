@@ -6,7 +6,11 @@ import { sfcDialect } from '../printers.ts';
 import { lowerChildReads } from '../react-types.ts';
 import { runtimeImportLines } from '../runtime-files.ts';
 import { inlineAwareTagResolver } from '../port-tag-resolver.ts';
-import { dropChildrenMember, portComponent } from './component.ts';
+import {
+  dropChildrenMember,
+  normalizeBareReactFragments,
+  portComponent,
+} from './component.ts';
 import {
   commonUnionPropsOf,
   declaredPropsOf,
@@ -43,6 +47,21 @@ export type IFileScope = {
 };
 
 // Kept apart from `sfcFor`: the source is rewritten before it is read as a component
+// Kept apart so `portSite` stays readable: normalizes fragments, helpers, and tag views
+function lowerSiteViews(
+  input: IComponentInput,
+  dialect: ISfcDialect,
+) {
+  const { fn, rules, tagOf } = input;
+  normalizeBareReactFragments(fn);
+  const views = lowerViewChoices({ fn, react: rules.react, tagOf }, true);
+  lowerBodyRenderHelpers(fn, views, rules, !dialect.isTemplateUnwrapping);
+  if (dialect.isChildrenSlot) lowerScrollRenderer(fn, views, rules.vueApis);
+  // Svelte takes no value as a tag name, where Vue's template does
+  if (!dialect.isChildrenSlot) pickViewsByAttribute(fn, views);
+  return views;
+}
+
 function portSite(
   site: IComponentSite,
   input: IComponentInput,
@@ -81,12 +100,7 @@ function portSite(
   lowerChildReads(input.fn, input.rules);
   if (dialect.isChildrenSlot) dropChildrenMember(input.fn);
   retypeComponent({ ...run, reactivity: input.rules.reactivity }, site);
-  const { fn, rules, tagOf } = input;
-  const views = lowerViewChoices({ fn, react: rules.react, tagOf }, true);
-  lowerBodyRenderHelpers(fn, views, rules, !dialect.isTemplateUnwrapping);
-  if (dialect.isChildrenSlot) lowerScrollRenderer(fn, views, rules.vueApis);
-  // Svelte takes no value as a tag name, where Vue's template does
-  if (!dialect.isChildrenSlot) pickViewsByAttribute(fn, views);
+  const views = lowerSiteViews(input, dialect);
   const requiredRestProps = dialect.isChildrenSlot
     ? requiredRestPropsOf(input, typeSource)
     : undefined;

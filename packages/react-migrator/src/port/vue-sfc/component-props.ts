@@ -183,6 +183,24 @@ function readPropsEntry(
   props.kept.push(t.cloneNode(property, true));
 }
 
+function isRefObjectProp(body: IFunction['body'], refName: string): boolean {
+  const readsCurrent = someNode(
+    body,
+    node =>
+      t.isMemberExpression(node) &&
+      !node.computed &&
+      t.isIdentifier(node.property, { name: 'current' }) &&
+      t.isIdentifier(node.object, { name: refName }),
+  );
+  if (!readsCurrent) return false;
+  return !someNode(
+    body,
+    node =>
+      t.isUnaryExpression(node, { operator: 'typeof' }) &&
+      t.isIdentifier(node.argument, { name: refName }),
+  );
+}
+
 export function readProps(fn: IFunction): IProps {
   const [first, second] = fn.params;
   const props: IProps = {
@@ -197,19 +215,8 @@ export function readProps(fn: IFunction): IProps {
     return refuse('props taken whole, not destructured');
   for (const property of first.properties) readPropsEntry(property, props);
   const { refName } = props;
-  // A destructured `ref` whose `.current` is used is a RefObject prop, not a forwarded ref
-  if (
-    !t.isIdentifier(second) &&
-    refName !== null &&
-    someNode(
-      fn.body,
-      node =>
-        t.isMemberExpression(node) &&
-        !node.computed &&
-        t.isIdentifier(node.property, { name: 'current' }) &&
-        t.isIdentifier(node.object, { name: refName }),
-    )
-  ) {
+  // A `.current` read without a `typeof` guard marks a RefObject prop, not a forwarded ref
+  if (!t.isIdentifier(second) && refName !== null && isRefObjectProp(fn.body, refName)) {
     const refProperty = first.properties.find(
       property =>
         t.isObjectProperty(property) && propKey(property) === REF_PROP,

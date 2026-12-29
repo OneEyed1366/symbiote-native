@@ -207,18 +207,65 @@ function typeDeclItem(
   return { kind: ITEM_NAME, name, isClass };
 }
 
+function starExportedSources(
+  file: string,
+  statements: readonly ts.Statement[],
+  visited = new Set<string>(),
+): Map<string, string> {
+  const sources = new Map<string, string>();
+  if (visited.has(file)) return sources;
+  visited.add(file);
+  for (const statement of statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      statement.isTypeOnly ||
+      statement.exportClause
+    )
+      continue;
+    const moduleSpecifier = statement.moduleSpecifier;
+    if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier)) continue;
+    const spec = moduleSpecifier.text;
+    const target = resolveModule(file, spec);
+    if (!target) continue;
+    const source = parse(target, readFileSync(target, 'utf8'));
+    const exported = [
+      ...variableNames(source),
+      ...source.statements.flatMap(stmt => [
+        ...exportedValueNames(stmt),
+        ...exportedTypeNames(stmt),
+      ]),
+    ];
+    for (const name of exported) sources.set(name, spec);
+    for (const [name, from] of starExportedSources(
+      target,
+      source.statements,
+      visited,
+    )) {
+      sources.set(name, from);
+    }
+  }
+  return sources;
+}
+
 // A live class export already declares the instance type
-function declarationNames(source: ts.SourceFile, port: IPortedFile) {
+function declarationNames(
+  source: ts.SourceFile,
+  port: IPortedFile,
+  file: string,
+) {
   const entry = port.moduleCode ? parse(port.outPath, port.moduleCode) : null;
-  const inModule = (entry?.statements ?? []).flatMap(statement => [
+  const statements = entry?.statements ?? [];
+  const inModule = statements.flatMap(statement => [
     ...exportedValueNames(statement),
     ...exportedTypeNames(statement),
   ]);
+  const starSources = starExportedSources(file, statements);
   const present = new Set([
     ...port.exports.values,
     ...port.exports.types,
     ...port.exports.components,
     ...inModule,
+    ...starSources.keys(),
   ]);
   const items = source.statements.flatMap(statement => {
     const item = typeDeclItem(statement, port, present);
@@ -231,6 +278,11 @@ function declarationNames(source: ts.SourceFile, port: IPortedFile) {
     ),
     valueExports: items.flatMap(item =>
       item.kind === ITEM_VALUE ? [item.line] : [],
+    ),
+    starClasses: [...starSources.entries()].filter(([name]) =>
+      source.statements.some(
+        stmt => ts.isClassDeclaration(stmt) && stmt.name?.text === name,
+      ),
     ),
   };
 }
@@ -249,7 +301,11 @@ export function publicDeclarations(
     ts.ScriptTarget.Latest,
     true,
   );
-  const { names, live, valueExports } = declarationNames(source, port);
+  const { names, live, valueExports, starClasses } = declarationNames(
+    source,
+    port,
+    file,
+  );
   if (valueExports.length > 0)
     port.moduleCode += `\n${valueExports.join('\n')}\n`;
   const path = port.outPath.replace(/\.[jt]sx?$/, '.public-types.d.ts');
@@ -264,6 +320,10 @@ export function publicDeclarations(
     for (const name of reexportedVariables(file, port.moduleCode, live)) {
       port.moduleCode += `\nexport type ${name} = import('${specifier}').${name};\n`;
     }
+  }
+  for (const [name, from] of starClasses) {
+    const local = `_${name}`;
+    port.moduleCode += `\nimport { ${name} as ${local} } from '${from}';\nexport const ${name}: typeof import('${specifier}').${name} = ${local};\nexport type ${name} = import('${specifier}').${name};\n`;
   }
   if (names.length > 0) {
     port.moduleCode += `\nexport type { ${names.join(', ')} } from '${specifier}';\n`;
