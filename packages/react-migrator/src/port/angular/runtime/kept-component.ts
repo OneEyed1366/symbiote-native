@@ -9,6 +9,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import type {
   AfterViewChecked,
@@ -16,11 +17,14 @@ import type {
   OnDestroy,
   OnInit,
   SimpleChanges,
+  InjectionToken,
+  WritableSignal,
 } from '@angular/core';
 import { listenerFor, propsOf } from '@symbiote-native/engine';
 import type { ISymbioteNode } from '@symbiote-native/engine';
 import { ChildToken } from './children';
 import { drawnDescriptor } from './drawn-descriptor';
+import type { IKeptProvider } from './drawn-descriptor';
 import { drawData, isDrawnElement, renderPorted } from './ported-component';
 import type { IDrawing, IDrawn } from './ported-component';
 import {
@@ -70,6 +74,7 @@ class NestedDrawings {
     path: string,
     context: {
       redraw: () => void;
+      provide: (provider: IKeptProvider, value: unknown) => void;
       resolve: (
         nested: IDrawn,
         nestedPath: string,
@@ -107,12 +112,17 @@ class NestedDrawings {
       renderPorted(entry.instance),
       context.resolve,
       `owner:${entry.id}`,
+      context.provide,
     );
     context.pending.checked.push([key, entry]);
     return node && { ...node, key: JSON.stringify([entry.id, node.key]) };
   }
 
-  draw(value: unknown, redraw: () => void) {
+  draw(
+    value: unknown,
+    redraw: () => void,
+    provide: (provider: IKeptProvider, value: unknown) => void,
+  ) {
     const pending: {
       next: Map<string, INested>;
       checked: [string, INested][];
@@ -121,8 +131,8 @@ class NestedDrawings {
       element: IDrawn,
       path: string,
     ): ReturnType<typeof drawnDescriptor> =>
-      this.resolveEntry(element, path, { redraw, resolve, pending });
-    const node = drawnDescriptor(value, resolve);
+      this.resolveEntry(element, path, { redraw, resolve, pending, provide });
+    const node = drawnDescriptor(value, resolve, '', provide);
     this.pending = pending;
     return node;
   }
@@ -312,6 +322,10 @@ export abstract class KeptComponent
     }
     return merged;
   });
+  protected readonly contextSlots: Map<
+    InjectionToken<unknown>,
+    WritableSignal<unknown>
+  > | null = null;
   private readonly projected = contentChildren(PortedChild);
   private readonly instance = signal<IDrawing | undefined>(undefined);
   private readonly redraws = signal(0);
@@ -343,7 +357,15 @@ export abstract class KeptComponent
     if (this.isProjectedWrap) return undefined;
     const self = this.instance();
     if (!self) return undefined;
-    const node = this.nested.draw(renderPorted(self), self.forceUpdate);
+    const node = this.nested.draw(
+      renderPorted(self),
+      self.forceUpdate,
+      (provider, value) => {
+        if (!this.contextSlots) return;
+        const slots = this.contextSlots;
+        untracked(() => provider.slot(slots).set(value));
+      },
+    );
     this.hasDrawn = true;
     return node;
   });

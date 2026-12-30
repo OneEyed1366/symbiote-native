@@ -1,6 +1,6 @@
 // The component of a class that draws: Angular cannot make one at run time, so it is written out
 import type { ClassDeclaration } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
 import type { IKeptParts } from '../class-components.ts';
 import { refuse } from '../ledger.ts';
@@ -85,10 +85,22 @@ function inputLines({
   open,
   file,
   readFile,
+  program,
+  element,
 }: IKeptParts): string[] {
   if (base !== undefined) return [];
+  const own = findElementClass(program, element);
+  const parent = own?.superClass;
+  const ancestor = t.isIdentifier(parent)
+    ? findElementClass(program, parent.name)
+    : undefined;
+  const inherited = ancestor?.superTypeParameters?.params.find(each =>
+    t.isTSType(each),
+  );
   const type =
-    propsType ?? refuse('a kept class names no props type to list inputs from');
+    propsType ??
+    inherited ??
+    refuse('a kept class names no props type to list inputs from');
   const printed = closed(printCode(type), open);
   return inputsOf(type, { file, readFile, open }).map(({ name }) => {
     const member = IDENTIFIER.test(name) ? name : `'${name}'`;
@@ -142,6 +154,17 @@ function keptComponentOptions(
   };
 }
 
+function keptContexts(element: ClassDeclaration | undefined): string[] {
+  if (!element) return [];
+  const contexts = new Set<string>();
+  someNode(element, node => {
+    if (t.isMemberExpression(node) && node.extra?.keptProvider === true) {
+      contexts.add(printCode(node.object));
+    }
+    return false;
+  });
+  return [...contexts];
+}
 export function portKeptComponent(
   parts: IKeptParts,
   apis: Set<IAngularApi>,
@@ -154,6 +177,20 @@ export function portKeptComponent(
   const elementClass = findElementClass(parts.program, element);
   const { allInputs, requiredApis, imports, template, mode } =
     keptComponentOptions(parts, elementClass, inputs);
+  const contexts = keptContexts(elementClass);
+  if (contexts.length > 0) {
+    apis.add(ANGULAR_API.inject);
+    mode.push(
+      `  protected override readonly contextSlots = inject(${contexts[0]}.keptContexts, { self: true, optional: true });`,
+    );
+  }
+  const contextProviders = contexts
+    .map(context => `${context}.keptProvider()`)
+    .join(', ');
+  const providers =
+    contexts.length === 0
+      ? []
+      : [`  providers: [${contexts[0]}.keptMapProvider, ${contextProviders}],`];
   for (const api of requiredApis) apis.add(api);
   const parent = base?.component ?? PORT_RUNTIME.keptComponent;
   return parsedClass([
@@ -162,7 +199,8 @@ export function portKeptComponent(
     '  standalone: true,',
     `  imports: ${imports},`,
     '  schemas: [NO_ERRORS_SCHEMA],',
-    `  template: '${template}',`,
+    ...providers,
+    `  template: '${template}${contexts.length > 0 ? '<ng-content />' : ''}',`,
     '})',
     `class ${name} extends ${parent} {`,
     ...mode,

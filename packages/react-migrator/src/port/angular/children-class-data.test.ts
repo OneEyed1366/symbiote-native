@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import '../../slow-compile.fixture';
-import { Component } from '@angular/core';
+import { Component, signal, type Signal } from '@angular/core';
 import {
   SYMBIOTE_ELEMENTS,
   mount,
@@ -17,6 +17,22 @@ import { typecheckPort } from '../../oracle/typecheck';
 import { portSource, statusOf } from '../rules-harness';
 import { PORT_TARGET } from '../targets';
 
+it('lists inherited props on a kept class component', () => {
+  const port = portSource(
+    'angular-kept-inherited-inputs',
+    {
+      'index.tsx': `
+      import React from 'react';
+      import { View } from 'react-native';
+      class Base extends React.Component<{ label: string }> {}
+      export class Derived extends Base { render() { return <View testID={this.props.label} />; } }
+    `,
+    },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Derived')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+});
 it('ports a kept class that provides context to a child', () => {
   const port = portSource(
     'angular-class-context-provider',
@@ -35,6 +51,92 @@ it('ports a kept class that provides context to a child', () => {
   );
   expect(statusOf(port, 'Provider')).toBe('ported');
   expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+});
+it('provides changing context to a projected descendant', async () => {
+  const port = portSource(
+    'angular-kept-context-live',
+    {
+      'index.tsx': `
+      import React from 'react';
+      import { View } from 'react-native';
+      export const Context = React.createContext('fallback');
+      type Props = { value: string; ready: boolean; children?: React.ReactNode };
+      export class Provider extends React.Component<Props> {
+        state = { unused: true };
+        render() { return <View testID="parent"><Context.Provider value={this.props.value}>{this.props.ready ? this.props.children : null}</Context.Provider></View>; }
+      }
+    `,
+    },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Provider')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+  const output = `${port.outDir}-aot`;
+  buildAngularPort(port.outDir, ['index.ts'], output);
+  const { Provider, Context } = await import(
+    /* @vite-ignore */ `${output}/index.js`
+  );
+  const values: Signal<string>[] = [];
+  const lifecycle: string[] = [];
+  @Component({
+    selector: 'kept-context-child',
+    standalone: true,
+    imports: [SYMBIOTE_ELEMENTS],
+    template: '<view testID="descendant" />',
+  })
+  class Child {
+    constructor() {
+      lifecycle.push('created');
+      values.push(Context.read());
+    }
+    ngOnDestroy() {
+      lifecycle.push('destroyed');
+    }
+  }
+  const current = signal('first');
+  const ready = signal(false);
+  @Component({
+    selector: 'kept-context-host',
+    standalone: true,
+    imports: [Provider, Child],
+    template:
+      '<Provider [value]="current()" [ready]="ready()"><ng-template><kept-context-child /></ng-template></Provider>',
+  })
+  class Host {
+    readonly current = current;
+    readonly ready = ready;
+  }
+  registerComposedComponent('kept-context-host');
+  const live = createLiveTree(installRecordingFabric());
+  const root = 91_650;
+  mount(root, Host);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(lifecycle).toEqual([]);
+    ready.set(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(values).toHaveLength(1);
+    expect(values[0]()).toBe('first');
+    current.set('second');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(values[0]()).toBe('second');
+    const parent = live.findAllLive(
+      live.appRoot(),
+      node => node.props.testID === 'parent',
+    )[0];
+    expect(parent).toBeDefined();
+    expect(
+      live.findAllLive(
+        parent.handle,
+        node => node.props.testID === 'descendant',
+      ),
+    ).toHaveLength(1);
+    ready.set(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(lifecycle).toEqual(['created', 'destroyed']);
+  } finally {
+    unmount(root);
+  }
 });
 it('renders children into a portal container', () => {
   const port = portSource(

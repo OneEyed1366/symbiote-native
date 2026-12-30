@@ -1,9 +1,33 @@
 // What an element a render prop or a helper handed back is, as the descriptor the outlet draws
-import { TemplateRef } from '@angular/core';
+import { InjectionToken, TemplateRef } from '@angular/core';
+import type { WritableSignal } from '@angular/core';
 import type { DescriptorOutlet } from '@symbiote-native/angular';
 import { indexDrawnChildren } from './children';
 import { isDrawnElement } from './ported-component';
 import type { IDrawn } from './ported-component';
+const KEPT_PROVIDER = Symbol.for('symbiote.migrator.kept-context-provider');
+export const PROJECTED_SLOT = Symbol('projected children');
+type IProjection = { attach: (node: unknown) => void; found: boolean };
+export type IKeptProvider = {
+  readonly token: InjectionToken<unknown>;
+  readonly fallback: unknown;
+  readonly slot: (
+    slots: Map<InjectionToken<unknown>, WritableSignal<unknown>>,
+  ) => WritableSignal<unknown>;
+};
+function isDrawnProvider(value: unknown): value is IKeptProvider {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    KEPT_PROVIDER in value &&
+    'token' in value &&
+    value.token instanceof InjectionToken &&
+    'fallback' in value &&
+    'slot' in value &&
+    typeof value.slot === 'function'
+  );
+}
+type IProvide = (provider: IKeptProvider, value: unknown) => void;
 
 type IResolve = (element: IDrawn, path: string) => IDescriptor | undefined;
 
@@ -14,15 +38,25 @@ function childrenOf(
   inside: unknown,
   path: string,
   resolve?: IResolve,
+  provide?: IProvide,
 ): (IDescriptor | string)[] {
   if (Array.isArray(inside)) {
     return [...indexDrawnChildren(inside)].flatMap(([key, item]) =>
-      childrenOf(item, `${path}/${JSON.stringify(key)}`, resolve),
+      childrenOf(item, `${path}/${JSON.stringify(key)}`, resolve, provide),
     );
   }
   if (typeof inside === 'string' || typeof inside === 'number')
     return [String(inside)];
-  const element = drawnDescriptor(inside, resolve, path);
+  if (isDrawnElement(inside) && isDrawnProvider(inside.type)) {
+    provide?.(inside.type, inside.props.value);
+    return childrenOf(
+      inside.children ?? inside.props.children,
+      path,
+      resolve,
+      provide,
+    );
+  }
+  const element = drawnDescriptor(inside, resolve, path, provide);
   return element === undefined ? [] : [element];
 }
 
@@ -31,9 +65,23 @@ export function drawnDescriptor(
   drawn: unknown,
   resolve?: IResolve,
   path = '',
+  provide?: IProvide,
 ): IDescriptor | undefined {
   if (!isDrawnElement(drawn)) return undefined;
   const { type, props, children } = drawn;
+  if (isDrawnProvider(type)) {
+    provide?.(type, props.value);
+    const nodes = childrenOf(
+      children ?? props.children,
+      path,
+      resolve,
+      provide,
+    );
+    if (nodes.length === 0) return undefined;
+    if (nodes.length !== 1 || typeof nodes[0] === 'string')
+      throw new Error('a root provider needs one view');
+    return nodes[0];
+  }
   if (typeof type !== 'string') {
     if (!resolve) throw new Error('a component needs a class owner');
     return resolve(drawn, path);
@@ -45,7 +93,7 @@ export function drawnDescriptor(
     type,
     props: own,
     key,
-    children: childrenOf(children ?? inProps, branch, resolve),
+    children: childrenOf(children ?? inProps, branch, resolve, provide),
   };
 }
 

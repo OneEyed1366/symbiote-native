@@ -112,7 +112,6 @@ function memberTag(
   target?: IPortTarget,
 ): Expression | undefined {
   if (!t.isJSXMemberExpression(name)) return;
-  if (name.property.name === PROVIDER && target === PORT_TARGET.angular) return;
   let object: Expression | undefined;
   if (t.isJSXMemberExpression(name.object))
     object = memberTag(name.object, react);
