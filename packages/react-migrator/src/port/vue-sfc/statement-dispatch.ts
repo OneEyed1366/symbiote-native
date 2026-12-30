@@ -4,7 +4,13 @@ import type { Statement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
-import { isHookName } from '../react-shapes.ts';
+import {
+  isHookName,
+  isWrapperCall,
+  unwrapComponent,
+  type IReactBindings,
+} from '../react-shapes.ts';
+import { assignedComponent } from '../assigned-component.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { rewriteComposable } from './composables.ts';
 import { rewriteStoreFactory } from './external-store.ts';
@@ -97,6 +103,31 @@ export function dropComponentStatic(
   return [`${member} is the export ${targetName}`];
 }
 
+export function isHeadlessComponentFactory(
+  declaration: NodePath<Statement>,
+  react: IReactBindings,
+): declaration is NodePath<import('@babel/types').FunctionDeclaration> {
+  if (!declaration.isFunctionDeclaration()) return false;
+  const last = declaration.get('body').get('body').at(-1);
+  if (!last?.isReturnStatement()) return false;
+  const argument = last.get('argument');
+  if (!argument.isExpression()) return false;
+  const target = assignedComponent(argument, declaration);
+  if (!target.isCallExpression() || !isWrapperCall(target.node, react))
+    return false;
+  const inner = unwrapComponent(target, react);
+  if (inner === null) return false;
+  const innerBody = inner.get('body');
+  const innerLast = innerBody.isBlockStatement()
+    ? innerBody.node.body.at(-1)
+    : null;
+  return Boolean(
+    innerLast &&
+    t.isReturnStatement(innerLast) &&
+    t.isNullLiteral(innerLast.argument),
+  );
+}
+
 // A hook, a factory, or markup no rule takes: kept apart so `portStatement` reads as its steps
 export function portByShape(
   declaration: NodePath<Statement>,
@@ -115,6 +146,8 @@ export function portByShape(
     return [];
   }
   if (!holdsJsx) {
+    if (isHeadlessComponentFactory(declaration, react))
+      return run.portFactory(declaration, rules, factorySource);
     if (declaration.isFunctionDeclaration())
       rewriteStoreFactory(declaration, rules);
     return [];

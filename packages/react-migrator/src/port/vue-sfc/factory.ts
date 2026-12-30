@@ -10,9 +10,11 @@ import type {
   TSTypeAnnotation,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { assignedComponent } from '../assigned-component.ts';
 import { shorthandProperty } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
-import { unwrapComponent } from '../react-shapes.ts';
+import { isDisplayNameBlock, unwrapComponent } from '../react-shapes.ts';
+import { retypeReact } from '../react-types.ts';
 import {
   VUE_REF_NOTE,
   blockBody,
@@ -21,6 +23,7 @@ import {
 } from './component.ts';
 import { VUE_API, rewriteComponentHooks } from './hooks.ts';
 import type { IHookRules } from './hooks.ts';
+import { declareHandle } from './imperative-handle.ts';
 import { attributeValue, hasRefAttribute, spreadsName } from './template.ts';
 
 const ATTRS = 'attrs';
@@ -152,29 +155,77 @@ export function refuseLostRef(
   refuse('a ref forwarded by a factory that spreads no props');
 }
 
+type IComponentFactoryOptions = {
+  allowsChildren?: boolean;
+  allowsNull?: boolean;
+  preservesParamTypes?: boolean;
+};
+
 // Props taken whole reach the wrapped component as `attrs`, since the factory declares no props
 // The wrapped element takes the factory's slots, as React hands it the `children` inside props
 export function portComponentFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
+  options: IComponentFactoryOptions = {},
 ): string[] {
-  const { returned, props, refName, body } = factoryComponent(fn, rules);
-  if (props !== undefined) body.scope.rename(props.name, ATTRS);
-  const { innerReturn, element, tagName, isIntrinsic } = factoryElement(body);
-  const tag = isIntrinsic ? t.stringLiteral(tagName) : t.identifier(tagName);
-  const renderArgs = [
-    tag,
-    t.objectExpression(renderProps(element, refName)),
-    t.identifier(SLOTS),
-  ];
-  const render = t.arrowFunctionExpression(
-    [],
-    t.callExpression(t.identifier(VUE_API.h), renderArgs),
+  const { returned, inner, props, refName, body } = factoryComponent(
+    fn,
+    rules,
+    options.preservesParamTypes
+      ? argument => assignedComponent(argument, fn)
+      : undefined,
   );
+  if (props !== undefined) body.scope.rename(props.name, ATTRS);
+  const innerReturn = soleReturn(body);
+  const isHeadless =
+    options.allowsNull === true && t.isNullLiteral(innerReturn.node.argument);
+  const handleProps = { refName };
+  let render: ReturnType<typeof t.arrowFunctionExpression>;
+  if (isHeadless) {
+    render = t.arrowFunctionExpression([], t.nullLiteral());
+  } else {
+    const { element, tagName, isIntrinsic } = factoryElement(
+      body,
+      options.allowsChildren ? { allowsChildren: true } : undefined,
+    );
+    const tag = isIntrinsic ? t.stringLiteral(tagName) : t.identifier(tagName);
+    const renderArgs = [
+      tag,
+      t.objectExpression(renderProps(element, handleProps.refName)),
+      t.identifier(SLOTS),
+    ];
+    render = t.arrowFunctionExpression(
+      [],
+      t.callExpression(t.identifier(VUE_API.h), renderArgs),
+    );
+  }
   innerReturn.replaceWith(t.returnStatement(render));
+  const handle =
+    isHeadless && refName !== null
+      ? declareHandle(inner, body, handleProps, {
+          rules,
+          handOut: exposed => [
+            t.expressionStatement(
+              t.callExpression(t.identifier('expose'), [
+                t.identifier(exposed.name),
+              ]),
+            ),
+          ],
+        })
+      : null;
   rewriteComponentHooks(body, rules);
-  defineFactoryComponent({ fn, returned, setupBody: body.node, rules });
-  return refName === null ? [] : [VUE_REF_NOTE];
+  for (const step of fn.get('body').get('body'))
+    if (options.preservesParamTypes && isDisplayNameBlock(step.node))
+      step.remove();
+  defineFactoryComponent({
+    fn,
+    returned,
+    setupBody: body.node,
+    rules,
+    hasExpose: handle !== null,
+    preservesParamTypes: options.preservesParamTypes === true,
+  });
+  return handleProps.refName === null && handle === null ? [] : [VUE_REF_NOTE];
 }
 
 type IFactoryParts = {
@@ -182,6 +233,8 @@ type IFactoryParts = {
   returned: NodePath<Expression | null | undefined>;
   setupBody: BlockStatement;
   rules: IHookRules;
+  hasExpose?: boolean;
+  preservesParamTypes?: boolean;
 };
 
 // The factory returns `defineComponent({ setup })` and takes and returns a Vue `Component`
@@ -190,11 +243,12 @@ function defineFactoryComponent({
   returned,
   setupBody,
   rules,
+  hasExpose = false,
+  preservesParamTypes = false,
 }: IFactoryParts): void {
-  const context = t.objectPattern([
-    shorthandProperty(ATTRS),
-    shorthandProperty(SLOTS),
-  ]);
+  const contextProps = [shorthandProperty(ATTRS), shorthandProperty(SLOTS)];
+  if (hasExpose) contextProps.push(shorthandProperty('expose'));
+  const context = t.objectPattern(contextProps);
   const setup = t.objectMethod(
     'method',
     t.identifier('setup'),
@@ -209,8 +263,12 @@ function defineFactoryComponent({
     t.tsTypeAnnotation(t.tsTypeReference(t.identifier(VUE_API.component)));
   fn.node.typeParameters = null;
   fn.node.returnType = componentType();
-  for (const param of fn.node.params) {
-    if (t.isIdentifier(param)) param.typeAnnotation = componentType();
+  if (preservesParamTypes) {
+    retypeReact(fn, rules.react, () => VUE_API.component);
+  } else {
+    for (const param of fn.node.params) {
+      if (t.isIdentifier(param)) param.typeAnnotation = componentType();
+    }
   }
   for (const api of [VUE_API.defineComponent, VUE_API.h, VUE_API.component])
     rules.vueApis.add(api);

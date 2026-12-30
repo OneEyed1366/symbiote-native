@@ -4,6 +4,7 @@ import { babelTypes as t } from '../../source-graph.ts';
 import { restAttributes } from '../codegen.ts';
 import { portNestedFactory } from './nested-factory.ts';
 import { refuse } from '../ledger.ts';
+import { isHeadlessComponentFactory } from './statement-dispatch.ts';
 import {
   factoryParts,
   textRender,
@@ -105,14 +106,42 @@ function defineTextFactory(local: ITextFactory, rules: IHookRules) {
   );
 }
 
+function isPropsChildrenPass(
+  element: import('@babel/types').JSXElement,
+  props: import('@babel/types').Identifier | undefined,
+): boolean {
+  if (!props) return false;
+  const children = t.react.buildChildren(element);
+  if (children.length !== 1) return false;
+  const [child] = children;
+  return (
+    t.isMemberExpression(child, { computed: false }) &&
+    t.isIdentifier(child.object, { name: props.name }) &&
+    t.isIdentifier(child.property, { name: 'children' })
+  );
+}
+
 export function portVueFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
 ): string[] {
+  if (isHeadlessComponentFactory(fn, rules.react)) {
+    return portComponentFactory(fn, rules, {
+      allowsNull: true,
+      preservesParamTypes: true,
+    });
+  }
   const parts = factoryParts(fn, rules, { allowsChildren: true });
   const { local, view } = parts;
-  if (view.element.children.length > 0)
+  if (view.element.children.length > 0) {
+    if (isPropsChildrenPass(view.element, parts.wrapper.props)) {
+      return portComponentFactory(fn, rules, {
+        allowsChildren: true,
+        preservesParamTypes: true,
+      });
+    }
     return portNestedFactory(fn, parts, rules);
+  }
   if (!local) return portComponentFactory(fn, rules);
   defineTextFactory(local, rules);
   return [VUE_REF_NOTE];

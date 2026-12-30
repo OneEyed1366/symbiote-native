@@ -512,7 +512,20 @@ export function lowerMembers(
     MemberExpression(path) {
       const name = thisMemberName(path.node);
       const member = name && members.get(name);
-      if (member) path.replaceWith(readOf(member));
+      if (!member) return;
+      const bindMember = path.parentPath;
+      const bindCall = bindMember?.parentPath;
+      const isSelfBind =
+        isCalled(member) &&
+        bindMember?.isMemberExpression({ computed: false }) &&
+        bindMember.node.object === path.node &&
+        t.isIdentifier(bindMember.node.property, { name: 'bind' }) &&
+        bindCall?.isCallExpression() &&
+        bindCall.node.callee === bindMember.node &&
+        bindCall.node.arguments.length === 1 &&
+        t.isThisExpression(bindCall.node.arguments[0]);
+      if (isSelfBind) bindCall.replaceWith(readOf(member));
+      else path.replaceWith(readOf(member));
     },
   });
   const all = [...members.values()];

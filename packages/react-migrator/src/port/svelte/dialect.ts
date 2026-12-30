@@ -200,6 +200,19 @@ export function svelteSfcDialect(): ISfcDialect {
         `${pad}{/if}`,
       ];
     },
+    each: ({ lines, item, list, key, host, depth }) => {
+      const listName = host.hoist(
+        host.body.scope.generateUid('items'),
+        t.callExpression(t.identifier('$derived'), [list]),
+      );
+      const keyPart = key === null ? '' : ` (${expressionCode(key)})`;
+      const pad = INDENT.repeat(depth);
+      return [
+        `${pad}{#each ${listName} as ${item}${keyPart}}`,
+        ...lines.map(line => `${INDENT}${line}`),
+        `${pad}{/each}`,
+      ];
+    },
     text: code => `{${code}}`,
     jsxAttribute: (name, value, host) =>
       lowerSvelteScrollRenderer(name, value, host, needs.snippets) ??

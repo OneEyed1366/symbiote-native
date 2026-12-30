@@ -7,7 +7,8 @@ import type {
   JSXExpressionContainer,
   Node,
 } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, traverse } from '../../source-graph.ts';
+import { shorthandProperty } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import { containsJsx } from '../react-shapes.ts';
 import { isLocalRenderCall, isRenderPropValue } from './render-prop.ts';
@@ -165,6 +166,117 @@ function renderConditional(
   return withCondition(branches, condition, host, depth);
 }
 
+function rewriteBoundRefs(
+  expression: Expression,
+  bound: ReadonlySet<string>,
+  itemName: string,
+): Expression {
+  const statement = t.expressionStatement(expression);
+  const wrapped = t.file(t.program([statement]));
+  traverse(wrapped, {
+    TSType: path => path.skip(),
+    Identifier(path) {
+      if (!bound.has(path.node.name) || !path.isReferencedIdentifier()) return;
+      if (path.scope.hasBinding(path.node.name)) return;
+      if (path.parentPath?.isObjectProperty({ shorthand: true })) {
+        path.parentPath.node.shorthand = false;
+      }
+      path.replaceWith(
+        t.memberExpression(
+          t.identifier(itemName),
+          t.identifier(path.node.name),
+        ),
+      );
+      path.skip();
+    },
+  });
+  return statement.expression;
+}
+
+function mappedItemObject(bound: ReadonlySet<string>) {
+  return t.objectExpression([...bound].map(shorthandProperty));
+}
+
+function unpackMapCallback(callback: Node) {
+  if (!t.isArrowFunctionExpression(callback)) return null;
+  const bound = new Set<string>();
+  for (const param of callback.params) {
+    if (!t.isIdentifier(param)) return null;
+    bound.add(param.name);
+  }
+  const params = callback.params.map(p => t.cloneNode(p, true));
+  if (t.isJSXElement(callback.body)) {
+    return {
+      bound,
+      element: t.cloneNode(callback.body, true),
+      callback: t.arrowFunctionExpression(params, mappedItemObject(bound)),
+    };
+  }
+  if (!t.isBlockStatement(callback.body)) return null;
+  const stmts = callback.body.body;
+  const last = stmts.at(-1);
+  if (!t.isReturnStatement(last) || !t.isJSXElement(last.argument)) return null;
+  if (stmts.slice(0, -1).some(s => t.isReturnStatement(s))) return null;
+  for (const stmt of stmts.slice(0, -1)) {
+    if (!t.isVariableDeclaration(stmt)) continue;
+    for (const decl of stmt.declarations) {
+      if (t.isIdentifier(decl.id)) bound.add(decl.id.name);
+    }
+  }
+  const clonedBody = t.cloneNode(callback.body, true);
+  const clonedLast = clonedBody.body.at(-1);
+  if (t.isReturnStatement(clonedLast))
+    clonedLast.argument = mappedItemObject(bound);
+  return {
+    bound,
+    element: t.cloneNode(last.argument, true),
+    callback: t.arrowFunctionExpression(params, clonedBody),
+  };
+}
+
+function renderMapList(
+  expression: Expression,
+  host: ITemplateHost,
+  depth: number,
+  condition: string | null,
+): string[] | null {
+  const each = host.dialect.each;
+  if (!each || !t.isCallExpression(expression)) return null;
+  const { callee } = expression;
+  if (
+    !t.isMemberExpression(callee, { computed: false }) ||
+    !t.isIdentifier(callee.property, { name: 'map' })
+  )
+    return null;
+  const unpacked = unpackMapCallback(expression.arguments[0]);
+  if (unpacked === null) return null;
+  const { bound, element, callback } = unpacked;
+  const item = host.body.scope.generateUid('item');
+  const { attributes } = element.openingElement;
+  const keyIndex = attributes.findIndex(
+    attr =>
+      t.isJSXAttribute(attr) &&
+      t.isJSXIdentifier(attr.name, { name: KEY_PROP }),
+  );
+  const removedKey = keyIndex === -1 ? null : attributes.splice(keyIndex, 1)[0];
+  const rawKey = t.isJSXAttribute(removedKey)
+    ? attributeValue(removedKey)
+    : null;
+  const key = rawKey === null ? null : rewriteBoundRefs(rawKey, bound, item);
+  rewriteBoundRefs(element, bound, item);
+  const list = t.callExpression(
+    t.memberExpression(t.cloneNode(callee.object, true), t.identifier('map')),
+    [callback],
+  );
+  const lines = renderElement(element, { ...host, loopItem: item }, depth);
+  return withCondition(
+    each({ lines, item, list, key, host, depth }),
+    condition,
+    host,
+    depth,
+  );
+}
+
 function renderExpression(
   expression: Expression,
   host: ITemplateHost,
@@ -183,6 +295,8 @@ function renderExpression(
       expressionCode(expression.left),
     );
   }
+  const mapped = renderMapList(expression, host, depth, condition);
+  if (mapped !== null) return mapped;
   if (isNamed(expression, host.childrenName)) {
     return withCondition(
       [`${INDENT.repeat(depth)}${host.slot()}`],

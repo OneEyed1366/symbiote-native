@@ -38,6 +38,15 @@ export type ITag =
 
 export type IElementTag = Exclude<ITag, { kind: typeof TAG_KIND.provider }>;
 
+type IEachInput = {
+  lines: string[];
+  item: string;
+  list: Expression;
+  key: Expression | null;
+  host: ITemplateHost;
+  depth: number;
+};
+
 // How a template language spells what JSX means
 export type ITemplateDialect = {
   // Set for Vue, where `children` is no binding of the script
@@ -51,6 +60,7 @@ export type ITemplateDialect = {
     render: (value: Expression, innerDepth: number) => string[],
   ) => string[] | null;
   conditional: (lines: string[], condition: string, depth: number) => string[];
+  each?: (input: IEachInput) => string[];
   // The lines drawing the element `code` evaluates to, nothing while it is none
   node: (code: string, host: ITemplateHost) => string[];
   rendersExplicitChildren?: (tag: IElementTag) => boolean;
@@ -91,6 +101,8 @@ export type ITemplateHost = {
   localRefs: ReadonlySet<string>;
   // Local ref box that took a merged forwarded ref, so the host tag also forwards attachments
   mergedRef?: string | null;
+  // Active loop variable name inside `.map()` bodies so event handlers stay inline
+  loopItem?: string;
   // The copied helpers the component imports, for a template line that calls one
   runtime: Set<IPortRuntime>;
   // The line rendering the children, noted so the props pattern takes them

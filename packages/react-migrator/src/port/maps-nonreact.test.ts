@@ -447,4 +447,29 @@ describe('maps non-React refusal fixes', () => {
     expect(statusOf(ported, 'GeoList')).toBe('ported');
     expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
   }, 60_000);
+
+  it('lowers block-body mapped component lists in vue-sfc and svelte templates', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        'const Row = (props: { label: string; onPress?: () => void }) => <View testID={props.label} />;',
+        'export function GeoList({ items, onPick }: { items: string[]; onPick?: (item: string) => void }) {',
+        '  return (',
+        '    <React.Fragment>',
+        '      {items.map((item, index) => {',
+        '        const label = item.toUpperCase();',
+        '        return <Row key={index} label={label} onPress={() => onPick && onPick(item)} />;',
+        '      })}',
+        '    </React.Fragment>',
+        '  );',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of [PORT_TARGET.vueSfc, PORT_TARGET.svelte]) {
+      const ported = portSource(`maps-map-list-${target}`, files, target);
+      expect(statusOf(ported, 'GeoList'), target).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 60_000);
 });

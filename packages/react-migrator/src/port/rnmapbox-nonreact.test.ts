@@ -694,4 +694,151 @@ export const Two = () => (
     expect(refusalsOf(ported)).toEqual([]);
     expect(typecheckPort(ported.outDir, 'svelte')).toEqual([]);
   });
+
+  it('lowers this.<method>.bind(this) in class components across targets', () => {
+    const files = {
+      'index.ts': `export { default as ImagesBind } from './ImagesBind';`,
+      'ImagesBind.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+class ImagesBind extends React.PureComponent<{ onMissing?: (key: string) => void }> {
+  _onMissing(event: { nativeEvent?: { key?: string } }) {
+    this.props.onMissing?.(event.nativeEvent?.key ?? '');
+  }
+  render() {
+    const props = {
+      onTouchEnd: () => this._onMissing({}),
+      onLayout: this._onMissing.bind(this),
+    };
+    return <View {...props} />;
+  }
+}
+export default ImagesBind;
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-class-bind-${target}`, files, target);
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('lowers a component factory passing props.children to a child element in vue targets', () => {
+    const files = {
+      'index.ts': `export { VectorSource } from './tileSources';`,
+      'tileSources.tsx': `
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+
+type SourceProps = {
+  id: string;
+  spec: { type: string };
+  children?: ReactNode;
+};
+
+const Source = (_props: SourceProps) => <View />;
+
+function createTileSource(type: 'vector' | 'raster', displayName: string) {
+  const TileSource = (props: { id: string; children?: ReactNode }) => {
+    const spec = { type };
+    return (
+      <Source id={props.id} spec={spec}>
+        {props.children}
+      </Source>
+    );
+  };
+  TileSource.displayName = displayName;
+  return TileSource;
+}
+
+export const VectorSource = createTileSource('vector', 'VectorSource');
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx'] as const) {
+      const ported = portSource(
+        `rnmapbox-tile-source-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      if (target === 'vue-sfc') {
+        expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+      }
+    }
+  });
+
+  it('lowers a headless memo component factory in vue and solid targets', () => {
+    const files = {
+      'index.ts': `export { Light } from './styleObjects';`,
+      'styleObjects.tsx': `
+import { memo, useEffect } from 'react';
+
+type StyleProps = { color?: string };
+
+function createStyleObject(kind: 'light' | 'rain', displayName: string) {
+  const Component = memo((props: StyleProps) => {
+    useEffect(() => {
+      void kind;
+      void props.color;
+    }, [props.color]);
+    return null;
+  });
+  Component.displayName = displayName;
+  return Component;
+}
+
+export const Light = createStyleObject('light', 'Light');
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx', 'solid'] as const) {
+      const ported = portSource(
+        `rnmapbox-style-object-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('lowers a headless forwardRef component factory with state and imperative handle in vue targets', () => {
+    const files = {
+      'index.ts': `export { createLayer } from './AbstractLayer';`,
+      'AbstractLayer.tsx': `
+import { forwardRef, useImperativeHandle, useState } from 'react';
+
+type LayerProps = { id: string };
+type LayerRef = { setNativeProps: (next: Partial<LayerProps>) => void };
+
+export function createLayer(type: 'fill' | 'line', displayName: string) {
+  const Layer = forwardRef<LayerRef, LayerProps>((props, ref) => {
+    const [nativeProps, setNativeProps] = useState<Partial<LayerProps>>({});
+    useImperativeHandle(ref, () => ({
+      setNativeProps: (next) =>
+        setNativeProps((previous) => ({ ...previous, ...next })),
+    }));
+    void type;
+    void props.id;
+    void nativeProps;
+    return null;
+  });
+  Layer.displayName = displayName;
+  return Layer;
+}
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx'] as const) {
+      const ported = portSource(
+        `rnmapbox-create-layer-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+    const solidPort = portSource('rnmapbox-create-layer-solid', files, 'solid');
+    expect(refusalsOf(solidPort)).toEqual([
+      'createLayer: useImperativeHandle outside a top-level declaration',
+    ]);
+  });
 });

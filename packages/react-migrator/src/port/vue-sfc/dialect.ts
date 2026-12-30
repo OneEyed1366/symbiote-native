@@ -134,80 +134,107 @@ function conditional(
   ];
 }
 
-export const vueSfcDialect = (): ISfcDialect => ({
-  extension: '.vue',
-  isTemplateUnwrapping: true,
-  isTyped: true,
-  scriptTag: '<script setup lang="ts">',
-  moduleScriptTag: '<script lang="ts">',
-  reactivity: vueReactivity,
-  propsLine,
-  notes,
-  isRefRootOnly: true,
-  isChildrenSlot: true,
-  handOut: handle => [
-    t.expressionStatement(
-      t.callExpression(t.identifier(DEFINE_EXPOSE), [
-        t.identifier(handle.name),
-      ]),
-    ),
-  ],
-  importLines: (apis, typeNames) => {
-    const used = new Set(
-      [...apis].filter(name => !VUE_TYPE_APIS.has(name) || typeNames.has(name)),
-    );
-    return frameworkImportLines(used, VUE_TYPE_APIS, SFC_VUE_MODULE);
-  },
-  slot: () => '<slot />',
-  nodeTypes: [VUE_API.vnode, VUE_API.vnodeChild],
-  rendersExplicitChildren: () => true,
-  node: (code, host) => {
-    host.runtime.add(PORT_RUNTIME.drawNode);
-    return [`<${PORT_RUNTIME.drawNode} :value=${quotedCode(code)} />`];
-  },
-  conditional,
-  text: code => `{{ ${code} }}`,
-  attribute: (name, value, host) => {
-    if (t.isStringLiteral(value) && name !== KEY_PROP)
-      return `${name}=${quotedText(value.value)}`;
-    // `@event="flag ? a : b"` returns the handler without calling it
-    if (
-      EVENT_PROP.test(name) &&
-      (t.isIdentifier(value) || isFunctionValue(value))
-    ) {
-      const handler = isFunctionValue(value)
-        ? host.hoist(name, value)
-        : expressionCode(value);
-      return `@${kebab(name.slice(2)).slice(1)}=${quotedCode(handler)}`;
-    }
-    return `:${name}=${quotedCode(expressionCode(value))}`;
-  },
-  // On a native tag a Vue function ref gets a loose node, which the copied guard narrows
-  hostRef: (name, host) => {
-    host.runtime.add(PORT_RUNTIME.hostInstance);
-    const stored = `${PORT_RUNTIME.hostInstance}(node) ?? null`;
-    return `:ref="(node: unknown) => { ${name}.current = ${stored}; }"`;
-  },
-  // The rest of the props reaches the root through Vue's attribute fallthrough
-  spread: (code, isRest) => (isRest ? null : `v-bind=${quotedCode(code)}`),
-  restAttrs: '$attrs',
-  element: (element, tag, host) => {
-    const isNative = tag.kind === TAG_KIND.native;
-    // A handler on a native view gets no type from the tag, so the spec's is written on it
-    if (isNative && tag.propsType) typeHandlers(element, tag.propsType);
-    const name = isNative
-      ? `component :is="${host.hoist(
-          host.body.scope.generateUid('nativeView'),
-          t.stringLiteral(tag.viewName),
-        )}"`
-      : tag.name;
-    return {
-      open: `${name}${renderAttributes(element, host)}`,
-      close: isNative ? 'component' : tag.name,
-    };
-  },
-  wrap: lines =>
-    lines.length === 0
-      ? ''
-      : ['<template>', ...lines, '</template>', ''].join('\n'),
-});
+export const vueSfcDialect = (): ISfcDialect => {
+  let apis: Set<import('./hooks.ts').IVueApi> | null = null;
+  return {
+    extension: '.vue',
+    isTemplateUnwrapping: true,
+    isTyped: true,
+    scriptTag: '<script setup lang="ts">',
+    moduleScriptTag: '<script lang="ts">',
+    reactivity: nextApis => {
+      apis = nextApis;
+      return vueReactivity(nextApis);
+    },
+    propsLine,
+    notes,
+    isRefRootOnly: true,
+    isChildrenSlot: true,
+    handOut: handle => [
+      t.expressionStatement(
+        t.callExpression(t.identifier(DEFINE_EXPOSE), [
+          t.identifier(handle.name),
+        ]),
+      ),
+    ],
+    importLines: (usedApis, typeNames) => {
+      const used = new Set(
+        [...usedApis].filter(
+          name => !VUE_TYPE_APIS.has(name) || typeNames.has(name),
+        ),
+      );
+      return frameworkImportLines(used, VUE_TYPE_APIS, SFC_VUE_MODULE);
+    },
+    slot: () => '<slot />',
+    nodeTypes: [VUE_API.vnode, VUE_API.vnodeChild],
+    rendersExplicitChildren: () => true,
+    node: (code, host) => {
+      host.runtime.add(PORT_RUNTIME.drawNode);
+      return [`<${PORT_RUNTIME.drawNode} :value=${quotedCode(code)} />`];
+    },
+    conditional,
+    each: ({ lines, item, list, key, host, depth }) => {
+      apis?.add(VUE_API.computed);
+      const listName = host.hoist(
+        host.body.scope.generateUid('items'),
+        t.callExpression(t.identifier(VUE_API.computed), [
+          t.arrowFunctionExpression([], list),
+        ]),
+      );
+      const keyAttr =
+        key === null ? '' : ` :key=${quotedCode(expressionCode(key))}`;
+      const directive = ` v-for="${item} in ${listName}"${keyAttr}`;
+      const [only] = lines;
+      if (lines.length === 1 && only !== undefined && OPENING_TAG.test(only)) {
+        return [only.replace(OPENING_TAG, `$1${directive}`)];
+      }
+      const pad = INDENT.repeat(depth);
+      return [`${pad}<template${directive}>`, ...lines, `${pad}</template>`];
+    },
+    text: code => `{{ ${code} }}`,
+    attribute: (name, value, host) => {
+      if (t.isStringLiteral(value) && name !== KEY_PROP)
+        return `${name}=${quotedText(value.value)}`;
+      // `@event="flag ? a : b"` returns the handler without calling it
+      if (
+        EVENT_PROP.test(name) &&
+        (t.isIdentifier(value) || isFunctionValue(value))
+      ) {
+        const handler =
+          isFunctionValue(value) && host.loopItem === undefined
+            ? host.hoist(name, value)
+            : expressionCode(value);
+        return `@${kebab(name.slice(2)).slice(1)}=${quotedCode(handler)}`;
+      }
+      return `:${name}=${quotedCode(expressionCode(value))}`;
+    },
+    // On a native tag a Vue function ref gets a loose node, which the copied guard narrows
+    hostRef: (name, host) => {
+      host.runtime.add(PORT_RUNTIME.hostInstance);
+      const stored = `${PORT_RUNTIME.hostInstance}(node) ?? null`;
+      return `:ref="(node: unknown) => { ${name}.current = ${stored}; }"`;
+    },
+    // The rest of the props reaches the root through Vue's attribute fallthrough
+    spread: (code, isRest) => (isRest ? null : `v-bind=${quotedCode(code)}`),
+    restAttrs: '$attrs',
+    element: (element, tag, host) => {
+      const isNative = tag.kind === TAG_KIND.native;
+      // A handler on a native view gets no type from the tag, so the spec's is written on it
+      if (isNative && tag.propsType) typeHandlers(element, tag.propsType);
+      const name = isNative
+        ? `component :is="${host.hoist(
+            host.body.scope.generateUid('nativeView'),
+            t.stringLiteral(tag.viewName),
+          )}"`
+        : tag.name;
+      return {
+        open: `${name}${renderAttributes(element, host)}`,
+        close: isNative ? 'component' : tag.name,
+      };
+    },
+    wrap: lines =>
+      lines.length === 0
+        ? ''
+        : ['<template>', ...lines, '</template>', ''].join('\n'),
+  };
+};
