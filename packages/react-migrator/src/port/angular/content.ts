@@ -120,8 +120,18 @@ export function usesHostElements({ parts }: IContent): boolean {
 }
 
 // Whether a name is drawn by an outlet below, which the class imports and its setup feeds
-export const usesValues = ({ parts }: IContent): boolean =>
-  parts.some(each => isValue(each) || partContents(each).some(usesValues));
+export const usesMappedChildren = ({ parts }: IContent): boolean =>
+  parts.some(
+    each =>
+      (each !== SLOT && 'outlet' in each && each.hasListChild === true) ||
+      partContents(each).some(usesMappedChildren),
+  );
+
+export const usesValues = (content: IContent): boolean =>
+  usesMappedChildren(content) ||
+  content.parts.some(
+    each => isValue(each) || partContents(each).some(usesValues),
+  );
 
 // Whether a view below is written with the directive that sets its props
 export const usesHostProps = (content: IContent): boolean =>
@@ -266,7 +276,10 @@ const hasDynamicContent = (part: IDrawn): boolean =>
     part.content.text !== undefined);
 
 // The lines a class takes for its content: in `imports`, in the decorator, and as members
-function destroyLines(holders: readonly IRefHolder[]): string[] {
+function destroyLines(
+  holders: readonly IRefHolder[],
+  hasMappedChildren: boolean,
+): string[] {
   const destroy = holders.flatMap(each => {
     if (each.isDynamic)
       return [`    this.handOver(this.scope.${each.key}Ref(), null);`];
@@ -274,6 +287,7 @@ function destroyLines(holders: readonly IRefHolder[]): string[] {
       ? [`    this.${each.key} = undefined;`]
       : [];
   });
+  if (hasMappedChildren) destroy.push('    this.clearMappedViews();');
   return destroy.length === 0
     ? []
     : ['  ngOnDestroy(): void {', ...destroy, '  }'];
@@ -296,7 +310,9 @@ function rootRefLines(root: IRoot): string[] {
   const projected = drawnIn(root.content, part =>
     hasDynamicContent(part) ? [part.key] : [],
   );
+  const hasMappedChildren = usesMappedChildren(root.content);
   const sync = [
+    ...(hasMappedChildren ? ['    this.pruneMappedViews();'] : []),
     ...chosen.map(({ key }) => `    this.${key}Sync();`),
     ...localOutletRefKeys(root.content).map(key => `    this.${key}Sync();`),
     ...projected.map(key => `    this.${key}View?.detectChanges();`),
@@ -315,7 +331,37 @@ function rootRefLines(root: IRoot): string[] {
     ...holders.flatMap(refLines),
     ...localOutletRefKeys(root.content).flatMap(localOutletRefLines),
     ...check,
-    ...destroyLines(holders),
+    ...destroyLines(holders, hasMappedChildren),
+  ];
+}
+
+function mappedProjectionLines(): string[] {
+  return [
+    `  @ViewChildren('mappedContent') mappedTemplates?: import('@angular/core').QueryList<TemplateRef<unknown>>;`,
+    `  private readonly mappedViews = new Map<TemplateRef<unknown>, { view: ReturnType<TemplateRef<unknown>['createEmbeddedView']>; nodes: NgComponentOutlet['ngComponentOutletContent'] }>();`,
+    '  readonly mappedValues = shownValue;',
+    `  mappedContentFor(template: TemplateRef<unknown>): NgComponentOutlet['ngComponentOutletContent'] {`,
+    '    let entry = this.mappedViews.get(template);',
+    '    if (!entry) {',
+    '      const view = template.createEmbeddedView({});',
+    '      view.detectChanges();',
+    '      entry = { view, nodes: [view.rootNodes] };',
+    '      this.mappedViews.set(template, entry);',
+    '    } else entry.view.detectChanges();',
+    '    return entry.nodes;',
+    '  }',
+    '  private pruneMappedViews(): void {',
+    '    const current = new Set(this.mappedTemplates?.toArray() ?? []);',
+    '    for (const [template, entry] of this.mappedViews) {',
+    '      if (current.has(template)) continue;',
+    '      entry.view.destroy();',
+    '      this.mappedViews.delete(template);',
+    '    }',
+    '  }',
+    '  private clearMappedViews(): void {',
+    '    for (const entry of this.mappedViews.values()) entry.view.destroy();',
+    '    this.mappedViews.clear();',
+    '  }',
   ];
 }
 
@@ -324,7 +370,10 @@ export function contentClassLines(
   root: IRoot,
   contentMember = 'content',
 ) {
-  const refs = rootRefLines(root);
+  const refs = [
+    ...(usesMappedChildren(root.content) ? mappedProjectionLines() : []),
+    ...rootRefLines(root),
+  ];
   const components = componentsIn(root.content);
   const slotQueries =
     root.partition?.slots.map(
@@ -384,7 +433,11 @@ export function contentApis(root: IRoot): IAngularApi[] {
       : [];
   const needsViewChild =
     refs.length > 0 || hasDynamicProjection || hasLocalRefs;
-  const queries = needsViewChild ? [ANGULAR_API.viewChild, ...hostRead] : [];
+  const queries: IAngularApi[] = needsViewChild
+    ? [ANGULAR_API.viewChild, ...hostRead]
+    : [];
+  if (usesMappedChildren(root.content))
+    queries.push(ANGULAR_API.viewChildren, ANGULAR_API.templateRef);
   const dynamic = hasDynamicProjection
     ? [ANGULAR_API.inject, ANGULAR_API.destroyRef, ANGULAR_API.templateRef]
     : [];

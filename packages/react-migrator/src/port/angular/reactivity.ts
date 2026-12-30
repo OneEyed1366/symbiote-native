@@ -21,6 +21,7 @@ export const ANGULAR_API = {
   destroyRef: 'DestroyRef',
   forwardRef: 'forwardRef',
   viewChild: 'ViewChild',
+  viewChildren: 'ViewChildren',
   contentChildren: 'contentChildren',
   elementRef: 'ElementRef as AngularElementRef',
   // Narrows what a query hands back to the engine's host instance

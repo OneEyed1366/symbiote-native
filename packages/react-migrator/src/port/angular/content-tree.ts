@@ -71,6 +71,7 @@ type ILocal = {
   outlet: Expression;
   ref?: string | null;
   isList?: boolean;
+  hasListChild?: boolean;
 };
 export type IScopedSlot = { key: string; state: Expression };
 export type ISlotSelect = { selector: string; query: string };
@@ -269,6 +270,38 @@ const partitionHelpers = (source: IContentSource) => ({
   refuse: () => refuse(NO_RULE),
 });
 
+// Keep outlet assembly apart from the checks on the surrounding map callback
+function mappedOutlet(
+  element: JSXElement,
+  name: string,
+): { item: Expression; hasListChild: boolean } {
+  const props = renderProps(element, refNameOf(element));
+  const children = t.react.buildChildren(element);
+  if (
+    children.length > 1 ||
+    (children.length === 1 && !t.isExpression(children[0]))
+  )
+    return refuse(NO_RULE);
+  const childValue = children[0];
+  if (childValue && containsJsx(childValue)) return refuse(NO_RULE);
+  const item = t.objectExpression([
+    ...(childValue && t.isExpression(childValue)
+      ? [t.objectProperty(t.identifier('children'), childValue)]
+      : []),
+    t.objectProperty(t.identifier('type'), t.identifier(name)),
+    t.objectProperty(
+      t.identifier('inputs'),
+      t.objectExpression([
+        t.objectProperty(
+          t.identifier('forwardedProps'),
+          t.objectExpression(props),
+        ),
+      ]),
+    ),
+  ]);
+  return { item, hasListChild: children.length > 0 };
+}
+
 // `{list.map((item, i) => ...)}` as outlets: the item props become a plain `inputs` bag per entry
 function mapOutletPart(child: IChild, source: IContentSource): ILocal | null {
   if (!t.isJSXExpressionContainer(child) || !t.isExpression(child.expression))
@@ -290,25 +323,18 @@ function mapOutletPart(child: IChild, source: IContentSource): ILocal | null {
   const element = last.argument;
   const name = element.openingElement.name;
   if (!t.isJSXIdentifier(name)) return refuse(NO_RULE);
-  const props = renderProps(element, refNameOf(element));
-  const item = t.objectExpression([
-    t.objectProperty(t.identifier('type'), t.identifier(name.name)),
-    t.objectProperty(
-      t.identifier('inputs'),
-      t.objectExpression([
-        t.objectProperty(
-          t.identifier('forwardedProps'),
-          t.objectExpression(props),
-        ),
-      ]),
-    ),
-  ]);
+  const { item, hasListChild } = mappedOutlet(element, name.name);
   last.argument = item;
   const outlet = t.callExpression(
     t.memberExpression(t.cloneNode(callee.object, true), t.identifier('map')),
     [callback],
   );
-  return { key: `drawn${source.tally.count++}`, outlet, isList: true };
+  return {
+    key: `drawn${source.tally.count++}`,
+    outlet,
+    isList: true,
+    hasListChild,
+  };
 }
 
 function specialPartOf(

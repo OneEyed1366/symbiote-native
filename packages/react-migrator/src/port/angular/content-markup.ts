@@ -113,7 +113,13 @@ function partMarkup(part: IPart, opts: IMarkupOptions): string {
   if (isValue(part)) return valueMarkup(part.key);
   if ('outlet' in part) {
     if (part.isList) {
-      const loop = `<ng-container [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs" />`;
+      const content = part.hasListChild
+        ? `<ng-template #mappedContent>@for (shown of mappedValues(local.children); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else {{{ shown.text }}} }</ng-template>`
+        : '';
+      const projection = part.hasListChild
+        ? ' [ngComponentOutletContent]="mappedContentFor(mappedContent)"'
+        : '';
+      const loop = `${content}<ng-container [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs"${projection} />`;
       return `@for (local of scope.${part.key}Outlets(); track $index) { ${loop} }`;
     }
     const reference = (part.ref ?? null) === null ? '' : ` #${part.key}`;

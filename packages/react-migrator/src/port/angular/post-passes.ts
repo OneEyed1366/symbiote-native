@@ -4,21 +4,26 @@ import type { Program } from '@babel/types';
 import type { IReadFile } from '../../source-graph.ts';
 import { alignAngularChildReads } from './child-foreach.ts';
 import { alignAngularChildPredicates } from './child-predicate.ts';
+import { typeForwardedEvents } from './forwarded-event-types.ts';
 import { widenAngularPlatformSelect } from './platform-select.ts';
 import { snapshotSignalParamReads } from './prop-signals.ts';
 import { alignAngularPrototypeProps } from './prototype-props.ts';
+import { restorePrototypeMembers } from './prototype-members.ts';
 import {
   restoreAngularRefMembers,
   retypeAmbientAngularComponentInstances,
 } from './ref-types.ts';
 import { widenAngularScrollViewProps } from './scroll-props.ts';
 import { alignTouchableHighlightColor } from './touchable-props.ts';
+import { preserveViewChildren } from './view-children.ts';
 
 export function runAngularPostPasses(
   program: NodePath<Program>,
   file: string,
   readFile: IReadFile,
 ): void {
+  preserveViewChildren(program, file, readFile);
+  restorePrototypeMembers(program, file, readFile);
   alignAngularPrototypeProps(program);
   alignAngularChildReads(program);
   alignAngularChildPredicates(program);
@@ -26,6 +31,7 @@ export function runAngularPostPasses(
   widenAngularScrollViewProps(program);
   alignTouchableHighlightColor(program);
   snapshotSignalParamReads(program);
+  typeForwardedEvents(program);
   restoreAngularRefMembers(program, file, readFile);
   retypeAmbientAngularComponentInstances(program, file);
 }
