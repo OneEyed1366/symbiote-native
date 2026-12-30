@@ -7,7 +7,12 @@ import type {
   TSType,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { restAttributes, shorthandProperty } from '../codegen.ts';
+import {
+  attrsType,
+  neverRestArgs,
+  restAttributes,
+  shorthandProperty,
+} from '../codegen.ts';
 import { PROPS } from '../react-shapes.ts';
 import { noInheritAttrs } from '../vue-sfc/component.ts';
 import type { IProps } from '../vue-sfc/indexed-props.ts';
@@ -30,13 +35,20 @@ export const exposeHandle: IHandleTarget['handOut'] = ({ name }) => [
 type ISetupExtras = { handle: IHandle | null; attrsName: string | null };
 
 function forwardedTargetProps(target: string): TSType {
-  const instance = t.tsTypeReference(
-    t.identifier('InstanceType'),
-    t.tsTypeParameterInstantiation([t.tsTypeQuery(t.identifier(target))]),
+  const props = t.tsPropertySignature(
+    t.identifier('$props'),
+    t.tsTypeAnnotation(t.tsInferType(t.tsTypeParameter(null, null, 'Props'))),
   );
-  return t.tsIndexedAccessType(
-    instance,
-    t.tsLiteralType(t.stringLiteral('$props')),
+  const constructor = t.tsConstructorType(
+    null,
+    [neverRestArgs()],
+    t.tsTypeAnnotation(t.tsTypeLiteral([props])),
+  );
+  return t.tsConditionalType(
+    t.tsTypeQuery(t.identifier(target)),
+    constructor,
+    t.tsTypeReference(t.identifier('Props')),
+    attrsType(),
   );
 }
 

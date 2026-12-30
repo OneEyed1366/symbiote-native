@@ -66,6 +66,22 @@ export function isHostPressTarget(
   );
 }
 
+// Kept apart so `forwardedAlias` distinguishes direct attributes from inline callbacks
+function forwardedEventAttribute(reference: NodePath): NodePath | null {
+  const call = reference.parentPath;
+  if (!call?.isCallExpression() && !call?.isOptionalCallExpression())
+    return call;
+  if (call.node.callee !== reference.node) return null;
+  const fn = call.getFunctionParent();
+  if (!fn?.isArrowFunctionExpression() && !fn?.isFunctionExpression())
+    return null;
+  const [event] = fn.node.params;
+  if (!t.isIdentifier(event)) return null;
+  if (!t.isIdentifier(call.node.arguments[0], { name: event.name }))
+    return null;
+  return fn.parentPath;
+}
+
 function forwardedAlias(
   pattern: NodePath<ObjectPattern>,
   tags: ReadonlySet<string>,
@@ -80,7 +96,7 @@ function forwardedAlias(
   const binding = pattern.scope.getBinding(property.value.name);
   if (!binding?.constant || !binding.referencePaths.length) return null;
   const isPressForwarded = binding.referencePaths.every(reference => {
-    const expression = reference.parentPath;
+    const expression = forwardedEventAttribute(reference);
     if (!expression?.isJSXExpressionContainer()) return false;
     const attribute = expression.parentPath;
     if (

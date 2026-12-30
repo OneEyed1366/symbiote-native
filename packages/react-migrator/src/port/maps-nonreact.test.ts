@@ -243,7 +243,7 @@ export class MapView extends React.Component<Props, State> {
         '    return (',
         '      <View',
         '        {...this.props}',
-        '        onPress={event => {',
+        '        onTouchStart={event => {',
         '          if (stopPropagation) event.stopPropagation();',
         '        }}',
         '      />',
@@ -262,9 +262,88 @@ export class MapView extends React.Component<Props, State> {
         'props taken whole, not destructured',
       );
       expect(statusOf(ported, 'MarkerItem'), target).toBe('ported');
+      if (target === PORT_TARGET.vueSfc || target === PORT_TARGET.svelte)
+        expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
-  });
+  }, 30_000);
 
+  it('preserves the forwarded handle of a factory returning a native view', () => {
+    const files = {
+      'index.tsx': `
+import React, { forwardRef, useImperativeHandle, useRef } from 'react';
+import { View, type ViewProps } from 'react-native';
+export function makeBox(Host: React.ComponentType<ViewProps>) {
+  return forwardRef<{ focus(): void }, ViewProps>((props, ref) => {
+    const box = useRef<React.ElementRef<typeof View>>(null);
+    useImperativeHandle(ref, () => ({ focus() { box.current?.focus(); } }));
+    return <Host {...props} ref={box} />;
+  });
+}`,
+    };
+    for (const target of [PORT_TARGET.solid, PORT_TARGET.svelte]) {
+      const ported = portSource(`maps-factory-handle-${target}`, files, target);
+      expect(statusOf(ported, 'makeBox'), target).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('preserves an animated static read through a decorated default export', () => {
+    const files = {
+      'index.ts':
+        "import Item from './Item'; export const AnimatedItem = Item.Animated;",
+      'Item.tsx': `
+import React from 'react';
+import { Animated, View } from 'react-native';
+function decorate<T>(component: T): T { return component; }
+export class Item extends React.Component {
+  static Animated: Animated.AnimatedComponent<typeof Item>;
+  render() { return <View />; }
+}
+Item.Animated = Animated.createAnimatedComponent(Item);
+export default decorate(Item);
+`,
+    };
+    for (const target of [
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+      PORT_TARGET.svelte,
+    ]) {
+      const ported = portSource(
+        `maps-decorated-static-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('types an animated static on a stateful class through the target adapter', () => {
+    const source = `
+import React from 'react';
+import { type Animated, Animated as RNAnimated, View } from 'react-native';
+type Props = { label?: string };
+export class Item extends React.Component<Props> {
+  static Animated: Animated.AnimatedComponent<typeof Item>;
+  state = { ready: true };
+  render() { return <View />; }
+}
+export const AnimatedItem = RNAnimated.createAnimatedComponent(Item);
+Item.Animated = AnimatedItem;
+`;
+    for (const target of [
+      PORT_TARGET.vueSfc,
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+      PORT_TARGET.svelte,
+    ]) {
+      const ported = portSource(
+        `maps-stateful-animated-${target}`,
+        { 'index.tsx': source },
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
   it('ports a static assignment of createAnimatedComponent on a component', () => {
     const files = {
       'index.tsx': [
@@ -352,6 +431,107 @@ export class MapView extends React.Component<Props, State> {
     }
   });
 
+  it('ports indexed keys on mapped Solid component children', () => {
+    const files = {
+      'index.tsx': `
+import React from 'react';
+import { View, type ViewProps } from 'react-native';
+function Item(props: ViewProps) { return <View {...props} />; }
+export function List({ values }: { values: string[] }) {
+  return <>{values.map((value, index) => <Item key={index}>{value}</Item>)}</>;
+}`,
+    };
+    const ported = portSource('maps-solid-map-key', files, PORT_TARGET.solid);
+    expect(statusOf(ported, 'List')).toBe('ported');
+    expect(typecheckPort(ported.outDir, PORT_TARGET.solid)).toEqual([]);
+  }, 30_000);
+
+  it('keeps the indexed children type inherited from a native view', () => {
+    const files = {
+      'index.ts':
+        "export type { MarkerProps } from './Marker'; export type Child = import('./Marker').MarkerProps['children'];",
+      'Marker.tsx': `
+import { View, type ViewProps } from 'react-native';
+export type MarkerProps = ViewProps & { label?: string };
+export function Marker(props: MarkerProps) { return <View {...props} />; }
+`,
+    };
+    for (const target of [PORT_TARGET.vueSfc, PORT_TARGET.vueTsx]) {
+      const ported = portSource(`maps-children-type-${target}`, files, target);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('types an imported host component alias inside a ref as a host instance', () => {
+    const files = {
+      'native.ts':
+        "import type { HostComponent } from 'react-native'; export type NativeView = HostComponent<{ testID?: string }> ",
+      'index.ts': `
+import type { NativeView } from './native';
+export function send(box: React.RefObject<NativeView | null>) {
+  const target: React.ElementRef<React.ComponentType> | null = box.current;
+  return target;
+}`,
+    };
+    for (const target of [
+      PORT_TARGET.vueSfc,
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+      PORT_TARGET.svelte,
+    ]) {
+      const ported = portSource(
+        `maps-imported-host-box-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('retypes boxed native command targets to the adapter host instance', () => {
+    const files = {
+      'index.ts': `
+import type { HostComponent } from 'react-native';
+import { codegenNativeCommands } from 'react-native';
+type NativeView = HostComponent<{ id?: string }>;
+interface Commands { redraw(view: NonNullable<React.RefObject<NativeView>['current']>): void }
+const commands = codegenNativeCommands<Commands>({ supportedCommands: ['redraw'] });
+export { commands };
+export function redraw(view: React.ElementRef<React.ComponentType>) { commands.redraw(view); }
+`,
+    };
+    for (const target of NON_REACT_TARGETS.filter(
+      each => each !== PORT_TARGET.angular,
+    )) {
+      const ported = portSource(`maps-boxed-command-${target}`, files, target);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('keeps an explicitly declared host ref distinct from an inherited view ref', () => {
+    const files = {
+      'index.ts': `
+import type * as React from 'react';
+import { requireNativeComponent, type View, type ViewProps } from 'react-native';
+export const nativeView = requireNativeComponent('RNExample');
+type Base = ViewProps & { label?: string };
+export type NativeProps = Omit<Base, 'label'> & { ref: React.RefObject<View | null> };
+export function props(ref: React.RefObject<View | null>): NativeProps { return { ref }; }
+`,
+    };
+    for (const target of [
+      PORT_TARGET.vueSfc,
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+    ]) {
+      const ported = portSource(
+        `maps-inherited-view-ref-${target}`,
+        files,
+        target,
+      );
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
   it('retypes ElementRef<React.ComponentType> in non-React native commands', () => {
     const files = {
       'specs/NativeComponentSample.ts': [
@@ -415,11 +595,48 @@ export class MapView extends React.Component<Props, State> {
     for (const target of NON_REACT_TARGETS) {
       const ported = portSource(`maps-proto-fields-${target}`, files, target);
       expect(statusOf(ported, 'CircleShape'), target).toBe('ported');
-      if (target === PORT_TARGET.vueSfc || target === PORT_TARGET.angular)
-        expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
   }, 60_000);
 
+  it.each([PORT_TARGET.solid, PORT_TARGET.svelte])(
+    'renders a dynamically chosen native view and forwards its host ref on %s',
+    target => {
+      const files = {
+        'native.ts': `import type { HostComponent } from 'react-native';
+export type NativeComponent<P> = HostComponent<P> | (() => null);`,
+        'index.tsx': `import * as React from 'react';
+import { View } from 'react-native';
+import type { NativeComponent } from './native';
+type Props = { label?: string };
+type NativeProps = Props & { ref: React.RefObject<View | null> };
+export class Marker extends React.Component<Props> {
+  getNativeComponent!: () => NativeComponent<NativeProps>;
+  marker = React.createRef<View>();
+  render() { const Native = this.getNativeComponent(); return <Native {...this.props} ref={this.marker} />; }
+}`,
+      };
+      const ported = portSource(`maps-dynamic-native-${target}`, files, target);
+      expect(statusOf(ported, 'Marker')).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    },
+    30_000,
+  );
+  it('preserves the event type of inline handlers moved into a template script', () => {
+    const files = {
+      'index.tsx': `
+import * as React from 'react';
+import { View, type GestureResponderEvent } from 'react-native';
+type Props = { onPress?: (event: GestureResponderEvent) => void };
+export function Marker({ onPress }: Props) {
+  return <View onPress={event => { event.stopPropagation(); onPress?.(event); }} />;
+}`,
+    };
+    for (const target of [PORT_TARGET.vueSfc, PORT_TARGET.svelte]) {
+      const ported = portSource(`maps-inline-event-${target}`, files, target);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
   it('types a referenced class context field from the createContext value type', () => {
     const files = {
       'sharedTypes.ts': "export type Provider = 'default' | 'google';",

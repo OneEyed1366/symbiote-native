@@ -3,7 +3,7 @@ import type { NodePath, Scope } from '@babel/traverse';
 import type { Program, TSType, TSTypeReference } from '@babel/types';
 import { ENGINE } from '../oracle/runtime-mock.ts';
 import { babelTypes as t } from '../source-graph.ts';
-import { importedType } from './codegen.ts';
+import { importedType, neverRestArgs } from './codegen.ts';
 import { isNativeImport } from './native-value-imports.ts';
 import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
 
@@ -104,12 +104,6 @@ function overriddenMethodNames(
     }
   }
   return names.has('addListener') ? [...names] : null;
-}
-
-function neverRestArgs() {
-  const args = t.restElement(t.identifier('args'));
-  args.typeAnnotation = t.tsTypeAnnotation(t.tsArrayType(t.tsNeverKeyword()));
-  return args;
 }
 
 // `Omit` maps class methods to properties, which triggers TS2425 on overridden methods

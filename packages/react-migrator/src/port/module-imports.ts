@@ -8,7 +8,10 @@ import {
   parseSource,
   resolveModule,
 } from '../source-graph.ts';
-import { lowerNativeReferences } from './native-references.ts';
+import {
+  includeNativeRefAliases,
+  lowerNativeReferences,
+} from './native-references.ts';
 import { refuse } from './ledger.ts';
 import { retargetReanimatedLink } from './reanimated-imports.ts';
 import { useSibling } from './sibling-imports.ts';
@@ -147,6 +150,7 @@ export function twinNativeTypes(
 ): void {
   const { program, state } = module;
   program.scope.crawl();
+  includeNativeRefAliases(program, state.adapterModule);
   includeSpecBindingProps(program, module.file, state);
   retypeImportedHostRefs(program, module.file, state);
   lowerAnimatedImports(program, module.file, state, localComponents);
@@ -294,6 +298,9 @@ function explicitExportNames(body: Statement[]): Set<string> {
     .filter(t.isExportNamedDeclaration)
     .flatMap(statement => [
       ...Object.keys(t.getOuterBindingIdentifiers(statement)),
+      ...(t.isTSEnumDeclaration(statement.declaration)
+        ? [statement.declaration.id.name]
+        : []),
       ...statement.specifiers.flatMap(item =>
         t.isExportSpecifier(item)
           ? [

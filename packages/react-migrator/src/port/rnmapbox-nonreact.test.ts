@@ -34,6 +34,70 @@ afterEach(() => {
 });
 
 describe('wave2a static assets and rnmapbox non-react root causes', () => {
+  it('accepts host instances in a native command ref alias', () => {
+    const files = {
+      'index.ts': `export * from './commands'; export * from './use';`,
+      'commands.ts': `
+import { findNodeHandle } from 'react-native';
+export type NativeRef = React.Component;
+export class Commands {
+  nativeRef?: NativeRef;
+  setNativeRef(ref: NativeRef) { this.nativeRef = ref; }
+  handle(ref: NativeRef) { return findNodeHandle(ref); }
+}`,
+      'use.ts': `
+import type { IHostInstance } from '@symbiote-native/engine';
+import { Commands } from './commands';
+export function attach(ref: IHostInstance) { new Commands().setNativeRef(ref); }`,
+    };
+    const ported = portSource('rnmapbox-command-ref-alias', files, 'angular');
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'angular')).toEqual([]);
+  });
+
+  it('lets a locally exported enum shadow a star re-export', () => {
+    const files = {
+      'index.ts': `export * from './remote'; export enum StyleURL { Local = 'local' }`,
+      'remote.ts': `export enum StyleURL { Remote = 'remote' } export const other = 1;`,
+    };
+    for (const target of [
+      'angular',
+      'vue-sfc',
+      'vue-tsx',
+      'solid',
+      'svelte',
+    ] as const) {
+      const ported = portSource(
+        `rnmapbox-shadow-enum-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('preserves generic parameters on exposed class methods', () => {
+    const files = {
+      'index.ts': `export { Marker } from './Marker';`,
+      'Marker.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+export class Marker extends React.Component<{ testID?: string }> {
+  convert<T extends string, Result = T>(value: T): Result { return value as unknown as Result; }
+  render() { return <View />; }
+}`,
+    };
+    for (const target of ['angular'] as const) {
+      const ported = portSource(
+        `rnmapbox-generic-handle-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
   it('draws a component passed as a prop from a kept class', () => {
     const source = `
 import React from 'react';

@@ -4,6 +4,7 @@ import { babelTypes as t } from '../source-graph.ts';
 import { retargetAnimatedTypes } from './animated-types.ts';
 import { importedType } from './codegen.ts';
 import { narrowLayoutReads } from './layout-event.ts';
+import { isFindNodeHandleParam } from './native-element-ref.ts';
 import { importedTypeName } from './open-types.ts';
 import {
   isNativeImport,
@@ -92,6 +93,36 @@ function narrowOpaqueColorGuards(program: NodePath<Program>): void {
         ),
       );
       path.skip();
+    },
+  });
+}
+
+export function includeNativeRefAliases(
+  program: NodePath<Program>,
+  adapter: string,
+): void {
+  program.traverse({
+    TSTypeReference(path) {
+      if (
+        !t.isIdentifier(path.node.typeName) ||
+        !isFindNodeHandleParam(path, adapter)
+      )
+        return;
+      const name = path.node.typeName.name;
+      for (const statement of program.node.body) {
+        const decl = t.isExportNamedDeclaration(statement)
+          ? statement.declaration
+          : statement;
+        if (!t.isTSTypeAliasDeclaration(decl) || decl.id.name !== name)
+          continue;
+        const type = decl.typeAnnotation;
+        if (!t.isTSTypeReference(type)) continue;
+        if (!t.isTSQualifiedName(type.typeName)) continue;
+        if (!t.isIdentifier(type.typeName.left, { name: 'React' })) continue;
+        if (!t.isIdentifier(type.typeName.right, { name: 'Component' }))
+          continue;
+        decl.typeAnnotation = importedType(adapter, 'IHostInstance');
+      }
     },
   });
 }

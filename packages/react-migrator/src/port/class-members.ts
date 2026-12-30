@@ -469,7 +469,10 @@ function signatureOf({ name, node }: IMember): TSPropertySignature {
   const returned = t.isTSTypeAnnotation(fn.returnType)
     ? fn.returnType
     : t.tsTypeAnnotation(fn.async ? promised : bare);
-  const type = t.tsFunctionType(null, params, returned);
+  const typeParams = t.isTSTypeParameterDeclaration(fn.typeParameters)
+    ? t.cloneNode(fn.typeParameters, true)
+    : null;
+  const type = t.tsFunctionType(typeParams, params, returned);
   return t.tsPropertySignature(t.identifier(name), t.tsTypeAnnotation(type));
 }
 

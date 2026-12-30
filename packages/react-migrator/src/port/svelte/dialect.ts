@@ -248,7 +248,15 @@ export function svelteSfcDialect(): ISfcDialect {
         return t.isStringLiteral(value) ? '' : refuse(KEY_REFUSAL);
       const isPlainString =
         t.isStringLiteral(value) && !NEEDS_EXPRESSION.test(value.value);
-      if (t.isTSAsExpression(value)) return `${name}={${printCode(value)}}`;
+      if (
+        t.isTSAsExpression(value) ||
+        ((t.isArrowFunctionExpression(value) ||
+          t.isFunctionExpression(value)) &&
+          value.params.some(
+            param => t.isIdentifier(param) && param.typeAnnotation,
+          ))
+      )
+        return `${name}={${printCode(value)}}`;
       return isPlainString
         ? `${name}="${value.value}"`
         : `${name}={${expressionCode(value)}}`;

@@ -57,7 +57,7 @@ function isFindNodeHandleCall(ref: NodePath, adapter: string): boolean {
 }
 
 export function isFindNodeHandleParam(
-  path: NodePath<TSUnionType>,
+  path: NodePath<TSUnionType | TSTypeReference>,
   adapter: string,
 ): boolean {
   const annotation = path.parentPath;

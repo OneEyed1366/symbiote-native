@@ -24,6 +24,12 @@ const generate: (node: Node, options?: GeneratorOptions) => { code: string } =
 export const printCode = (node: Node, options?: GeneratorOptions): string =>
   generate(node, { ...options, comments: false }).code;
 
+export function neverRestArgs() {
+  const args = t.restElement(t.identifier('args'));
+  args.typeAnnotation = t.tsTypeAnnotation(t.tsArrayType(t.tsNeverKeyword()));
+  return args;
+}
+
 // A type directive changes what tsc accepts, and a license notice has to travel with its code
 const TS_DIRECTIVE = /^[\s/*]*@ts-(?:ignore|expect-error)\b/;
 const KEPT_COMMENT = new RegExp(`${TS_DIRECTIVE.source}|@license|@preserve`);
