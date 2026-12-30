@@ -77,6 +77,7 @@ export type ISlotSelect = { selector: string; query: string };
 export type ISlotBranch = {
   key: string;
   test: Expression;
+  isSetupTest?: true;
   thenParts: IPart[];
   elseParts: IPart[];
 };
@@ -332,6 +333,7 @@ function specialPartOf(
         return {
           key: `drawn${source.tally.count++}`,
           test: pair.test,
+          isSetupTest: true,
           thenParts: [thenPart],
           elseParts: [elsePart],
         };

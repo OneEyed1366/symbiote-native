@@ -138,6 +138,7 @@ function partValues(
         ),
       );
     return [
+      ...(part.isSetupTest ? [[`${part.key}Shown`, part.test] as const] : []),
       ...branchValues(part.thenParts, guards),
       ...branchValues(part.elseParts, guards),
     ];

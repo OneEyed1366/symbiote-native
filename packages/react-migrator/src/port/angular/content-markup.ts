@@ -98,7 +98,10 @@ function branchMarkup(
 ): string {
   const render = (items: IPart[]) =>
     items.map(each => partMarkup(each, opts)).join('');
-  return `@if (${printCode(part.test)}) { ${render(part.thenParts)} } @else { ${render(part.elseParts)} }`;
+  const test = part.isSetupTest
+    ? `scope.${part.key}Shown()`
+    : printCode(part.test);
+  return `@if (${test}) { ${render(part.thenParts)} } @else { ${render(part.elseParts)} }`;
 }
 
 function partMarkup(part: IPart, opts: IMarkupOptions): string {
