@@ -139,8 +139,7 @@ function defaultCandidate(
     t.isFunctionDeclaration(fn.node) || t.isFunctionExpression(fn.node)
       ? fn.node.id
       : null;
-  const base =
-    ownId && ownId.name !== '' ? ownId.name : stem;
+  const base = ownId && ownId.name !== '' ? ownId.name : stem;
   const preferred = isComponentName(base) ? base : 'Component';
   const name = declaration.scope.hasBinding(preferred)
     ? declaration.scope.generateUidIdentifier(preferred).name
@@ -346,7 +345,11 @@ function refuseLeftoverReact(
       const member = t.isIdentifier(property) ? property.name : '';
       const isUnbuilt =
         member === BRIDGE_METHOD.consumer && !run.reactivity.hasContextConsumer;
-      if (isContextMember && (isUnbuilt || !BRIDGE_MEMBERS.has(member))) {
+      if (
+        isContextMember &&
+        !path.node.extra?.keptProvider &&
+        (isUnbuilt || !BRIDGE_MEMBERS.has(member))
+      ) {
         refuse(`context member ${member} has no rule`);
       }
     },

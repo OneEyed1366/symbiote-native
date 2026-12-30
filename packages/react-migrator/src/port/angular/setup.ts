@@ -7,7 +7,7 @@ import type {
   Identifier,
   TSType,
 } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { importedType } from '../codegen.ts';
 import { toArrayProps } from '../children-calls.ts';
 import { refuse } from '../ledger.ts';
@@ -76,6 +76,22 @@ function ignoresChildren(object: NodePath): boolean {
   const target = call.scope.getBinding(callee.name);
   if (!target?.constant || !target.path.isFunctionDeclaration()) return false;
   const [param] = target.path.node.params;
+  if (t.isObjectPattern(param)) {
+    const readsArguments = someNode(
+      target.path.node,
+      node =>
+        t.isIdentifier(node, { name: 'arguments' }) ||
+        t.isIdentifier(node, { name: 'eval' }),
+    );
+    if (readsArguments) return false;
+    return param.properties.every(
+      property =>
+        t.isObjectProperty(property) &&
+        !property.computed &&
+        !t.isIdentifier(property.key, { name: 'children' }) &&
+        !t.isStringLiteral(property.key, { value: 'children' }),
+    );
+  }
   if (!t.isIdentifier(param)) return false;
   const binding = target.path.scope.getBinding(param.name);
   if (!binding?.constant) return false;

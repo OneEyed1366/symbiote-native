@@ -17,6 +17,7 @@ import {
   someNode,
   traverse,
 } from '../../source-graph.ts';
+import type { IReadFile } from '../../source-graph.ts';
 import { importOf } from '../native-views.ts';
 import type { IPackageState } from '../vue-sfc/package-state.ts';
 import {
@@ -337,6 +338,7 @@ export function preparePressHandlers(
   files: readonly string[],
   state: IPackageState,
   parsed: Map<string, File>,
+  readAst: IReadFile = parseFile,
 ): void {
   const programs = new Map<string, NodePath<Program>>();
   for (const file of files) {
@@ -349,7 +351,7 @@ export function preparePressHandlers(
         t.isJSXIdentifier(node, { name: PRESS_PROP }),
     );
     if (!isRelevant) continue;
-    const ast = parsed.get(file) ?? parseFile(file);
+    const ast = parsed.get(file) ?? readAst(file);
     parsed.set(file, ast);
     traverse(ast, {
       Program(path) {

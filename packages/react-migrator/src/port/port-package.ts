@@ -212,7 +212,7 @@ function packageReaders(entry: string, own: string[], state: IPackageState) {
     target === PORT_TARGET.vueSfc
       ? new Map()
       : null;
-  if (pressAsts) preparePressHandlers(own, state, pressAsts);
+  if (pressAsts) preparePressHandlers(own, state, pressAsts, reader);
   const parseForPort = ownTypeImports(
     root,
     entry,

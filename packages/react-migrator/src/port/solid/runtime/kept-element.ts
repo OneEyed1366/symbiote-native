@@ -125,12 +125,12 @@ function drawComponentNode(
 ) {
   const inside = () => read()?.children ?? read()?.props.children;
   const isFilled = createMemo(() => inside() !== undefined);
-  const content = createMemo(() =>
-    isFilled() ? drawContent(inside) : undefined,
-  );
+  let content: (() => unknown) | undefined;
   const handedOn = {
     get children() {
-      return content()?.();
+      if (!isFilled()) return undefined;
+      content ??= drawContent(inside);
+      return content();
     },
   };
   return createComponent(

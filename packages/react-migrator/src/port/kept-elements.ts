@@ -17,6 +17,7 @@ import {
   isComponentName,
 } from './react-shapes.ts';
 import type { IReactBindings } from './react-shapes.ts';
+import { PORT_TARGET } from './targets.ts';
 import type { IPortTarget } from './targets.ts';
 import { PORT_RUNTIME, VUE_API } from './vue-sfc/runtime-names.ts';
 import type { IPortRuntime, IVueApi } from './vue-sfc/runtime-names.ts';
@@ -108,8 +109,10 @@ function isFragmentTag(
 function memberTag(
   name: JSXElement['openingElement']['name'],
   react: IReactBindings,
+  target?: IPortTarget,
 ): Expression | undefined {
-  if (!t.isJSXMemberExpression(name) || name.property.name === PROVIDER) return;
+  if (!t.isJSXMemberExpression(name)) return;
+  if (name.property.name === PROVIDER && target === PORT_TARGET.angular) return;
   let object: Expression | undefined;
   if (t.isJSXMemberExpression(name.object))
     object = memberTag(name.object, react);
@@ -118,7 +121,14 @@ function memberTag(
     react.get(name.object.name) !== NAMESPACE
   )
     object = t.identifier(name.object.name);
-  return object && t.memberExpression(object, t.identifier(name.property.name));
+  const property =
+    name.property.name === PROVIDER && target === PORT_TARGET.solid
+      ? 'KeptProvider'
+      : name.property.name;
+  if (!object) return;
+  const member = t.memberExpression(object, t.identifier(property));
+  if (name.property.name === PROVIDER) member.extra = { keptProvider: true };
+  return member;
 }
 // Inner elements first, so what is written under one is an expression by the time it is read
 export function lowerElements(
@@ -157,7 +167,11 @@ export function lowerElements(
                 path.node,
                 run,
                 build === drawnCall
-                  ? memberTag(path.node.openingElement.name, run.react)
+                  ? memberTag(
+                      path.node.openingElement.name,
+                      run.react,
+                      run.target,
+                    )
                   : undefined,
               ),
               written,

@@ -66,7 +66,11 @@ export const TARGET_SETUP: Readonly<Record<IPortTarget, ITargetSetup>> = {
     runtimeDir: './svelte/runtime/',
     companions: {
       ...drawnChildCompanions,
-      createContextBridge: ['context-consumer', RUNTIME_FILE.mergeProps],
+      createContextBridge: [
+        'context-consumer',
+        'context-provider',
+        RUNTIME_FILE.mergeProps,
+      ],
       mountHandle: [
         runtimeFileOf('runEffect', PORT_TARGET.svelte),
         HANDLE_MEMBER_FILE,
