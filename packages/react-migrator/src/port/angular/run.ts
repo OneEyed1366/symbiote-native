@@ -11,6 +11,7 @@ import { portAngularConsumer, portAngularFactory } from './factory.ts';
 import { renameHooks } from './hook-names.ts';
 import { alignAngularNativeCommandRefs } from './native-command-refs.ts';
 import { runAngularPostPasses } from './post-passes.ts';
+import { retainReactComponentTypes } from './react-component-type.ts';
 import { angularImportLines, angularReactivity } from './reactivity.ts';
 import { lowerAngularScrollRenderers } from './scroll-renderer.ts';
 
@@ -23,6 +24,7 @@ export function angularRun(): ITargetRun {
     component: (site, componentApis) => {
       const program = site.fn.scope.getProgramParent().path;
       if (program.isProgram()) {
+        retainReactComponentTypes(program);
         unwrapAngularAnimatedWrappers(program, site.file, site.readFile);
       }
       lowerAngularContextProviders(site.fn, site.file, site.readFile);
@@ -36,6 +38,7 @@ export function angularRun(): ITargetRun {
     hasJsxExpressions: false,
     portConsumer: (name, context) => portAngularConsumer(name, context, apis),
     portFactoryCalls: (program, file, readFile) => {
+      retainReactComponentTypes(program);
       unwrapAngularAnimatedWrappers(program, file, readFile);
       alignAngularNativeCommandRefs(program, file, readFile);
       portAngularFactoryCalls(program, file, readFile, apis);
