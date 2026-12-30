@@ -210,7 +210,7 @@ function mixinImportDecl(
     ? relativeSpecifier(
         copy.consumerFile,
         resolve(dirname(copy.mixinFile), raw),
-      ).replace(/\.[^.]+$/, '')
+      ).replace(/\.[cm]?[jt]sx?$/, '')
     : raw;
   const decl = t.importDeclaration(
     needed.map(s => t.cloneNode(s, true)),

@@ -14,6 +14,7 @@ import {
   parseFile,
   resolveModule,
   someNode,
+  traverse,
 } from '../source-graph.ts';
 import type { IReadFile } from '../source-graph.ts';
 import { nativeOptions } from './flow-native-options.ts';
@@ -22,8 +23,9 @@ import { colorInputs } from './flow-color-inputs.ts';
 import { dateInputs } from './flow-date-inputs.ts';
 import { rejectionFields, typeRejections } from './flow-rejections.ts';
 import { COMPONENT_BASES } from './class-components.ts';
+import { inlineClassMixin } from './class-mixin.ts';
 import { RENDER, lifecycleOf } from './class-members.ts';
-import { REACT_API, REACT_MODULE } from './react-shapes.ts';
+import { REACT_API, REACT_MODULE, reactBindings } from './react-shapes.ts';
 import {
   reactiveParamsIn,
   setReactiveParams,
@@ -267,20 +269,76 @@ function collectRejections(files: string[], readFile: IReadFile): Set<string> {
   return rejections;
 }
 
+function componentAncestor(
+  found: IFound | undefined,
+  originals: ReadonlyMap<string, IFound>,
+): boolean {
+  const seen = new Set<string>();
+  while (found && !seen.has(found.key)) {
+    if (found.isOverReact) return true;
+    seen.add(found.key);
+    found = found.baseKey ? originals.get(found.baseKey) : undefined;
+  }
+  return false;
+}
+function prepareMixins(
+  file: string,
+  ast: File,
+  readFile: IReadFile,
+  originals: ReadonlyMap<string, IFound>,
+): File {
+  const imports = importsOf(ast.program);
+  traverse(ast, {
+    Program(program) {
+      const react = reactBindings(program);
+      for (const statement of program.get('body')) {
+        const isExport =
+          statement.isExportNamedDeclaration() ||
+          statement.isExportDefaultDeclaration();
+        const declaration = isExport ? statement.get('declaration') : statement;
+        if (Array.isArray(declaration) || !declaration.isClassDeclaration())
+          continue;
+        inlineClassMixin(
+          declaration,
+          base => {
+            const { baseKey } = baseOf(file, base, imports);
+            return componentAncestor(
+              baseKey ? originals.get(baseKey) : undefined,
+              originals,
+            );
+          },
+          react,
+          { file, readFile },
+        );
+      }
+      program.stop();
+    },
+  });
+  return ast;
+}
 export function readPackageFacts(
   files: string[],
   readFile: IReadFile,
 ): IReadFile {
-  const rejections = collectRejections(files, readFile);
   setReactiveParams(reactiveParamsIn(files));
-  classes = new Map(files.flatMap(file => classesIn(file, readFile(file))));
+  const originals = new Map(
+    files.flatMap(file => classesIn(file, readFile(file))),
+  );
+  const prepare = (file: string, ast: File) =>
+    prepareMixins(file, ast, readFile, originals);
+  classes = new Map(
+    files.flatMap(file =>
+      classesIn(file, prepare(file, t.cloneNode(readFile(file), true))),
+    ),
+  );
   kept = keptClassesIn(classes);
   handles = new Set(files.flatMap(file => handlesIn(file, readFile(file))));
   const platform = platformInputs();
   const typeColors = colorInputs(files, readFile, platform.collect);
   const typeOptions = nativeOptions(files, readFile);
+  const rejections = collectRejections(files, readFile);
   return file => {
-    const ast = parseFile(file);
+    const ast = prepare(file, parseFile(file));
     if (!ast.program.extra?.fromFlow) return ast;
     platform.apply(file, ast);
     typeColors(file, ast);

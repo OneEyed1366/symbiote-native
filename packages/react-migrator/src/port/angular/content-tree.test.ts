@@ -8,6 +8,94 @@ import { portSource, statusOf } from '../rules-harness';
 import { PORT_TARGET } from '../targets';
 
 describe('angular content-tree fragments, comments, and conditional slots', () => {
+  it('projects children from a locally created source factory', () => {
+    const port = portSource(
+      'angular-source-factory-children',
+      {
+        'index.tsx': `
+        import React from 'react';
+        declare const Source: React.ComponentType<{ id: string; children?: React.ReactNode }>;
+        function createSource(type: string, displayName: string) {
+          return (props: { id: string; children?: React.ReactNode }) => <Source id={props.id}>{props.children}</Source>;
+        }
+        export const VectorSource = createSource('vector', 'VectorSource');
+      `,
+      },
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(port, 'createSource')).toBe('ported');
+    const output = readFileSync(join(port.outDir, 'index.ts'), 'utf8');
+    expect(output).toContain('class VectorSource');
+    expect(output).toContain('[type]="type"');
+    expect(output).toContain('[displayName]="displayName"');
+    expect(output).toContain('[ngComponentOutletContent]="projectedNodes"');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+  });
+  it('lowers local headless factory calls to components', () => {
+    const port = portSource(
+      'angular-local-headless-factory',
+      {
+        'index.tsx': `
+        import { useEffect } from 'react';
+        declare function record(name: string): void;
+        function createLayer(name: string) {
+          return (props: { visible: boolean }) => {
+            useEffect(() => { if (props.visible) record(name); }, [props.visible]);
+            return null;
+          };
+        }
+        export const Roads = createLayer('roads');
+      `,
+      },
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(port, 'createLayer')).toBe('ported');
+    const output = readFileSync(join(port.outDir, 'index.ts'), 'utf8');
+    expect(output).toContain('class Roads');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+  });
+  it('preserves captured commands in a forwarded component factory', () => {
+    const port = portSource(
+      'angular-factory-command-capture',
+      {
+        'index.tsx': `
+        import React, { forwardRef, useRef, useImperativeHandle } from 'react';
+        export function createMap(ViewComponent: React.ComponentType<any>, Commands: { zoom: (view: unknown) => void }) {
+          return forwardRef((props: { title: string }, ref) => {
+            const native = useRef(null);
+            useImperativeHandle(ref, () => ({ zoom: () => Commands.zoom(native.current) }));
+            return <ViewComponent {...props} ref={native} />;
+          });
+        }
+      `,
+      },
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(port, 'createMap')).toBe('ported');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+  });
+  it('ports a headless factory that captures a value for its effect', () => {
+    const port = portSource(
+      'angular-headless-factory-capture',
+      {
+        'index.tsx': `
+        import { memo, useEffect } from 'react';
+        function createLayer(name: string) {
+          const Layer = memo((props: { value: string }) => {
+            useEffect(() => { record(name, props.value); }, [props.value]);
+            return null;
+          });
+          return Layer;
+        }
+        declare function record(name: string, value: string): void;
+        export const Layer = createLayer('roads');
+      `,
+      },
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(port, 'createLayer')).toBe('ported');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+  });
   it('projects a fragment whose sole child is the children slot', () => {
     const source = [
       "import type { ReactNode } from 'react';",

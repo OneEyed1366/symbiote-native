@@ -33,6 +33,7 @@ type IFactoryInfo = {
   selector: string;
   paramNames: string[];
   hasTypeParams: boolean;
+  hasComponentParam?: boolean;
 };
 
 const pascalCase = (name: string): string =>
@@ -48,29 +49,75 @@ function paramNameOf(
   return null;
 }
 
+// Поиск стрелочной фабрики отдельно, чтобы `exportedFactoryIn` разбирал только формы экспорта
+function arrowFactoryIn(
+  declaration: import('@babel/types').Node | null | undefined,
+  exportedName: string,
+  defaultName: string | null,
+) {
+  if (!t.isVariableDeclaration(declaration)) return null;
+  for (const item of declaration.declarations) {
+    if (!t.isIdentifier(item.id) || !t.isArrowFunctionExpression(item.init))
+      continue;
+    if (
+      item.id.name === exportedName ||
+      (exportedName === DEFAULT_EXPORT && item.id.name === defaultName)
+    )
+      return { name: item.id.name, fn: item.init };
+  }
+  return null;
+}
 function exportedFactoryIn(
   body: Statement[],
   exportedName: string,
-): FunctionDeclaration | null {
+): {
+  name: string;
+  fn: FunctionDeclaration | import('@babel/types').ArrowFunctionExpression;
+} | null {
+  const defaultExport = body.find(stmt => t.isExportDefaultDeclaration(stmt));
+  const defaultName =
+    t.isExportDefaultDeclaration(defaultExport) &&
+    t.isIdentifier(defaultExport.declaration)
+      ? defaultExport.declaration.name
+      : null;
   for (const stmt of body) {
+    const declaration =
+      t.isExportNamedDeclaration(stmt) || t.isExportDefaultDeclaration(stmt)
+        ? stmt.declaration
+        : stmt;
     if (
-      exportedName === DEFAULT_EXPORT &&
-      t.isExportDefaultDeclaration(stmt) &&
-      t.isFunctionDeclaration(stmt.declaration)
-    ) {
-      return stmt.declaration;
-    }
-    if (
-      t.isExportNamedDeclaration(stmt) &&
-      t.isFunctionDeclaration(stmt.declaration) &&
-      stmt.declaration.id?.name === exportedName
-    ) {
-      return stmt.declaration;
-    }
+      t.isFunctionDeclaration(declaration) &&
+      declaration.id &&
+      (declaration.id.name === exportedName ||
+        (exportedName === DEFAULT_EXPORT &&
+          declaration.id.name === defaultName) ||
+        (exportedName === DEFAULT_EXPORT && t.isExportDefaultDeclaration(stmt)))
+    )
+      return { name: declaration.id.name, fn: declaration };
+    const arrow = arrowFactoryIn(declaration, exportedName, defaultName);
+    if (arrow) return arrow;
   }
   return null;
 }
 
+function factoryInfo(
+  found: ReturnType<typeof exportedFactoryIn>,
+): IFactoryInfo | null {
+  if (!found || !containsJsx(found.fn.body)) return null;
+  const { fn } = found;
+  const paramNames = fn.params
+    .map(paramNameOf)
+    .filter((name): name is string => name !== null);
+  if (paramNames.length === 0 || paramNames.length !== fn.params.length)
+    return null;
+  return {
+    selector: pascalCase(found.name),
+    paramNames,
+    hasTypeParams:
+      t.isTSTypeParameterDeclaration(fn.typeParameters) &&
+      fn.typeParameters.params.length > 0,
+  };
+}
 function resolveImportedFactory(
   program: NodePath<Program>,
   calleeName: string,
@@ -84,25 +131,40 @@ function resolveImportedFactory(
     const target = resolveModule(file, stmt.source.value);
     if (target === null) return null;
     const exportedName = importedNameOf(spec);
-    const fn = exportedFactoryIn(readFile(target).program.body, exportedName);
-    if (!fn || !fn.id || !containsJsx(fn.body)) return null;
-    const paramNames = fn.params
-      .map(paramNameOf)
-      .filter((name): name is string => name !== null);
-    if (paramNames.length === 0 || paramNames.length !== fn.params.length) {
-      return null;
-    }
-    return {
-      selector: pascalCase(fn.id.name),
-      paramNames,
-      hasTypeParams:
-        t.isTSTypeParameterDeclaration(fn.typeParameters) &&
-        fn.typeParameters.params.length > 0,
-    };
+    const found = exportedFactoryIn(
+      readFile(target).program.body,
+      exportedName,
+    );
+    return factoryInfo(found);
   }
   return null;
 }
 
+function resolveLocalFactory(
+  program: NodePath<Program>,
+  name: string,
+  file: string,
+  readFile: IReadFile,
+): IFactoryInfo | null {
+  const selector = pascalCase(name);
+  const index = program.node.body.findIndex(
+    stmt => t.isClassDeclaration(stmt) && stmt.id?.name === selector,
+  );
+  if (index < 0) return null;
+  const declaration = program.node.body[index];
+  if (!t.isClassDeclaration(declaration)) return null;
+  const fields = declaration.body.body
+    .filter(t.isClassProperty)
+    .map(field => (t.isIdentifier(field.key) ? field.key.name : ''));
+  if (!fields.includes('projectedNodes') || fields.includes('innerNodes'))
+    return null;
+  const info = factoryInfo(
+    exportedFactoryIn(readFile(file).program.body, name),
+  );
+  if (!info) return null;
+  program.node.body[index] = t.exportNamedDeclaration(declaration);
+  return { ...info, hasComponentParam: false };
+}
 function factoryWrapperClass(
   options: {
     name: string;
@@ -118,9 +180,16 @@ function factoryWrapperClass(
   if (args.length > factory.paramNames.length) return null;
 
   const bindings = ['[inputs]="forwardedProps"'];
-  const fields = ['@Input() forwardedProps?: Record<string, unknown>;'];
+  const propsType =
+    factory.hasComponentParam === false && !factory.hasTypeParams
+      ? `${calleeLocal}['inputs']`
+      : 'Record<string, unknown>';
+  const fields = [`@Input() forwardedProps?: ${propsType};`];
   for (let i = 0; i < args.length; i++) {
-    const fieldName = i === 0 ? 'component' : factory.paramNames[i];
+    const fieldName =
+      i === 0 && factory.hasComponentParam !== false
+        ? 'component'
+        : factory.paramNames[i];
     const arg = args[i];
     if (!fieldName || !arg) continue;
     bindings.push(`[${fieldName}]="${fieldName}"`);
@@ -280,12 +349,9 @@ function lowerOneFactoryCall(
   const calleeName = init.callee.name;
   let factory = ctx.cache.get(calleeName);
   if (factory === undefined) {
-    factory = resolveImportedFactory(
-      ctx.program,
-      calleeName,
-      ctx.file,
-      ctx.readFile,
-    );
+    factory =
+      resolveImportedFactory(ctx.program, calleeName, ctx.file, ctx.readFile) ??
+      resolveLocalFactory(ctx.program, calleeName, ctx.file, ctx.readFile);
     ctx.cache.set(calleeName, factory);
   }
   if (factory === null) return;
@@ -295,7 +361,12 @@ function lowerOneFactoryCall(
     ? ctx.program.scope.generateUid(name)
     : name;
   const cls = factoryWrapperClass(
-    { name, className, calleeLocal: calleeName },
+    {
+      name,
+      className,
+      calleeLocal:
+        factory.hasComponentParam === false ? factory.selector : calleeName,
+    },
     init,
     factory,
   );

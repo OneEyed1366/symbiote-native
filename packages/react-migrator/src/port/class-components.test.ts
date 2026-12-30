@@ -1,4 +1,8 @@
 // A class component that only renders is a function component; other members are refused by name
+import { defineComponent, h, nextTick, ref } from '@vue/runtime-core';
+import type { Component } from '@vue/runtime-core';
+import { mount, unmount } from '@symbiote-native/vue';
+import { installRecordingFabric } from '@symbiote-native/test-utils';
 import { describe, expect, it } from 'vitest';
 import '../slow-compile.fixture';
 import { typecheckPort } from '../oracle/typecheck';
@@ -99,6 +103,73 @@ describe('a class component that only renders', () => {
   );
 });
 
+describe('a class component that takes its defaulted props whole', () => {
+  it.each([...TARGETS, PORT_TARGET.angular])('ports to %s', target => {
+    const lines = [
+      "import * as React from 'react';",
+      "import { View } from 'react-native';",
+      'type Props = { label?: string; enabled?: boolean };',
+      'export class Card extends React.Component<Props> {',
+      "  static defaultProps = { label: 'default', enabled: false };",
+      '  render(): React.ReactNode {',
+      '    const props = { ...this.props };',
+      '    return <View accessibilityLabel={props.label} />;',
+      '  }',
+      '}',
+    ];
+    const ported = portSource(
+      `class-whole-defaults-${target}`,
+      { 'index.tsx': lines.join('\n') },
+      target,
+    );
+    expect(statusOf(ported, 'Card')).toBe('ported');
+    expect(typecheckPort(ported.outDir, target)).toEqual([]);
+  });
+});
+it('updates whole defaulted props when the input changes', async () => {
+  const lines = [
+    "import * as React from 'react';",
+    "import { View } from 'react-native';",
+    'type Props = { label?: string };',
+    'export class Card extends React.Component<Props> {',
+    "  static defaultProps = { label: 'default' };",
+    '  render() {',
+    '    const props = { ...this.props };',
+    '    return <View testID="whole-default" accessibilityLabel={props.label} />;',
+    '  }',
+    '}',
+  ];
+  const ported = portedCard(
+    'class-whole-defaults-runtime',
+    lines,
+    PORT_TARGET.vueSfc,
+  );
+  const built: { Card: Component } = await import(
+    /* @vite-ignore */ `${ported.outDir}/index.ts`
+  );
+  const fabric = installRecordingFabric();
+  const label = ref<string | undefined>(undefined);
+  const root = 90_723;
+  mount(
+    root,
+    defineComponent({ render: () => h(built.Card, { label: label.value }) }),
+  );
+  try {
+    await nextTick();
+    const value = () =>
+      fabric.find(each => each.props.testID === 'whole-default')?.props
+        .accessibilityLabel;
+    expect(value()).toBe('default');
+    label.value = 'changed';
+    await nextTick();
+    expect(value()).toBe('changed');
+    label.value = undefined;
+    await nextTick();
+    expect(value()).toBe('default');
+  } finally {
+    unmount(root);
+  }
+});
 describe('a class component that holds more than a render', () => {
   // No function takes the place of either, so the class stays; `class-inheritance` runs it
   it.each([
@@ -111,6 +182,20 @@ describe('a class component that holds more than a render', () => {
       PORT_TARGET.vueSfc,
     );
 
+    expect(statusOf(ported, 'Card')).toBe('ported');
+    expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
+  });
+
+  it('keeps a stateful class with a React.createRef field', () => {
+    const lines = [
+      ...HEAD,
+      'export class Card extends React.Component<ICardProps, { open: boolean }> {',
+      '  state = { open: false };',
+      '  private box = React.createRef<View>();',
+      '  render(): React.ReactNode { return <View ref={this.box} />; }',
+      '}',
+    ];
+    const ported = portedCard('class-state-ref', lines, PORT_TARGET.vueSfc);
     expect(statusOf(ported, 'Card')).toBe('ported');
     expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
   });

@@ -6,6 +6,7 @@ import type {
   FunctionDeclaration,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { printCode } from '../codegen.ts';
 import { refuse } from '../ledger.ts';
 import {
   defineText,
@@ -15,9 +16,10 @@ import {
 import { isDisplayNameBlock } from '../react-shapes.ts';
 import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
 import { refuseLostRef, renderProps } from '../vue-sfc/factory.ts';
-import { rewriteComponentHooks } from '../vue-sfc/hooks.ts';
+import { replaceReads, rewriteComponentHooks } from '../vue-sfc/hooks.ts';
+import { declareHandle } from '../vue-sfc/imperative-handle.ts';
 import type { IHookRules } from '../vue-sfc/hooks.ts';
-import { portFactoryChildren } from './factory-children.ts';
+import { portFactoryChildren, stripRefAttr } from './factory-children.ts';
 import { parsedClass } from './parsed-class.ts';
 import { ANGULAR_API } from './reactivity.ts';
 import type { IAngularApi } from './reactivity.ts';
@@ -125,6 +127,14 @@ function finishOutlet(
   const declared =
     fn.node.id?.name ?? refuse('a component factory without a name');
   const { name, component } = outletClass(declared, setup, options);
+  const program = fn.scope.getProgramParent().path;
+  for (const statement of program.isProgram() ? program.node.body : []) {
+    if (
+      t.isExportDefaultDeclaration(statement) &&
+      t.isIdentifier(statement.declaration, { name: declared })
+    )
+      statement.declaration.name = name;
+  }
   if (options.typeParameters) component.typeParameters = options.typeParameters;
   fn.replaceWith(component);
   const own = [ANGULAR_API.component, ANGULAR_API.input, ANGULAR_API.viewChild];
@@ -208,6 +218,36 @@ export function portAngularFactory(
   return angularWrapper(fn, parts, rules, apis);
 }
 
+// Параметры фабрики отдельно, чтобы проверки `angularWrapper` оставались читаемыми
+function factoryArgumentInputs(
+  fn: NodePath<FunctionDeclaration>,
+  body: NodePath<BlockStatement>,
+): string[] {
+  const owner = body.scope.generateUidIdentifier('factory');
+  const inputs = fn.node.params.slice(1).map(param => {
+    const id = t.isAssignmentPattern(param) ? param.left : param;
+    if (!t.isIdentifier(id))
+      return refuse('a factory with a destructured parameter');
+    const type = t.isTSTypeAnnotation(id.typeAnnotation)
+      ? printCode(id.typeAnnotation.typeAnnotation)
+      : 'unknown';
+    const initial = t.isAssignmentPattern(param)
+      ? ` = ${printCode(param.right)}`
+      : '';
+    replaceReads(fn.scope, id.name, () =>
+      t.memberExpression(t.cloneNode(owner), t.identifier(id.name)),
+    );
+    return `@Input() ${id.name}${initial ? '' : '!'}: ${type}${initial};`;
+  });
+  if (inputs.length)
+    body.unshiftContainer(
+      'body',
+      t.variableDeclaration('const', [
+        t.variableDeclarator(owner, t.thisExpression()),
+      ]),
+    );
+  return inputs;
+}
 // Только обёртка получает компонент от вызывающего кода, поэтому проверяем его здесь
 function angularWrapper(
   fn: NodePath<FunctionDeclaration>,
@@ -217,12 +257,13 @@ function angularWrapper(
 ) {
   const { inner, props, refName, body } = wrapper;
   const { innerReturn, element, tagName } = view;
-  const [wrapped, ...others] = fn.node.params;
-  const isWrapper =
-    others.length === 0 && t.isIdentifier(wrapped, { name: tagName });
+  const [wrapped] = fn.node.params;
+  const isWrapper = t.isIdentifier(wrapped, { name: tagName });
   if (!isWrapper)
     refuse('a factory that renders another component than the one it takes');
   const propsName = props?.name ?? '';
+  const ref = stripRefAttr(element);
+  const localRef = ref === refName ? null : ref;
   const [first] = element.openingElement.attributes;
   const isHandedOn =
     t.isJSXSpreadAttribute(first) &&
@@ -233,10 +274,48 @@ function angularWrapper(
   const added = t.objectExpression(renderProps(element, refName).slice(1));
   refuseLostRef(element, refName, propsName);
   const values = rules.reactivity.derive(t.arrowFunctionExpression([], added));
-  innerReturn.replaceWith(t.returnStatement(values));
+  const handle = declareHandle(
+    inner,
+    body,
+    { refName },
+    {
+      rules,
+      handOut: () => [],
+      isKept: true,
+    },
+  );
+  if (Boolean(localRef) !== Boolean(handle))
+    refuse('a factory handle without a local component ref');
+  const result =
+    handle && localRef
+      ? t.objectExpression([
+          t.objectProperty(t.identifier('values'), values),
+          t.objectProperty(t.identifier('ref'), t.identifier(localRef)),
+          t.objectProperty(t.identifier('handle'), t.identifier(handle.name)),
+        ])
+      : values;
+  innerReturn.replaceWith(t.returnStatement(result));
   inner.scope.crawl();
   if (inner.scope.getBinding(propsName)?.referencePaths.length)
     refuse('a factory that reads its props');
   rewriteComponentHooks(body, rules);
-  return finishOutlet(fn, body.node, apis, { hasRef: refName !== null });
+  const inputs = factoryArgumentInputs(fn, body);
+  const members =
+    handle && localRef
+      ? [
+          ...inputs,
+          '@Input() inputs?: Record<string, unknown>;',
+          '@ViewChild(NgComponentOutlet) private outlet?: NgComponentOutlet<unknown>;',
+          'outletInputs(): Record<string, unknown> { return { ...this.inputs, ...this.added.values() }; }',
+          'private syncRef(target: { current: unknown }) { target.current = this.outlet?.componentInstance ?? null; }',
+          'ngDoCheck() { this.syncRef(this.added.ref); }',
+          'ngOnDestroy() { this.added.ref.current = null; }',
+          'get instance() { this.syncRef(this.added.ref); return this.added.handle; }',
+        ]
+      : [...inputs, ...SIMPLE_OUTLET_MEMBERS];
+  return finishOutlet(fn, body.node, apis, {
+    hasRef: refName !== null,
+    members,
+    defaultInstance: !handle,
+  });
 }

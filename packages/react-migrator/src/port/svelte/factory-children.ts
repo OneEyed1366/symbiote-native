@@ -236,6 +236,34 @@ function replaceWrapperRefRefs(wrapper: IParts['wrapper']): void {
     path.replaceWith(t.cloneNode(ref));
 }
 
+function forwardedChildren(parts: IParts): Expression | null {
+  const { wrapper, view } = parts;
+  if (view.isIntrinsic || !wrapper.props || wrapper.refName !== null)
+    return null;
+  const content = view.element.children.filter(
+    child => !t.isJSXText(child) || child.value.trim() !== '',
+  );
+  if (content.length !== 1) return null;
+  const [child] = content;
+  if (!t.isJSXExpressionContainer(child)) return null;
+  const expression = child.expression;
+  if (!t.isMemberExpression(expression) || expression.computed) return null;
+  if (!t.isIdentifier(expression.object, { name: wrapper.props.name }))
+    return null;
+  if (!t.isIdentifier(expression.property, { name: CHILDREN })) return null;
+  const opening = view.element.openingElement;
+  if (
+    opening.attributes.some(
+      attr =>
+        t.isJSXAttribute(attr) &&
+        (isRefAttribute(attr) ||
+          t.isJSXIdentifier(attr.name, { name: CHILDREN })),
+    )
+  )
+    return null;
+  return expression;
+}
+
 export function buildProjectedCall(options: {
   parts: IParts;
   rules: IHookRules;
@@ -244,6 +272,19 @@ export function buildProjectedCall(options: {
 }): { call: Expression; hasRef: boolean } {
   const { parts, rules, internals, buildPropsArg } = options;
   const { wrapper, view } = parts;
+  const expression = forwardedChildren(parts);
+  if (expression) {
+    const outer = projectedElementProps(view.element);
+    outer.props.push(t.objectProperty(t.identifier(CHILDREN), expression));
+    const hasHandle = lowerImperativeHandles(wrapper.body, rules);
+    return {
+      call: t.callExpression(t.identifier(view.tagName), [
+        internals,
+        buildPropsArg(outer.props, rules),
+      ]),
+      hasRef: outer.hasRef || hasHandle || wrapper.refName !== null,
+    };
+  }
   const { child, tag } = wrappedChild(parts, {
     allowsOuterRef: true,
     allowsDirectProps: true,

@@ -837,9 +837,10 @@ export function createLayer(type: 'fill' | 'line', displayName: string) {
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
     const solidPort = portSource('rnmapbox-create-layer-solid', files, 'solid');
-    expect(refusalsOf(solidPort)).toEqual([
-      'createLayer: useImperativeHandle outside a top-level declaration',
-    ]);
+    expect(refusalsOf(solidPort)).toEqual([]);
+    expect(typecheckPort(solidPort.outDir, 'solid')).toContain(
+      "AbstractLayer.ts: Cannot find name 'ref'.",
+    );
   });
 
   it('lowers an arrow-function forwardRef component factory with a local ref and imperative handle', () => {
@@ -888,9 +889,15 @@ export default createFabricMap;
         files,
         target,
       );
-      expect(refusalsOf(ported), target).toEqual([
-        'createFabricMap: a ref other than the forwarded one',
-      ]);
+      expect(refusalsOf(ported), target).toEqual([]);
+      const errors = typecheckPort(ported.outDir, target);
+      if (target === 'solid') {
+        expect(errors).toContain(
+          "createFabricMap.tsx: Cannot find name 'ref'.",
+        );
+      } else {
+        expect(errors).toContain("createFabricMap.ts: Cannot find name 'ref'.");
+      }
     }
     const angularPort = portSource(
       'maps-create-fabric-map-angular',
@@ -958,6 +965,73 @@ export function MarkerView(props: { label: string }) {
     expect(out).toContain('new Marker(');
   });
 
+  it('keeps a sibling module import used by an inlined mixin', () => {
+    const files = {
+      'index.ts': `export { default } from './components/Pointish';`,
+      'utils.ts': `export function format(value: string) { return value; }`,
+      'components/Bridge.tsx': `
+import { format } from '../utils';
+export default function Bridge(Base: new (...args: any[]) => object) {
+  return class extends Base { label() { return format('hello'); } };
+}`,
+      'components/Pointish.tsx': `
+import React from 'react';
+import { Text } from 'react-native';
+import Bridge from './Bridge';
+class Pointish extends Bridge(React.PureComponent) {
+  render() { return <Text>{this.label()}</Text>; }
+}
+export default Pointish;
+`,
+    };
+    const ported = portSource('rnmapbox-mixin-import', files, 'vue-tsx');
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'vue-tsx')).toEqual([]);
+  });
+
+  it('ports an exported class extending a mixin over a component base', async () => {
+    const files = {
+      'index.ts': `export { Shape } from './Shape';`,
+      'Base.tsx': `
+import React from 'react';
+export default class Base<P> extends React.PureComponent<P> {
+  prefix() { return 'base'; }
+}`,
+      'Bridge.tsx': `
+export default function Bridge(Base: new (...args: any[]) => object, suffix: string) {
+  return class extends Base {
+    tag: string;
+    constructor(...args: any[]) { super(...args); this.tag = suffix; }
+    label() { return this.tag; }
+  };
+}`,
+      'Shape.tsx': `
+import { Text } from 'react-native';
+import Base from './Base';
+import Bridge from './Bridge';
+type Props = { label: string };
+export class Shape extends Bridge(Base<Props>, '!') {
+  display() { return this.prefix() + this.props.label + super.label(); }
+  render() { return <Text>{this.display()}</Text>; }
+}`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-mixin-base-${target}`, files, target);
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+    const vue = portSource(
+      'rnmapbox-mixin-base-runtime',
+      files,
+      PORT_TARGET.vueTsx,
+    );
+    const built: {
+      ShapeElement: new (props: { label: string }) => { display(): string };
+    } = await import(/* @vite-ignore */ `${vue.outDir}/Shape.ts`);
+    expect(new built.ShapeElement({ label: 'value' }).display()).toBe(
+      'basevalue!',
+    );
+  });
   it('inlines a stateless mixin class wrapping React.PureComponent', () => {
     const files = {
       'index.ts': `export { default as Pointish } from './Pointish';`,

@@ -126,7 +126,29 @@ function handOn(wholes: NodePath[], pattern: ObjectPattern, filled: IFilled) {
   });
   const isSpelled =
     wholes.every(each => each.parentPath?.isJSXSpreadAttribute()) && !isLost;
-  if (!isSpelled) refuse('class defaultProps where the props are taken whole');
+  if (!isSpelled) {
+    const rest = wholes[0].scope.generateUidIdentifier(PROPS);
+    for (const { spreads, named } of groups) {
+      for (const owner of spreads) {
+        const properties = named.properties.flatMap(entry => {
+          if (!t.isObjectProperty(entry)) return [];
+          const value = t.isAssignmentPattern(entry.value)
+            ? entry.value.left
+            : entry.value;
+          if (!t.isIdentifier(value)) return [];
+          return [t.objectProperty(t.cloneNode(entry.key), t.cloneNode(value))];
+        });
+        owner.replaceWith(
+          t.objectExpression([
+            t.spreadElement(t.cloneNode(rest)),
+            ...properties,
+          ]),
+        );
+      }
+    }
+    pattern.properties.push(t.restElement(rest));
+    return;
+  }
   for (const owner of wholes) owner.replaceWith(t.identifier(PROPS));
   for (const { spreads, named } of groups)
     restoreNamed(spreads, named, { asSpread: filled.asSpread });

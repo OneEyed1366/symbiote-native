@@ -83,22 +83,27 @@ function stateInput(name: string, type: string, initial: string) {
   ];
 }
 
-function factoryInputs(fn: NodePath<FunctionDeclaration>, props: Identifier) {
+function factoryInputs(
+  fn: NodePath<FunctionDeclaration>,
+  props: Identifier,
+  first = 1,
+) {
   const annotation = props.typeAnnotation;
   const type = t.isTSTypeAnnotation(annotation)
     ? printCode(annotation.typeAnnotation)
     : 'Record<string, unknown>';
   const lines = stateInput(INPUTS, type, `{} as ${type}`);
-  for (const param of fn.node.params.slice(1)) {
+  for (const param of fn.node.params.slice(first)) {
     const id = t.isAssignmentPattern(param) ? param.left : param;
     if (!t.isIdentifier(id)) return refuse(UNSUPPORTED_CHILDREN);
-    const initial = t.isAssignmentPattern(param)
-      ? printCode(param.right)
-      : 'undefined';
     const declared = id.typeAnnotation;
     const held = t.isTSTypeAnnotation(declared)
       ? printCode(declared.typeAnnotation)
       : '';
+    const missing = held ? `undefined as unknown as ${held}` : 'undefined';
+    const initial = t.isAssignmentPattern(param)
+      ? printCode(param.right)
+      : missing;
     replaceReads(fn.scope, id.name, () => readInput(id.name));
     lines.push(...stateInput(id.name, held, initial));
   }
@@ -228,7 +233,7 @@ type IHandleInfo = {
   factory: ArrowFunctionExpression | FunctionExpression;
 };
 
-function stripRefAttr(element: JSXElement): string | null {
+export function stripRefAttr(element: JSXElement): string | null {
   const attrs = element.openingElement.attributes;
   const index = attrs.findIndex(
     attr =>
@@ -324,12 +329,76 @@ function replaceOutletReturn(
   view.innerReturn.replaceWith(t.returnStatement(t.objectExpression(fields)));
 }
 
+function prepareFactoryChildren(
+  wrapper: IParts['wrapper'],
+  props: Identifier,
+  rules: IHookRules,
+  apis: Set<IAngularApi>,
+) {
+  deriveFactoryPrefix(wrapper, props, rules);
+  rewriteComponentHooks(wrapper.body, rules);
+  rules.runtime.add(PORT_RUNTIME.createState);
+  apis
+    .add(ANGULAR_API.templateRef)
+    .add(ANGULAR_API.destroyRef)
+    .add(ANGULAR_API.inject);
+}
+function hasDirectChildrenSlot(parts: IParts): boolean {
+  const { wrapper, view } = parts;
+  const children = t.react.buildChildren(view.element);
+  return (
+    children.length === 1 &&
+    t.isMemberExpression(children[0], { computed: false }) &&
+    t.isIdentifier(children[0].object, { name: wrapper.props?.name }) &&
+    t.isIdentifier(children[0].property, { name: 'children' })
+  );
+}
+function portProjectedChildren(
+  fn: NodePath<FunctionDeclaration>,
+  parts: IParts,
+  rules: IHookRules,
+  apis: Set<IAngularApi>,
+) {
+  const { wrapper, view } = parts;
+  const { props } = wrapper;
+  if (!props || wrapper.refName || view.isIntrinsic)
+    return refuse(UNSUPPORTED_CHILDREN);
+  const derive = (value: Expression) =>
+    rules.reactivity.derive(t.arrowFunctionExpression([], value));
+  const fields = [
+    t.objectProperty(t.identifier('outer'), derive(t.identifier(view.tagName))),
+    t.objectProperty(
+      t.identifier('outerInputs'),
+      derive(t.objectExpression(renderProps(view.element, null))),
+    ),
+  ];
+  view.innerReturn.replaceWith(t.returnStatement(t.objectExpression(fields)));
+  prepareFactoryChildren(wrapper, props, rules, apis);
+  return {
+    template:
+      '<ng-template #projected><ng-content /></ng-template><ng-container [ngComponentOutlet]="outer()" [ngComponentOutletInputs]="outerInputs()" [ngComponentOutletContent]="projectedNodes" />',
+    members: [
+      ...factoryInputs(fn, props, 0),
+      ...outerHelpers,
+      'outerInputs(): Record<string, unknown> { return this.added.outerInputs(); }',
+      'projectedNodes: Node[][] = [];',
+      'private readonly destroyRef = inject(DestroyRef);',
+      '@ViewChild("projected", {static: true}) projected!: TemplateRef<unknown>;',
+      'ngOnInit() { const view = this.projected.createEmbeddedView({}); this.projectedNodes = [view.rootNodes]; this.destroyRef.onDestroy(() => view.destroy()); }',
+    ],
+    ref: null,
+    defaultInstance: false,
+    typeParameters: fn.node.typeParameters ?? undefined,
+  };
+}
 export function portFactoryChildren(
   fn: NodePath<FunctionDeclaration>,
   parts: IParts,
   rules: IHookRules,
   apis: Set<IAngularApi>,
 ) {
+  if (hasDirectChildrenSlot(parts))
+    return portProjectedChildren(fn, parts, rules, apis);
   const { wrapper, view, body, props } = assertNestedWrapper(parts);
   if (isNativeImport(body.scope, view.tagName, view.tagName))
     return refuse(UNSUPPORTED_CHILDREN);
@@ -355,13 +424,7 @@ export function portFactoryChildren(
     handle = { innerRef: innerLocalRef, outerRef, factory };
   }
   replaceOutletReturn(parts, child, ref, { rules, handle });
-  deriveFactoryPrefix(wrapper, props, rules);
-  rewriteComponentHooks(body, rules);
-  rules.runtime.add(PORT_RUNTIME.createState);
-  apis
-    .add(ANGULAR_API.templateRef)
-    .add(ANGULAR_API.destroyRef)
-    .add(ANGULAR_API.inject);
+  prepareFactoryChildren(wrapper, props, rules, apis);
   const inputs = factoryInputs(fn, props);
   return {
     template: handle ? handleTemplate : template,

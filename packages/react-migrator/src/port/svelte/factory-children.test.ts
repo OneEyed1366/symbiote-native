@@ -29,6 +29,23 @@ function portSvelte(
 }
 
 describe('svelte component factory with JSX children', () => {
+  it('forwards its children through a component factory', () => {
+    const { status, code } = portSvelte(
+      `
+      import React from 'react';
+      type Props = { id: string; children?: React.ReactNode };
+      function createNativeWrapper(type: string) {
+        const Wrapper = (props: Props) =>
+          <Source id={props.id} type={type}>{props.children}</Source>;
+        return Wrapper;
+      }
+      export default createNativeWrapper;
+    `,
+      'svelte-forward-factory-children',
+    );
+    expect(status).toBe('ported');
+    expect(code).toMatch(/get children\(\)\s*\{\s*return props\.children;/);
+  });
   it('wraps native React Native primitives through the target component contract', () => {
     const port = portSource(
       'svelte-factory-native-host',
