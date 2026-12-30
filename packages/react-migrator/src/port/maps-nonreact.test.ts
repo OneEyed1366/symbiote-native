@@ -472,4 +472,54 @@ describe('maps non-React refusal fixes', () => {
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
   }, 60_000);
+
+  it('retypes ElementRef over a union of NativeComponent* specs in vue-sfc and vue-tsx', () => {
+    const files = {
+      'index.ts':
+        "export { default as createFabricMap } from './createFabricMap';",
+      'specs/NativeComponentMapView.ts': [
+        "import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';",
+        'export type MapProps = { testID?: string };',
+        'export const Commands = { fit: (_ref: unknown) => {} };',
+        "export default codegenNativeComponent<MapProps>('RNMapsMapView');",
+      ].join('\n'),
+      'specs/NativeComponentGoogleMapView.ts': [
+        "import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';",
+        'export type GoogleMapProps = { testID?: string };',
+        'export const Commands = { fit: (_ref: unknown) => {} };',
+        "export default codegenNativeComponent<GoogleMapProps>('RNMapsGoogleMapView');",
+      ].join('\n'),
+      'createFabricMap.tsx': [
+        "import React, { forwardRef, useImperativeHandle, useRef } from 'react';",
+        "import FabricMapView, { Commands as FabricCommands, type MapProps } from './specs/NativeComponentMapView';",
+        "import GoogleMapView, { Commands as GoogleCommands, type GoogleMapProps } from './specs/NativeComponentGoogleMapView';",
+        'export type MapViewProps = MapProps | GoogleMapProps;',
+        'export interface FabricMapHandle { fit: () => void; }',
+        'const createFabricMap = (',
+        '  ViewComponent: typeof GoogleMapView | typeof FabricMapView,',
+        '  Commands: typeof FabricCommands | typeof GoogleCommands,',
+        ') => {',
+        '  return forwardRef<FabricMapHandle | null, MapViewProps>((props, ref) => {',
+        '    const fabricRef = useRef<React.ElementRef<typeof GoogleMapView | typeof FabricMapView>>(null);',
+        '    useImperativeHandle(ref, () => ({',
+        '      fit() {',
+        '        if (fabricRef.current) Commands.fit(fabricRef.current);',
+        '      },',
+        '    }));',
+        '    return <ViewComponent {...props} ref={fabricRef} />;',
+        '  });',
+        '};',
+        'export default createFabricMap;',
+      ].join('\n'),
+    };
+    for (const target of [
+      PORT_TARGET.vueSfc,
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+      PORT_TARGET.svelte,
+    ]) {
+      const ported = portSource(`maps-fabric-ref-${target}`, files, target);
+      expect(statusOf(ported, 'createFabricMap'), target).toBe('ported');
+    }
+  }, 60_000);
 });

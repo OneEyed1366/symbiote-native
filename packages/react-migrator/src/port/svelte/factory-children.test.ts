@@ -216,4 +216,47 @@ describe('svelte component factory with JSX children', () => {
     );
     expect(status).toContain('unsupported JSX children in a component factory');
   });
+
+  it('ports headless memo and forwardRef factories returning null', () => {
+    const style = portSvelte(
+      `
+      import React, { memo, useEffect } from 'react';
+      export function createStyleObject(name: string) {
+        const Component = memo((props: { value?: string }) => {
+          useEffect(() => {
+            void name;
+            void props.value;
+          }, [props.value]);
+          return null;
+        });
+        Component.displayName = name;
+        return Component;
+      }
+      `,
+      'svelte-factory-headless-memo',
+      'createStyleObject',
+    );
+    expect(style.status).toBe('ported');
+
+    const layer = portSvelte(
+      `
+      import React, { forwardRef, useImperativeHandle, useState } from 'react';
+      export function createLayer(name: string) {
+        const Layer = forwardRef<{ ping: () => void }, { id: string }>((props, ref) => {
+          const [extra, setExtra] = useState<Partial<{ id: string }>>({});
+          useImperativeHandle(ref, () => ({
+            ping: () => setExtra(prev => ({ ...prev, id: props.id })),
+          }));
+          void extra;
+          return null;
+        });
+        Layer.displayName = name;
+        return Layer;
+      }
+      `,
+      'svelte-factory-headless-layer',
+      'createLayer',
+    );
+    expect(layer.status).toBe('ported');
+  });
 });

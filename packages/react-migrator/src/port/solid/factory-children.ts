@@ -32,7 +32,7 @@ import type { ISolidApi } from './reactivity.ts';
 type IParts = ReturnType<typeof factoryParts>;
 
 // Kept separate so `rewriteRefAttribute` stays a flat dispatch over local vs forwarded refs
-function localRefCallback(
+export function localRefCallback(
   value: Identifier,
   body: NodePath<BlockStatement>,
 ): Expression {

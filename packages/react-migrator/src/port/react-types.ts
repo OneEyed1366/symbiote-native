@@ -45,7 +45,7 @@ import {
   keepFcChildrenParam,
 } from './host-ref-types.ts';
 import { refuse } from './ledger.ts';
-import { isComponentTypeRef } from './native-element-ref.ts';
+import { isComponentTypeRef, isNativeSpecRef } from './native-element-ref.ts';
 import { isNativeImport } from './native-value-imports.ts';
 import { isLocalTypeReference } from './open-types.ts';
 import { holdsKeptClass } from './package-facts.ts';
@@ -443,7 +443,10 @@ function retypeHostRef(
   react: IReactBindings,
   adapter: string,
 ): boolean {
-  if (isComponentTypeRef(path, react)) {
+  if (
+    isComponentTypeRef(path, react) ||
+    isNativeSpecRef(path, program, react)
+  ) {
     path.replaceWith(hostNodeType(adapter));
     return true;
   }
@@ -598,11 +601,14 @@ export function retypeReact(
   react: IReactBindings,
   componentType: IComponentTypeName,
 ): void {
+  const program = fn.scope.getProgramParent().path.node;
   fn.traverse({
     TSTypeReference: {
       exit(path) {
         const name = reactTypeName(path.node, react);
         if (name === null) return;
+        if (t.isProgram(program) && isNativeSpecRef(path, program, react))
+          return;
         if (COMPONENT_TYPES.has(name) && path.getFunctionParent() === fn)
           constrainFactoryProps(fn.node, path.node);
         path.replaceWith(twinOf(path.node, name, componentType));

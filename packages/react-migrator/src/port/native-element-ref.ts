@@ -7,6 +7,7 @@ import type {
   TSUnionType,
 } from '@babel/types';
 import { babelTypes as t, importedNameOf } from '../source-graph.ts';
+import { importOf } from './native-views.ts';
 import { importedTypeName } from './open-types.ts';
 import { drawnName, drawnTypeArgument } from './react-type-names.ts';
 import {
@@ -21,6 +22,7 @@ const REF_TYPE_NAMES = ['ElementRef', 'ComponentRef'] as const;
 const REF_TYPES: ReadonlySet<string> = new Set<(typeof REF_TYPE_NAMES)[number]>(
   REF_TYPE_NAMES,
 );
+const NATIVE_COMPONENT_SPEC = /(?:^|\/)NativeComponent[^/]*(?:\.[jt]sx?)?$/;
 const REACT_NATIVE_ELEMENT = 'ReactNativeElement';
 const FIND_NODE_HANDLE = 'findNodeHandle';
 const COMPONENT_PROPS_NAMES = [
@@ -86,6 +88,27 @@ export function isComponentTypeRef(
   const arg = drawnTypeArgument(site.node, react, site, REF_TYPES);
   if (!t.isTSTypeReference(arg) || arg.typeParameters) return false;
   return drawnName(arg, react, site) === 'ComponentType';
+}
+
+function isNativeSpecQuery(type: TSType, program: Program): boolean {
+  if (t.isTSUnionType(type))
+    return (
+      type.types.length > 0 &&
+      type.types.every(each => isNativeSpecQuery(each, program))
+    );
+  if (!t.isTSTypeQuery(type) || !t.isIdentifier(type.exprName)) return false;
+  const source = importOf(program.body, type.exprName.name)?.source.value ?? '';
+  return NATIVE_COMPONENT_SPEC.test(source);
+}
+
+// `ElementRef<typeof NativeComponentA | typeof NativeComponentB>` names the host instance
+export function isNativeSpecRef(
+  site: NodePath<TSTypeReference>,
+  program: Program,
+  react: IReactBindings,
+): boolean {
+  const arg = drawnTypeArgument(site.node, react, site, REF_TYPES);
+  return arg !== null && isNativeSpecQuery(arg, program);
 }
 
 export function isReactType(

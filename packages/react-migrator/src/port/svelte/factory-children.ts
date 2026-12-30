@@ -26,6 +26,18 @@ type IParts = ReturnType<typeof factoryParts>;
 type IRenderProp = ReturnType<typeof renderProps>[number];
 type IPropsArg = (parts: IRenderProp[], rules: IHookRules) => Expression;
 
+export function hasImperativeHandle(
+  body: IParts['wrapper']['body'],
+  rules: IHookRules,
+): boolean {
+  return body.node.body.some(
+    step =>
+      t.isExpressionStatement(step) &&
+      t.isCallExpression(step.expression) &&
+      hookNameOf(step.expression, rules) === REACT_API.useImperativeHandle,
+  );
+}
+
 // Capture `ref` at commit so cleanup always reaches the previous receiver
 function handleEffect(ref: Expression, make: Expression, isTyped: boolean) {
   const params = isTyped
@@ -60,15 +72,19 @@ export function lowerImperativeHandles(
       param =>
         t.isIdentifier(param) && t.isTSTypeAnnotation(param.typeAnnotation),
     );
-  let found = false;
-  for (const step of body.get('body')) {
+  const handles = body
+    .get('body')
+    .filter(
+      step =>
+        step.isExpressionStatement() &&
+        t.isCallExpression(step.node.expression) &&
+        hookNameOf(step.node.expression, rules) ===
+          REACT_API.useImperativeHandle,
+    );
+  for (const step of handles) {
     if (!step.isExpressionStatement()) continue;
     const call = step.node.expression;
-    if (
-      !t.isCallExpression(call) ||
-      hookNameOf(call, rules) !== REACT_API.useImperativeHandle
-    )
-      continue;
+    if (!t.isCallExpression(call)) continue;
     const [ref, make, deps] = call.arguments;
     if (!t.isExpression(ref) || !t.isExpression(make))
       return refuse('useImperativeHandle with non-expression arguments');
@@ -85,9 +101,8 @@ export function lowerImperativeHandles(
     effect.arguments = effectArguments(effect);
     step.replaceWith(t.expressionStatement(effect));
     rules.runtime.add(PORT_RUNTIME.effect);
-    found = true;
   }
-  return found;
+  return handles.length > 0;
 }
 
 // Keep JSX order so a later spread still overrides an earlier `ref`
@@ -140,13 +155,6 @@ function childDataSnippet(
   tag: string,
   props: Expression,
 ): Expression {
-  const component = t.identifier(outer);
-  const marker = t.stringLiteral('readsChildrenAsData');
-  const reads = t.logicalExpression(
-    '&&',
-    t.binaryExpression('in', t.cloneNode(marker), t.cloneNode(component)),
-    t.memberExpression(component, t.identifier('readsChildrenAsData')),
-  );
   const data = t.callExpression(t.identifier(PORT_RUNTIME.drawData), [
     t.objectExpression([
       t.objectProperty(t.identifier('type'), t.identifier(tag)),
@@ -174,6 +182,13 @@ function childDataSnippet(
     rendered,
     t.arrowFunctionExpression([], data),
   ]);
+  const component = t.identifier(outer);
+  const marker = t.stringLiteral('readsChildrenAsData');
+  const reads = t.logicalExpression(
+    '&&',
+    t.binaryExpression('in', t.cloneNode(marker), t.cloneNode(component)),
+    t.memberExpression(component, t.identifier('readsChildrenAsData')),
+  );
   return t.conditionalExpression(reads, withData, t.cloneNode(rendered, true));
 }
 // One shared snippet per instance: recreating it on each getter read remounts the child
