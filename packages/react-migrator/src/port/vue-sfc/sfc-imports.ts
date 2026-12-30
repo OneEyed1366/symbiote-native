@@ -47,6 +47,7 @@ export type ISfcScope = {
   state: IPackageState;
   localComponents: ReadonlySet<string>;
   nativeLocals: ReadonlySet<string>;
+  tagNames: ReadonlySet<string>;
   moduleSpecifier: string;
   moduleScriptTag: string;
   // The type names the script kept, which it imports beside its values
@@ -155,6 +156,7 @@ function importLine(binding: Binding, local: string, scope: ISfcScope): string {
   const sibling = scope.state.siblings[source];
   if (sibling !== undefined) return namedImport(local, imported, sibling);
   const isPackageComponent =
+    scope.tagNames.has(local) &&
     isComponentName(local) &&
     !source.startsWith('.') &&
     source !== REACT_NATIVE_MODULE &&

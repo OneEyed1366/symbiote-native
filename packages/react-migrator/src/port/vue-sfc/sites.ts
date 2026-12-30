@@ -48,10 +48,7 @@ export type IFileScope = {
 
 // Kept apart from `sfcFor`: the source is rewritten before it is read as a component
 // Kept apart so `portSite` stays readable: normalizes fragments, helpers, and tag views
-function lowerSiteViews(
-  input: IComponentInput,
-  dialect: ISfcDialect,
-) {
+function lowerSiteViews(input: IComponentInput, dialect: ISfcDialect) {
   const { fn, rules, tagOf } = input;
   normalizeBareReactFragments(fn);
   const views = lowerViewChoices({ fn, react: rules.react, tagOf }, true);
@@ -167,6 +164,7 @@ function resolveSfcImports(
     program: run.program,
     state,
     nativeLocals,
+    tagNames,
     moduleSpecifier,
   };
   const imports = sfcImportLines(names, {

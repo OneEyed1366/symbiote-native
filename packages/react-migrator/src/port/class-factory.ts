@@ -8,6 +8,7 @@ import type {
 import { babelTypes as t } from '../source-graph.ts';
 import { classAsFunction, extendsReactComponent } from './class-components.ts';
 import { lifecycleOf, RENDER } from './class-members.ts';
+import { inlineClassMixin } from './class-mixin.ts';
 import { drawnCall, lowerElements } from './kept-elements.ts';
 import type { IKeptRun } from './kept-elements.ts';
 import { refuse } from './ledger.ts';
@@ -181,6 +182,9 @@ export function lowerClassDeclaration(
     lowerClassFactory(declaration, run, source)
   ) {
     return declaration;
+  }
+  if (declaration.isClassDeclaration()) {
+    inlineClassMixin(declaration, extendsReactComponent, run.react, source);
   }
   return classAsFunction(
     declaration,

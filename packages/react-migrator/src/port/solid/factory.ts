@@ -15,8 +15,17 @@ import { factoryComponent, refuseLostRef } from '../vue-sfc/factory.ts';
 import { PORT_RUNTIME, rewriteComponentHooks } from '../vue-sfc/hooks.ts';
 import type { IHookRules } from '../vue-sfc/hooks.ts';
 import { dropForwardedRef } from '../vue-tsx/component.ts';
+import {
+  hasImperativeHandle,
+  lowerImperativeHandles,
+} from '../svelte/factory-children.ts';
+import { isLocalRef } from '../vue-sfc/nested-factory.ts';
+import { attributeValue, isRefAttribute } from '../vue-sfc/template.ts';
 import { SOLID_REF_NOTE } from './component.ts';
-import { portSolidProjectedFactory } from './factory-children.ts';
+import {
+  localRefCallback,
+  portSolidProjectedFactory,
+} from './factory-children.ts';
 import { portFactoryComponents } from './factory-components.ts';
 import { includesStringArm } from './animated-component-base.ts';
 import { SOLID_API } from './reactivity.ts';
@@ -49,12 +58,27 @@ function printWrapper(
     return refName !== null;
   if (t.isObjectPattern(props))
     return refuse('factory props destructured: no rule yet');
-  inner.traverse({ JSXAttribute: path => dropForwardedRef(path, refName) });
+  const hasHandle = hasImperativeHandle(body, rules);
+  inner.traverse({
+    JSXAttribute(path) {
+      if (hasHandle && isRefAttribute(path.node)) {
+        const value = attributeValue(path.node);
+        if (t.isIdentifier(value) && isLocalRef(value.name, body, rules)) {
+          path.node.value = t.jsxExpressionContainer(
+            localRefCallback(value, body),
+          );
+          return;
+        }
+      }
+      dropForwardedRef(path, refName);
+    },
+  });
+  const handled = hasHandle && lowerImperativeHandles(body, rules);
   rewriteComponentHooks(body, rules);
   returned.replaceWith(
     t.arrowFunctionExpression(props ? [props] : [], body.node),
   );
-  return refName !== null;
+  return refName !== null || handled;
 }
 
 function readsDisplayName(
@@ -195,6 +219,28 @@ function forwardHostBases(
   renderStringBasesWithNativeView(fn, first, rules);
 }
 
+export function finishFactoryComponent<Api extends string>(
+  fn: NodePath<FunctionDeclaration>,
+  rules: IHookRules,
+  apis: Set<Api>,
+  target: {
+    componentApi: Api;
+    refNote: string | null;
+    forwardHostBases: (
+      fn: NodePath<FunctionDeclaration>,
+      rules: IHookRules,
+    ) => void;
+  },
+): string[] {
+  retypeReact(fn, rules.react, () => {
+    apis.add(target.componentApi);
+    return target.componentApi;
+  });
+  keepComponentDisplayName(fn);
+  target.forwardHostBases(fn, rules);
+  return target.refNote === null ? [] : [target.refNote];
+}
+
 export function portSolidFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
@@ -202,11 +248,9 @@ export function portSolidFactory(
   source?: IFactoryPrinter,
 ) {
   const hasRef = printWrapper(fn, rules, apis, source);
-  retypeReact(fn, rules.react, () => {
-    apis.add(SOLID_API.component);
-    return SOLID_API.component;
+  return finishFactoryComponent(fn, rules, apis, {
+    componentApi: SOLID_API.component,
+    refNote: hasRef ? SOLID_REF_NOTE : null,
+    forwardHostBases,
   });
-  keepComponentDisplayName(fn);
-  forwardHostBases(fn, rules);
-  return hasRef ? [SOLID_REF_NOTE] : [];
 }

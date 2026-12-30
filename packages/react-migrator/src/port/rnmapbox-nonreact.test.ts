@@ -930,4 +930,80 @@ export const Marker = forwardRef<MarkerInstance, { testID?: string }>((props, re
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
   });
+
+  it('keeps a capitalized third-party import used as a constructor, not a JSX tag', () => {
+    const files = {
+      'index.ts': `export { MarkerView } from './MarkerView';`,
+      'node_modules/fake-map-lib/index.d.ts': `
+export declare class Marker {
+  constructor(options: { label: string });
+  getLabel(): string;
+}
+`,
+      'MarkerView.tsx': `
+import { useMemo } from 'react';
+import { Text } from 'react-native';
+import { Marker } from 'fake-map-lib';
+
+export function MarkerView(props: { label: string }) {
+  const marker = useMemo(() => new Marker({ label: props.label }), [props.label]);
+  return <Text>{marker.getLabel()}</Text>;
+}
+`,
+    };
+    const ported = portSource('rnmapbox-marker-ctor-vue-sfc', files, 'vue-sfc');
+    expect(refusalsOf(ported), 'vue-sfc').toEqual([]);
+    const out = readFileSync(join(ported.outDir, 'MarkerView.vue'), 'utf8');
+    expect(out).toContain("import { Marker } from 'fake-map-lib';");
+    expect(out).toContain('new Marker(');
+  });
+
+  it('inlines a stateless mixin class wrapping React.PureComponent', () => {
+    const files = {
+      'index.ts': `export { default as Pointish } from './Pointish';`,
+      'BridgeMixin.tsx': `
+import React from 'react';
+const BridgeMixin = <
+  Props extends object,
+  BaseComponent extends new (...args: any[]) => React.Component<Props>,
+>(
+  Base: BaseComponent,
+  tag: string,
+) =>
+  class extends Base {
+    _tag: string;
+    _queue: string[];
+    constructor(...args: any[]) {
+      super(...args);
+      this._tag = tag;
+      this._queue = [];
+    }
+    _format(label: string) {
+      return this._tag + ':' + this._queue.length + ':' + label;
+    }
+  };
+export default BridgeMixin;
+`,
+      'Pointish.tsx': `
+import React from 'react';
+import { Text } from 'react-native';
+import BridgeMixin from './BridgeMixin';
+type Props = { label: string };
+class Pointish extends BridgeMixin(React.PureComponent<Props>, 'pt') {
+  _display() {
+    return super._format(this.props.label);
+  }
+  render() {
+    return <Text>{this._display()}</Text>;
+  }
+}
+export default Pointish;
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-mixin-${target}`, files, target);
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
 });

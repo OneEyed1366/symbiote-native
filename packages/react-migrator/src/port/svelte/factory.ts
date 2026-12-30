@@ -14,14 +14,25 @@ import {
   shorthandProperty,
 } from '../codegen.ts';
 import { factoryPrefixGetter } from '../factory-prefix.ts';
-import { hasStringGuard, keepComponentDisplayName } from '../solid/factory.ts';
+import { finishFactoryComponent, hasStringGuard } from '../solid/factory.ts';
 import { PROPS, REACT_API, REACT_MODULE } from '../react-shapes.ts';
-import { retypeReact } from '../react-types.ts';
-import { refuseLostRef, renderProps } from '../vue-sfc/factory.ts';
+import { isDisplayNameBlock, unwrapComponent } from '../react-shapes.ts';
+import { assignedComponent } from '../assigned-component.ts';
+import { blockBody, soleReturn } from '../vue-sfc/component.ts';
+import {
+  factoryComponent,
+  refuseLostRef,
+  renderProps,
+} from '../vue-sfc/factory.ts';
 import { hasHook } from '../vue-sfc/nested-factory.ts';
 import { customHookName, constDeclaration } from '../vue-sfc/hook-rules.ts';
 import { SVELTE_REF_NOTE } from './dialect.ts';
-import { buildProjectedCall, keepPropRefTypes } from './factory-children.ts';
+import {
+  buildProjectedCall,
+  hasImperativeHandle,
+  keepPropRefTypes,
+  lowerImperativeHandles,
+} from './factory-children.ts';
 import { PORT_RUNTIME, rewriteComponentHooks } from '../vue-sfc/hooks.ts';
 import type { IHookRules } from '../vue-sfc/hooks.ts';
 import { SVELTE_API } from './reactivity.ts';
@@ -140,7 +151,13 @@ function forwardedCall(
       'a host element rendered by a component factory: no rule yet',
     );
   refuseLostRef(element, refName, props?.name ?? null);
-  const forwarded = propsArgument(renderProps(element, refName), rules);
+  const allowsLocalRef =
+    refName !== null && hasImperativeHandle(wrapper.body, rules);
+  const forwarded = propsArgument(
+    renderProps(element, refName, allowsLocalRef),
+    rules,
+  );
+  if (allowsLocalRef) lowerImperativeHandles(wrapper.body, rules);
   return {
     call: t.callExpression(t.identifier(tagName), [internals, forwarded]),
     hasRef: refName !== null,
@@ -178,14 +195,101 @@ function forwardHostBases(
   });
 }
 
+function isNullFactoryReturn(
+  fn: NodePath<FunctionDeclaration>,
+  rules: IHookRules,
+): boolean {
+  const argument = soleReturn(fn.get('body')).get('argument');
+  if (!argument.isExpression()) return false;
+  let candidate: NodePath<Expression> = argument;
+  if (candidate.isIdentifier()) {
+    const binding = fn.scope.getBinding(candidate.node.name);
+    if (binding?.path.isVariableDeclarator()) {
+      const init = binding.path.get('init');
+      if (init.isExpression()) candidate = init;
+    }
+  }
+  const inner = unwrapComponent(candidate, rules.react);
+  if (inner === null) return false;
+  return t.isNullLiteral(soleReturn(blockBody(inner)).node.argument);
+}
+
+function finishSvelteFactory(
+  fn: NodePath<FunctionDeclaration>,
+  wrapper: ReturnType<typeof factoryComponent>,
+  {
+    internals,
+    rules,
+    apis,
+    hasRef,
+  }: {
+    internals: ReturnType<typeof t.identifier>;
+    rules: IHookRules;
+    apis: Set<ISvelteApi>;
+    hasRef: boolean;
+  },
+) {
+  const { returned, props, body } = wrapper;
+  const params = [internals, props ?? body.scope.generateUidIdentifier(PROPS)];
+  if (
+    props &&
+    t.isIdentifier(props) &&
+    t.isTSTypeAnnotation(props.typeAnnotation)
+  ) {
+    internals.typeAnnotation = t.tsTypeAnnotation(
+      importedType('svelte', 'ComponentInternals'),
+    );
+    fn.node.returnType = t.tsTypeAnnotation(
+      importedType(
+        'svelte',
+        'Component',
+        t.cloneNode(props.typeAnnotation.typeAnnotation),
+      ),
+    );
+  }
+  returned.replaceWith(t.arrowFunctionExpression(params, body.node));
+  return finishFactoryComponent(fn, rules, apis, {
+    componentApi: SVELTE_API.component,
+    refNote: hasRef ? SVELTE_REF_NOTE : null,
+    forwardHostBases,
+  });
+}
+
+function portHeadlessFactory(
+  fn: NodePath<FunctionDeclaration>,
+  rules: IHookRules,
+  apis: Set<ISvelteApi>,
+) {
+  const wrapper = factoryComponent(fn, rules, argument =>
+    assignedComponent(argument, fn),
+  );
+  const { body, refName } = wrapper;
+  for (const step of fn.get('body').get('body'))
+    if (isDisplayNameBlock(step.node)) step.remove();
+  const hasHandle =
+    hasImperativeHandle(body, rules) && lowerImperativeHandles(body, rules);
+  const innerReturn = soleReturn(body);
+  innerReturn.replaceWith(t.returnStatement(t.objectExpression([])));
+  rewriteComponentHooks(body, rules);
+  const internals = body.scope.generateUidIdentifier(INTERNALS);
+  return finishSvelteFactory(fn, wrapper, {
+    internals,
+    rules,
+    apis,
+    hasRef: refName !== null || hasHandle,
+  });
+}
+
 export function portSvelteFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
   apis: Set<ISvelteApi>,
 ) {
+  if (isNullFactoryReturn(fn, rules))
+    return portHeadlessFactory(fn, rules, apis);
   const parts = factoryParts(fn, rules, { allowsChildren: true });
   const { wrapper, view, local } = parts;
-  const { returned, props, body } = wrapper;
+  const { body } = wrapper;
   if (local) {
     defineText(local, rules, { hasReactiveProps: true });
     return [SVELTE_REF_NOTE];
@@ -215,29 +319,5 @@ export function portSvelteFactory(
     body,
     projected ? deriveHookInputs(wrapper, rules) : rules,
   );
-  const params = [internals, props ?? body.scope.generateUidIdentifier(PROPS)];
-  if (
-    props &&
-    t.isIdentifier(props) &&
-    t.isTSTypeAnnotation(props.typeAnnotation)
-  ) {
-    internals.typeAnnotation = t.tsTypeAnnotation(
-      importedType('svelte', 'ComponentInternals'),
-    );
-    fn.node.returnType = t.tsTypeAnnotation(
-      importedType(
-        'svelte',
-        'Component',
-        t.cloneNode(props.typeAnnotation.typeAnnotation),
-      ),
-    );
-  }
-  returned.replaceWith(t.arrowFunctionExpression(params, body.node));
-  retypeReact(fn, rules.react, () => {
-    apis.add(SVELTE_API.component);
-    return SVELTE_API.component;
-  });
-  keepComponentDisplayName(fn);
-  forwardHostBases(fn, rules);
-  return hasRef ? [SVELTE_REF_NOTE] : [];
+  return finishSvelteFactory(fn, wrapper, { internals, rules, apis, hasRef });
 }
