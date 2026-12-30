@@ -75,7 +75,7 @@ function forEachSingleJsxConst(
 }
 
 function inlineConditionalJsxLocals(fn: NodePath<IFunction>): void {
-  forEachSingleJsxConst(fn, (init) =>
+  forEachSingleJsxConst(fn, init =>
     isConditionalJsxLocal(init) ? init : null,
   );
 }
@@ -88,7 +88,10 @@ function isCallTo(
   return (
     t.isCallExpression(node) &&
     t.isMemberExpression(node.callee, { computed: false }) &&
-    t.isIdentifier(node.callee.object, { name: object }) &&
+    (t.isIdentifier(node.callee.object, { name: object }) ||
+      (t.isMemberExpression(node.callee.object, { computed: false }) &&
+        t.isIdentifier(node.callee.object.object, { name: 'React' }) &&
+        t.isIdentifier(node.callee.object.property, { name: object }))) &&
     t.isIdentifier(node.callee.property, { name: property })
   );
 }
@@ -96,7 +99,8 @@ function isCallTo(
 function isValidElementCall(node: Expression, param: string): boolean {
   return (
     t.isCallExpression(node) &&
-    t.isIdentifier(node.callee, { name: 'isValidElement' }) &&
+    (t.isIdentifier(node.callee, { name: 'isValidElement' }) ||
+      isCallTo(node, 'React', 'isValidElement')) &&
     node.arguments.length === 1 &&
     t.isIdentifier(node.arguments[0], { name: param })
   );
@@ -125,27 +129,58 @@ function typeCheckTarget(
   return rhs.right.name;
 }
 
+function partitionVar(stmt: Statement | undefined) {
+  const decl = singleVarDecl(stmt);
+  if (!decl || !t.isCallExpression(decl.init)) return decl;
+  if (!t.isIdentifier(decl.init.callee, { name: 'useMemo' })) return decl;
+  const [callback] = decl.init.arguments;
+  if (!t.isArrowFunctionExpression(callback) || !t.isExpression(callback.body))
+    return decl;
+  return { name: decl.name, init: callback.body };
+}
 function arrayPredicateTarget(
   stmt: Statement | undefined,
   arrayName: string,
   method: 'find' | 'filter',
 ): { local: string; target: string } | null {
-  const decl = singleVarDecl(stmt);
+  const decl = partitionVar(stmt);
   if (!decl || !isCallTo(decl.init, arrayName, method)) return null;
   const [cb] = decl.init.arguments;
   if (!t.isArrowFunctionExpression(cb) || cb.params.length !== 1) return null;
   if (!t.isIdentifier(cb.params[0]) || !t.isExpression(cb.body)) return null;
-  const target = typeCheckTarget(cb.body, cb.params[0].name, method === 'filter');
+  const target = typeCheckTarget(
+    cb.body,
+    cb.params[0].name,
+    method === 'filter',
+  );
   return target === null ? null : { local: decl.name, target };
 }
 
+// Keep the alternate filter apart so `partitionBody` reads as the partition sequence
+function excludesMatch(
+  stmt: Statement | undefined,
+  arrayName: string,
+  match: string,
+): boolean {
+  const rest = partitionVar(stmt);
+  if (!rest || !isCallTo(rest.init, arrayName, 'filter')) return false;
+  const [callback] = rest.init.arguments;
+  if (
+    !t.isArrowFunctionExpression(callback) ||
+    !t.isIdentifier(callback.params[0])
+  )
+    return false;
+  if (!t.isBinaryExpression(callback.body, { operator: '!==' })) return false;
+  return (
+    t.isIdentifier(callback.body.left, { name: callback.params[0].name }) &&
+    t.isIdentifier(callback.body.right, { name: match })
+  );
+}
 function partitionBody(body: BlockStatement) {
   const stmts = body.body;
-  let start = -1;
-  if (stmts.length === 5 && t.isIfStatement(stmts[0])) start = 1;
-  else if (stmts.length === 4) start = 0;
+  const start = stmts.length - 4;
   if (start < 0) return null;
-  const listDecl = singleVarDecl(stmts[start]);
+  const listDecl = partitionVar(stmts[start]);
   if (!listDecl || !isCallTo(listDecl.init, 'Children', 'toArray')) return null;
   const [childrenArg] = listDecl.init.arguments;
   if (listDecl.init.arguments.length !== 1 || !t.isExpression(childrenArg))
@@ -156,21 +191,37 @@ function partitionBody(body: BlockStatement) {
     listDecl.name,
     'filter',
   );
+  const rest = singleVarDecl(stmts[start + 2]);
   const ret = stmts[start + 3];
-  if (!found || !filtered || found.target !== filtered.target) return null;
-  if (!t.isReturnStatement(ret) || !t.isJSXFragment(ret.argument)) return null;
+  if (!found || !rest) return null;
+  if (
+    found.target !== filtered?.target &&
+    !excludesMatch(stmts[start + 2], listDecl.name, found.local)
+  )
+    return null;
+  if (!t.isReturnStatement(ret)) return null;
+  const view = ret.argument;
+  if (!t.isJSXFragment(view) && !t.isJSXElement(view)) return null;
+  const fragment = t.isJSXFragment(view)
+    ? view
+    : t.jsxFragment(t.jsxOpeningFragment(), t.jsxClosingFragment(), [view]);
   return {
     children: childrenArg,
-    fragment: ret.argument,
+    fragment,
     matched: found.local,
-    rest: filtered.local,
+    rest: rest.name,
     target: found.target,
   };
 }
 
 function replaceSlotIdentifiers(
   children: JSXElement['children'],
-  slots: { matched: string; rest: string; children: Expression; target: string },
+  slots: {
+    matched: string;
+    rest: string;
+    children: Expression;
+    target: string;
+  },
 ): void {
   for (const child of children) {
     if (t.isJSXElement(child)) {
@@ -207,7 +258,7 @@ function partitionArrowOf(init: Expression): BlockStatement | null {
 }
 
 function inlineChildrenArrayPartition(fn: NodePath<IFunction>): void {
-  forEachSingleJsxConst(fn, (init) => {
+  forEachSingleJsxConst(fn, init => {
     const body = partitionArrowOf(init);
     if (!body) return null;
     const parsed = partitionBody(body);
@@ -217,7 +268,23 @@ function inlineChildrenArrayPartition(fn: NodePath<IFunction>): void {
   });
 }
 
+function inlineDirectPartition(fn: NodePath<IFunction>): void {
+  const body = fn.get('body');
+  if (!body.isBlockStatement()) return;
+  const parsed = partitionBody(body.node);
+  if (!parsed) return;
+  replaceSlotIdentifiers(parsed.fragment.children, parsed);
+  const statements = body.get('body');
+  const start = statements.length - 4;
+  for (const statement of statements.slice(start, start + 3))
+    statement.remove();
+  const returned = body.get('body').at(-1);
+  if (returned?.isReturnStatement())
+    returned.get('argument').replaceWith(parsed.fragment);
+  fn.scope.crawl();
+}
 export function lowerAngularChildrenLocals(fn: NodePath<IFunction>): void {
+  inlineDirectPartition(fn);
   inlineConditionalJsxLocals(fn);
   inlineChildrenArrayPartition(fn);
 }

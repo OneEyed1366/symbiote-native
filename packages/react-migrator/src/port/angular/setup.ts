@@ -111,6 +111,49 @@ function isIgnoredChildrenCopy(reference: NodePath): boolean {
   return isChild && object.isObjectExpression() && ignoresChildren(object);
 }
 
+// Keep dependency handling apart so `lowerChildReference` handles one use per branch
+function lowerChildDependency(
+  reference: NodePath,
+  registry: string | null,
+  projected: string,
+): boolean {
+  if (registry !== null) {
+    reference.replaceWith(t.identifier(registry));
+    return false;
+  }
+  if (reference.node.loc == null) {
+    reference.remove();
+    return false;
+  }
+  reference.replaceWith(t.identifier(projected));
+  return true;
+}
+// Keep boolean lowering apart so `lowerChildReference` handles one use per branch
+function lowerBooleanChild(
+  reference: NodePath,
+  registry: string | null,
+  projected: string,
+): boolean | null {
+  const parent = reference.parentPath;
+  const isCondition =
+    parent?.isIfStatement() || parent?.isConditionalExpression();
+  const isBooleanTest = isCondition
+    ? parent.node.test === reference.node
+    : parent?.isLogicalExpression() ||
+      parent?.isUnaryExpression({ operator: '!' });
+  if (!isBooleanTest) return null;
+  const value = t.callExpression(t.identifier(registry ?? projected), []);
+  const present =
+    registry === null
+      ? t.binaryExpression('!=', value, t.nullLiteral())
+      : t.binaryExpression(
+          '>',
+          t.memberExpression(value, t.identifier('length')),
+          t.numericLiteral(0),
+        );
+  reference.replaceWith(present);
+  return registry === null;
+}
 // A generated dependency can outlive the copy of `children` passed to a check
 function lowerChildReference(
   reference: NodePath,
@@ -126,18 +169,9 @@ function lowerChildReference(
     parent?.isArrayExpression() &&
     parent.parentPath?.isCallExpression() &&
     parent.key === 1;
-  if (isDependency) {
-    if (registry !== null) {
-      reference.replaceWith(t.identifier(registry));
-      return false;
-    }
-    if (reference.node.loc == null) {
-      reference.remove();
-      return false;
-    }
-    reference.replaceWith(t.identifier(projected));
-    return true;
-  }
+  if (isDependency) return lowerChildDependency(reference, registry, projected);
+  const booleanRead = lowerBooleanChild(reference, registry, projected);
+  if (booleanRead !== null) return booleanRead;
   if (parent?.isCallExpression() && parent.node.callee !== reference.node) {
     reference.replaceWith(t.callExpression(t.identifier(projected), []));
     return true;
@@ -403,7 +437,7 @@ export function moduleSetup(parts: ISetupParts) {
     ...(isRegistryRead ? [registry] : []),
     ...(isProjectedRead ? [projected] : []),
   ];
-  settleBodyReads(fn, reads);
+  settleBodyReads(fn, reads, parts.handle?.name ?? null);
   snapshotReads(fn, reads);
   const statement = t.functionDeclaration(
     t.identifier(`setup${input.name}`),

@@ -9,6 +9,10 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { h, nextTick } from '@vue/runtime-core';
+import type { Component } from '@vue/runtime-core';
+import { mount, unmount } from '@symbiote-native/vue';
+import { installRecordingFabric } from '@symbiote-native/test-utils';
 import '../slow-compile.fixture';
 import { missingExports } from '../oracle/surface';
 import { portPackage } from './port-package';
@@ -30,6 +34,101 @@ afterEach(() => {
 });
 
 describe('wave2a static assets and rnmapbox non-react root causes', () => {
+  it('draws a component passed as a prop from a kept class', () => {
+    const source = `
+import React from 'react';
+type Props = { _nativeImpl: React.ComponentType<{ label: string }>; label: string };
+export class MapView extends React.Component<Props> {
+  state = { ready: true };
+  render() {
+    const props = this.props;
+    return <props._nativeImpl {...props} />;
+  }
+}`;
+    for (const target of [
+      PORT_TARGET.vueSfc,
+      PORT_TARGET.vueTsx,
+      PORT_TARGET.solid,
+      PORT_TARGET.svelte,
+      PORT_TARGET.angular,
+    ]) {
+      const ported = portSource(
+        `rnmapbox-kept-member-${target}`,
+        { 'index.tsx': source },
+        target,
+      );
+      expect(
+        ported.entries.find(entry => entry.name === 'MapView')?.status,
+        target,
+      ).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('ports a context provider inside a kept class', () => {
+    const source = `
+import React from 'react';
+import { Text } from 'react-native';
+const Context = React.createContext('fallback');
+function Child() { const value = React.useContext(Context); return <Text>{value}</Text>; }
+export class MapView extends React.Component {
+  state = { ready: true };
+  render() { return <Context.Provider value="provided"><Child /></Context.Provider>; }
+}`;
+    for (const target of ['vue-sfc', 'vue-tsx', 'solid', 'svelte'] as const) {
+      const ported = portSource(
+        `rnmapbox-kept-provider-${target}`,
+        { 'index.tsx': source },
+        target,
+      );
+      expect(
+        ported.entries.filter(entry => entry.status === 'refused'),
+        target,
+      ).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+    const angular = portSource(
+      'rnmapbox-kept-provider-angular',
+      { 'index.tsx': source },
+      PORT_TARGET.angular,
+    );
+    expect(
+      angular.entries.find(entry => entry.name === 'MapView')?.reason,
+    ).toBe('a kept render draws a context or a member tag: no rule yet');
+  }, 30_000);
+
+  it('provides a kept class context to a mounted descendant', async () => {
+    const source = `
+import React from 'react';
+const Context = React.createContext('fallback');
+export const observed: string[] = [];
+function Child() { const value = React.useContext(Context); observed.push(value); return null; }
+export class MapView extends React.Component {
+  state = { ready: true };
+  render() { return <Context.Provider value="provided"><Child /></Context.Provider>; }
+}`;
+    const ported = portSource(
+      'rnmapbox-kept-context-runtime',
+      { 'index.tsx': source },
+      PORT_TARGET.vueTsx,
+    );
+    expect(ported.entries.filter(entry => entry.status === 'refused')).toEqual(
+      [],
+    );
+    const mod: { MapView: Component; observed: string[] } = await import(
+      /* @vite-ignore */ `${ported.outDir}/index.tsx`
+    );
+    installRecordingFabric();
+    const root = 90_582;
+    try {
+      mount(root, h(mod.MapView));
+      await nextTick();
+      expect(mod.observed).toContain('provided');
+    } finally {
+      unmount(root);
+    }
+  });
+
   it('copies static binary image assets verbatim from srcDir to outDir', () => {
     const root = mkdtempSync(join(tmpdir(), 'symbiote-assets-'));
     tempDirs.push(root);
@@ -904,12 +1003,10 @@ export default createFabricMap;
       files,
       'angular',
     );
-    expect(refusalsOf(angularPort), 'angular').toEqual([
-      'createFabricMap: a factory that renders another component than the one it takes',
-    ]);
+    expect(refusalsOf(angularPort), 'angular').toEqual([]);
   });
 
-  it('exposes a const instance returned directly by useImperativeHandle in vue and solid', () => {
+  it('exposes a const instance returned directly by useImperativeHandle', () => {
     const files = {
       'index.ts': `export { Marker } from './Marker';`,
       'Marker.tsx': `
@@ -927,7 +1024,7 @@ export const Marker = forwardRef<MarkerInstance, { testID?: string }>((props, re
 });
 `,
     };
-    for (const target of ['vue-sfc', 'vue-tsx', 'solid'] as const) {
+    for (const target of ['vue-sfc', 'vue-tsx', 'solid', 'svelte'] as const) {
       const ported = portSource(
         `rnmapbox-marker-handle-${target}`,
         files,
@@ -935,6 +1032,14 @@ export const Marker = forwardRef<MarkerInstance, { testID?: string }>((props, re
       );
       expect(refusalsOf(ported), target).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+      if (target === 'svelte') {
+        const output = readFileSync(
+          join(ported.outDir, 'Marker.svelte'),
+          'utf8',
+        );
+        expect(output).toMatch(/const handle(?:: [^=]+)? = marker;/);
+        expect(output).toContain('export const current = handle;');
+      }
     }
   });
 
@@ -1031,6 +1136,65 @@ export class Shape extends Bridge(Base<Props>, '!') {
     expect(new built.ShapeElement({ label: 'value' }).display()).toBe(
       'basevalue!',
     );
+  });
+  it('ports a mixin class with state and a pressed child', () => {
+    const files = {
+      'index.ts': `export { default } from './MapView';`,
+      'Bridge.tsx': `export default function Bridge(Base: new (...args: any[]) => object) {
+  return class extends Base { tag = 'map'; };
+}`,
+      'MapView.tsx': `
+import React from 'react';
+import { View } from 'react-native';
+import Bridge from './Bridge';
+class MapView extends Bridge(React.PureComponent<{}>) {
+  state: { ready: boolean };
+  constructor(props: {}) { super(props); this.state = { ready: false }; }
+  render() { return <View onPress={() => this.setState({ ready: true })} />; }
+}
+export default MapView;
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx', 'solid', 'svelte'] as const) {
+      const ported = portSource(
+        `rnmapbox-mixin-press-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
+
+  it('ports a mixin class with declared state initialized in its constructor', () => {
+    const files = {
+      'index.ts': `export { default } from './MapView';`,
+      'Bridge.tsx': `
+export default function Bridge(Base: new (...args: any[]) => object, tag: string) {
+  return class extends Base { tag = tag; };
+}`,
+      'MapView.tsx': `
+import React from 'react';
+import { Text } from 'react-native';
+import Bridge from './Bridge';
+type Props = { label: string };
+class MapView extends Bridge(React.PureComponent<Props>, 'map') {
+  state: { ready: boolean };
+  constructor(props: Props) { super(props); this.state = { ready: false }; }
+  render() { return <Text>{this.state.ready ? this.props.label : this.tag}</Text>; }
+}
+export default MapView;
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(
+        `rnmapbox-mixin-state-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
   });
   it('inlines a stateless mixin class wrapping React.PureComponent', () => {
     const files = {

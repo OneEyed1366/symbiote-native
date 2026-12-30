@@ -223,14 +223,33 @@ const isAllowedSetupRead = (
   isHookArgument(reference) ||
   (read !== null && reference.findParent(isRefInitializer) !== null);
 
+// Keep setup-only handle and void reads apart so `startReads` groups state starts
+function isDiscardedOrHandleRead(
+  reference: NodePath,
+  handleName: string | null,
+): boolean {
+  const discarded = reference.findParent(path =>
+    path.isUnaryExpression({ operator: 'void' }),
+  );
+  if (discarded?.getFunctionParent() === reference.getFunctionParent())
+    return true;
+  const declaration = reference.findParent(path => path.isVariableDeclarator());
+  return Boolean(
+    handleName &&
+    declaration?.isVariableDeclarator() &&
+    t.isIdentifier(declaration.node.id, { name: handleName }),
+  );
+}
 // `setup` runs once, so outside a callback only what starts a state may be read
 function startReads(
   fn: NodePath<IFunction>,
   name: string,
+  handleName: string | null,
 ): Map<NodePath, NodePath[]> {
   const byStart = new Map<NodePath, NodePath[]>();
   for (const reference of fn.scope.getBinding(name)?.referencePaths ?? []) {
     if (reference.getFunctionParent() !== fn) continue;
+    if (isDiscardedOrHandleRead(reference, handleName)) continue;
     const start = reference.findParent(isStateStart);
     // Every read is `name()` by now, so a name that is not the callee is no read to replace
     const read = reference.key === 'callee' ? reference.parentPath : null;
@@ -249,10 +268,11 @@ function startReads(
 export function settleBodyReads(
   fn: NodePath<IFunction>,
   names: readonly string[],
+  handleName: string | null = null,
 ): void {
   fn.scope.crawl();
   for (const name of names) {
-    for (const [start, reads] of startReads(fn, name)) {
+    for (const [start, reads] of startReads(fn, name, handleName)) {
       if (reads.length < 2) continue;
       const local = fn.scope.generateUid(name);
       for (const read of reads) read.replaceWith(t.identifier(local));

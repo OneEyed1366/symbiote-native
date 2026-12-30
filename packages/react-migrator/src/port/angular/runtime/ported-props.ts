@@ -21,11 +21,14 @@ export abstract class PortedChild {
 // The registered children as React's elements, of which the reader names the props it expects
 export function childElements<TProps extends object = Record<string, unknown>>(
   registered: readonly PortedChild[],
-): { props: TProps }[];
+): { type: object; props: TProps }[];
 export function childElements(
   registered: readonly PortedChild[],
-): { props: object }[] {
-  return registered.map(child => ({ props: child.childProps() }));
+): { type: object; props: object }[] {
+  return registered.map(child => ({
+    type: child.constructor,
+    props: child.childProps(),
+  }));
 }
 
 // Angular checks a required input in a template only, so a dynamic creation fails here, on use

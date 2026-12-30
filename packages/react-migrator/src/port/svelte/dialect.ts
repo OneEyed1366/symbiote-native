@@ -146,24 +146,35 @@ export function svelteSfcDialect(): ISfcDialect {
     usesDerivedExports: true,
     // A caller reaches a component's exports through `bind:this`
     handOut: handle =>
-      handle.keys.map(key => {
-        const local = handle.named.get(key);
-        if (local !== undefined) {
-          const specifier = t.exportSpecifier(
-            t.identifier(local),
-            t.identifier(key),
-          );
-          return t.exportNamedDeclaration(null, [specifier]);
-        }
-        const method = t.memberExpression(
-          t.identifier(handle.name),
-          t.identifier(key),
-        );
-        const exported = t.variableDeclarator(t.identifier(key), method);
-        return t.exportNamedDeclaration(
-          t.variableDeclaration('const', [exported]),
-        );
-      }),
+      handle.keys.length === 0
+        ? [
+            t.exportNamedDeclaration(
+              t.variableDeclaration('const', [
+                t.variableDeclarator(
+                  t.identifier('current'),
+                  t.identifier(handle.name),
+                ),
+              ]),
+            ),
+          ]
+        : handle.keys.map(key => {
+            const local = handle.named.get(key);
+            if (local !== undefined) {
+              const specifier = t.exportSpecifier(
+                t.identifier(local),
+                t.identifier(key),
+              );
+              return t.exportNamedDeclaration(null, [specifier]);
+            }
+            const method = t.memberExpression(
+              t.identifier(handle.name),
+              t.identifier(key),
+            );
+            const exported = t.variableDeclarator(t.identifier(key), method);
+            return t.exportNamedDeclaration(
+              t.variableDeclaration('const', [exported]),
+            );
+          }),
     importLines: (_, typeNames) => [
       ...svelteImportLines(apis, typeNames),
       ...(needs.bridge.size === 0

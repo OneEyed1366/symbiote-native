@@ -136,6 +136,32 @@ type INativeRootOptions = {
   partition?: IAngularPartition | null;
 };
 
+// Keep portal recognition apart so `nativeRootOf` has one branch per root shape
+function portalArguments(
+  element: INativeRootOptions['element'],
+  returned: NodePath<ReturnStatement>,
+) {
+  if (!t.isCallExpression(element) || !t.isIdentifier(element.callee))
+    return null;
+  const binding = returned.scope.getBinding(element.callee.name)?.path;
+  if (!binding?.isImportSpecifier()) return null;
+  if (!t.isIdentifier(binding.node.imported, { name: 'createPortal' }))
+    return null;
+  const declaration = binding.parentPath;
+  if (
+    !declaration.isImportDeclaration() ||
+    declaration.node.source.value !== 'react-dom'
+  )
+    return null;
+  const [inner, container] = element.arguments;
+  if (
+    element.arguments.length !== 2 ||
+    !t.isExpression(inner) ||
+    !t.isExpression(container)
+  )
+    return null;
+  return { inner, container };
+}
 function nativeRootOf({
   returned,
   input,
@@ -158,6 +184,19 @@ function nativeRootOf({
       }
     }
     return { view: null, content };
+  }
+  const portal = portalArguments(element, returned);
+  if (portal) {
+    returned.insertBefore(
+      t.expressionStatement(t.unaryExpression('void', portal.container)),
+    );
+    return nativeRootOf({
+      returned,
+      input,
+      props,
+      element: portal.inner,
+      partition,
+    });
   }
   if (!t.isJSXElement(element))
     return refuse('component renders no single element');

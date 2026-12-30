@@ -18,6 +18,24 @@ import { buildAngularPort } from '../angular/aot-build';
 import { PORT_TARGET } from './port-package';
 import { portSource, statusOf } from './rules-harness';
 
+it('ports a kept class that provides context to its children', () => {
+  const port = portSource(
+    'angular-kept-provider',
+    {
+      'index.tsx': `
+      import React from 'react';
+      import { View } from 'react-native';
+      export const Context = React.createContext('fallback');
+      class Base extends React.Component<{ children?: React.ReactNode }> {}
+      export class Provider extends Base {
+        render() { return <Context.Provider value="provided"><View>{this.props.children}</View></Context.Provider>; }
+      }
+    `,
+    },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Provider')).toBe('ported');
+});
 const SPEC = [
   "import type { HostComponent, ViewProps } from 'react-native';",
   "import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';",

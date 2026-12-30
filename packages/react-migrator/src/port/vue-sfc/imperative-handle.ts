@@ -331,7 +331,7 @@ function declareClosureHandle(
     call,
     localFunctions(body, rules),
     statement,
-    !target.usesDerivedExports,
+    true,
   );
   const id = t.identifier(name);
   if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);
