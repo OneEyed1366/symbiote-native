@@ -180,6 +180,7 @@ export function portKeptComponent(
   const contexts = keptContexts(elementClass);
   if (contexts.length > 0) {
     apis.add(ANGULAR_API.inject);
+    mode.push('  protected override readonly hasProjectedSlot = true;');
     mode.push(
       `  protected override readonly contextSlots = inject(${contexts[0]}.keptContexts, { self: true, optional: true });`,
     );

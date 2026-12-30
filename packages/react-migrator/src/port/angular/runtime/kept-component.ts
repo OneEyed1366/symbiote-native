@@ -2,9 +2,13 @@
 import {
   Directive,
   ElementRef,
+  Injector,
   Renderer2,
+  TemplateRef,
+  ViewContainerRef,
   afterEveryRender,
   computed,
+  contentChild,
   contentChildren,
   inject,
   input,
@@ -13,6 +17,7 @@ import {
 } from '@angular/core';
 import type {
   AfterViewChecked,
+  EmbeddedViewRef,
   OnChanges,
   OnDestroy,
   OnInit,
@@ -23,8 +28,8 @@ import type {
 import { listenerFor, propsOf } from '@symbiote-native/engine';
 import type { ISymbioteNode } from '@symbiote-native/engine';
 import { ChildToken } from './children';
-import { drawnDescriptor } from './drawn-descriptor';
-import type { IKeptProvider } from './drawn-descriptor';
+import { drawnDescriptor, PROJECTED_SLOT } from './drawn-descriptor';
+import type { IKeptProvider, IProjection } from './drawn-descriptor';
 import { drawData, isDrawnElement, renderPorted } from './ported-component';
 import type { IDrawing, IDrawn } from './ported-component';
 import {
@@ -75,6 +80,7 @@ class NestedDrawings {
     context: {
       redraw: () => void;
       provide: (provider: IKeptProvider, value: unknown) => void;
+      projection?: IProjection;
       resolve: (
         nested: IDrawn,
         nestedPath: string,
@@ -112,7 +118,7 @@ class NestedDrawings {
       renderPorted(entry.instance),
       context.resolve,
       `owner:${entry.id}`,
-      context.provide,
+      { provide: context.provide, projection: context.projection },
     );
     context.pending.checked.push([key, entry]);
     return node && { ...node, key: JSON.stringify([entry.id, node.key]) };
@@ -121,7 +127,10 @@ class NestedDrawings {
   draw(
     value: unknown,
     redraw: () => void,
-    provide: (provider: IKeptProvider, value: unknown) => void,
+    context: {
+      provide: (provider: IKeptProvider, value: unknown) => void;
+      projection?: IProjection;
+    },
   ) {
     const pending: {
       next: Map<string, INested>;
@@ -131,8 +140,13 @@ class NestedDrawings {
       element: IDrawn,
       path: string,
     ): ReturnType<typeof drawnDescriptor> =>
-      this.resolveEntry(element, path, { redraw, resolve, pending, provide });
-    const node = drawnDescriptor(value, resolve, '', provide);
+      this.resolveEntry(element, path, {
+        redraw,
+        resolve,
+        pending,
+        ...context,
+      });
+    const node = drawnDescriptor(value, resolve, '', context);
     this.pending = pending;
     return node;
   }
@@ -304,6 +318,15 @@ export abstract class KeptComponent
   // `never` takes the constructor of any props type: the component hands it the props it has
   abstract readonly Kept: new (props: never) => IDrawing;
   protected readonly isProjectedWrap: boolean = false;
+  protected readonly hasProjectedSlot: boolean = false;
+  private readonly template = contentChild(TemplateRef);
+  private readonly container = inject(ViewContainerRef);
+  private readonly injector = inject(Injector);
+  private readonly renderer = inject(Renderer2);
+  private projectionView: EmbeddedViewRef<unknown> | undefined;
+  private projectionTarget: unknown;
+  private projectionBefore: unknown = null;
+  private projectionFound = false;
   readonly forwardedProps = input<object>();
   private readonly wrap = new ProjectedWrap(
     inject(ElementRef),
@@ -357,15 +380,25 @@ export abstract class KeptComponent
     if (this.isProjectedWrap) return undefined;
     const self = this.instance();
     if (!self) return undefined;
-    const node = this.nested.draw(
-      renderPorted(self),
-      self.forceUpdate,
-      (provider, value) => {
+    this.projectionBefore = null;
+    const projection: IProjection = {
+      found: false,
+      attach: node => {
+        this.projectionTarget = node;
+      },
+      before: node => {
+        this.projectionBefore = node;
+      },
+    };
+    const node = this.nested.draw(renderPorted(self), self.forceUpdate, {
+      projection,
+      provide: (provider, value) => {
         if (!this.contextSlots) return;
         const slots = this.contextSlots;
         untracked(() => provider.slot(slots).set(value));
       },
-    );
+    });
+    this.projectionFound = projection.found;
     this.hasDrawn = true;
     return node;
   });
@@ -379,6 +412,7 @@ export abstract class KeptComponent
   private childrenValue(): unknown {
     const live = this.bound();
     if (Reflect.has(live, CHILDREN_KEY)) return Reflect.get(live, CHILDREN_KEY);
+    if (this.hasProjectedSlot && this.template()) return PROJECTED_SLOT;
     if (this.isProjectedWrap) return this.wrap.childrenValue();
     const items = this.projected();
     return items.length > 0
@@ -392,6 +426,7 @@ export abstract class KeptComponent
     const readChildren = () => this.childrenValue();
     const hasChildren = () =>
       Reflect.has(live(), CHILDREN_KEY) ||
+      (this.hasProjectedSlot && this.template() !== undefined) ||
       (this.isProjectedWrap ? this.wrap.hasChildren() : projected().length > 0);
     const props = new Proxy(
       {},
@@ -429,6 +464,28 @@ export abstract class KeptComponent
     if (this.isProjectedWrap) this.wrap.sync(self);
   }
 
+  private syncProjection(): void {
+    const template = this.template();
+    if (!this.projectionFound || !template || !this.projectionTarget) {
+      this.projectionView?.destroy();
+      this.projectionView = undefined;
+      return;
+    }
+    if (!this.projectionView) {
+      this.projectionView = this.container.createEmbeddedView(
+        template,
+        undefined,
+        { injector: this.injector },
+      );
+      this.projectionView.detectChanges();
+    }
+    for (const root of this.projectionView.rootNodes)
+      this.renderer.insertBefore(
+        this.projectionTarget,
+        root,
+        this.projectionBefore,
+      );
+  }
   ngAfterViewChecked(): void {
     if (this.isProjectedWrap) {
       const self = this.instance();
@@ -440,6 +497,7 @@ export abstract class KeptComponent
     }
     if (!this.hasDrawn) return;
     this.hasDrawn = false;
+    this.syncProjection();
     this.nested.commit();
     if (this.isMounted) this.instance()?.reportUpdated();
     else this.instance()?.reportMounted();
@@ -448,6 +506,7 @@ export abstract class KeptComponent
 
   ngOnDestroy(): void {
     this.instance()?.componentWillUnmount?.();
+    this.projectionView?.destroy();
     if (this.isProjectedWrap) this.wrap.reset();
     this.nested.dispose();
   }

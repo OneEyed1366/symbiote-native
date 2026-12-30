@@ -60,10 +60,10 @@ it('provides changing context to a projected descendant', async () => {
       import React from 'react';
       import { View } from 'react-native';
       export const Context = React.createContext('fallback');
-      type Props = { value: string; ready: boolean; children?: React.ReactNode };
+      type Props = { value: string; ready: boolean; replace: boolean; children?: React.ReactNode };
       export class Provider extends React.Component<Props> {
         state = { unused: true };
-        render() { return <View testID="parent"><Context.Provider value={this.props.value}>{this.props.ready ? this.props.children : null}</Context.Provider></View>; }
+        render() { return <View key={this.props.replace ? 'new' : 'old'} testID="parent"><View testID="before" /><Context.Provider value={this.props.value}>{this.props.ready ? this.props.children : null}</Context.Provider><View testID="after" /></View>; }
       }
     `,
     },
@@ -95,16 +95,20 @@ it('provides changing context to a projected descendant', async () => {
   }
   const current = signal('first');
   const ready = signal(false);
+  const items = signal(['one', 'two']);
+  const replace = signal(false);
   @Component({
     selector: 'kept-context-host',
     standalone: true,
-    imports: [Provider, Child],
+    imports: [Provider, Child, SYMBIOTE_ELEMENTS],
     template:
-      '<Provider [value]="current()" [ready]="ready()"><ng-template><kept-context-child /></ng-template></Provider>',
+      '<Provider [value]="current()" [ready]="ready()" [replace]="replace()"><ng-template><kept-context-child />@for (item of items(); track item) { <view [testID]="item" /> }</ng-template></Provider>',
   })
   class Host {
     readonly current = current;
     readonly ready = ready;
+    readonly items = items;
+    readonly replace = replace;
   }
   registerComposedComponent('kept-context-host');
   const live = createLiveTree(installRecordingFabric());
@@ -126,14 +130,50 @@ it('provides changing context to a projected descendant', async () => {
     )[0];
     expect(parent).toBeDefined();
     expect(
+      parent.children.map(
+        child => child.props.testID ?? child.children[0]?.props.testID,
+      ),
+    ).toEqual(['before', 'descendant', 'one', 'two', 'after']);
+    items.set(['two', 'three', 'one']);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(
+      parent.children.map(
+        child => child.props.testID ?? child.children[0]?.props.testID,
+      ),
+    ).toEqual(['before', 'descendant', 'two', 'three', 'one', 'after']);
+    expect(
       live.findAllLive(
         parent.handle,
         node => node.props.testID === 'descendant',
       ),
     ).toHaveLength(1);
+    replace.set(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const replacement = live.findAllLive(
+      live.appRoot(),
+      node => node.props.testID === 'parent',
+    )[0];
+    expect(replacement.handle).not.toBe(parent.handle);
+    expect(
+      live.findAllLive(
+        replacement.handle,
+        node => node.props.testID === 'descendant',
+      ),
+    ).toHaveLength(1);
+    expect(lifecycle).toEqual(['created']);
     ready.set(false);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(lifecycle).toEqual(['created', 'destroyed']);
+    ready.set(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(lifecycle).toEqual(['created', 'destroyed', 'created']);
+    expect(values[1]()).toBe('second');
+    expect(
+      live.findAllLive(
+        replacement.handle,
+        node => node.props.testID === 'descendant',
+      ),
+    ).toHaveLength(1);
   } finally {
     unmount(root);
   }
