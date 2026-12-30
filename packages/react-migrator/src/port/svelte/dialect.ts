@@ -220,7 +220,8 @@ export function svelteSfcDialect(): ISfcDialect {
         );
         return `children={pageSnippet(${snippet}, () => ${items})}`;
       }
-      if (name === KEY_PROP) return refuse(KEY_REFUSAL);
+      if (name === KEY_PROP)
+        return t.isStringLiteral(value) ? '' : refuse(KEY_REFUSAL);
       const isPlainString =
         t.isStringLiteral(value) && !NEEDS_EXPRESSION.test(value.value);
       if (t.isTSAsExpression(value)) return `${name}={${printCode(value)}}`;

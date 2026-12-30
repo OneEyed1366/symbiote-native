@@ -5,17 +5,20 @@ import type {
   ClassMethod,
   ClassProperty,
   Expression,
+  ImportSpecifier,
   Node,
+  Program,
   Statement,
   TSPropertySignature,
 } from '@babel/types';
-import { babelTypes as t, someNode } from '../source-graph.ts';
+import { babelTypes as t, someNode, traverse } from '../source-graph.ts';
 import { shorthandProperty } from './codegen.ts';
 import { refuse } from './ledger.ts';
 import {
   DISPLAY_NAME,
   REACT_API,
   REACT_MODULE,
+  TYPE_ONLY,
   isFunctionValue,
   thisMemberName,
 } from './react-shapes.ts';
@@ -233,9 +236,119 @@ function nameMembers(
 const isGetter = ({ node }: IMember): boolean =>
   t.isClassMethod(node, { kind: 'get' });
 
+const isUninitialisedField = (member: IMember): boolean =>
+  t.isClassProperty(member.node) && member.node.value === null;
+
+const isFunctionField = (member: IMember): boolean => {
+  if (!isUninitialisedField(member)) return false;
+  if (!t.isClassProperty(member.node)) return false;
+  const { typeAnnotation: annotation } = member.node;
+  return (
+    t.isTSTypeAnnotation(annotation) &&
+    t.isTSFunctionType(annotation.typeAnnotation)
+  );
+};
+
 const isCalled = (member: IMember): boolean =>
   !isGetter(member) &&
-  (t.isClassMethod(member.node) || isFunctionValue(member.node.value));
+  (t.isClassMethod(member.node) ||
+    isFunctionValue(member.node.value) ||
+    isFunctionField(member));
+
+// A field never assigned in the class is filled from outside (e.g. on the prototype), not a ref box
+function liveMembers(
+  declaration: NodePath<ClassDeclaration>,
+  listed: IClassParts['members'],
+): { kept: ReadonlyMap<string, IMember>; dropped: IMember[] } {
+  const named = nameMembers(declaration, listed);
+  const kept: [string, IMember][] = [];
+  const dropped: IMember[] = [];
+  for (const entry of named) {
+    const [, member] = entry;
+    const isRead = someNode(
+      declaration.node,
+      each => thisMemberName(each) === member.name,
+    );
+    if (isUninitialisedField(member) && !isRead) dropped.push(member);
+    else kept.push(entry);
+  }
+  return { kept: new Map(kept), dropped };
+}
+
+// `undefined as never` starts assigned, so a prototype-filled function field needs no box
+function bareFieldDeclaration(member: IMember): Statement | null {
+  if (!isFunctionField(member) || !t.isClassProperty(member.node)) return null;
+  const annotation = member.node.typeAnnotation;
+  if (!t.isTSTypeAnnotation(annotation)) return null;
+  const id = t.identifier(member.local);
+  id.typeAnnotation = t.cloneNode(annotation, true);
+  return t.variableDeclaration('let', [
+    t.variableDeclarator(
+      id,
+      t.tsAsExpression(t.identifier('undefined'), t.tsNeverKeyword()),
+    ),
+  ]);
+}
+
+const isHandleMethod = (member: IMember): boolean =>
+  t.isClassMethod(member.node) || isFunctionValue(member.node.value);
+
+function survivingNames(
+  program: NodePath<Program>,
+  skipClass: ClassDeclaration,
+  block: Statement,
+): Set<string> {
+  const names = new Set<string>();
+  program.traverse({
+    ImportDeclaration: path => path.skip(),
+    ClassDeclaration: path => {
+      if (path.node === skipClass) path.skip();
+    },
+    Identifier: path => {
+      names.add(path.node.name);
+    },
+  });
+  traverse(t.file(t.program([block])), {
+    Identifier: path => {
+      names.add(path.node.name);
+    },
+  });
+  return names;
+}
+
+function dropDanglingTypeImports(
+  declaration: NodePath<ClassDeclaration>,
+  parts: IClassParts,
+  statements: Statement[],
+  dropped: readonly IMember[],
+): void {
+  if (dropped.length === 0) return;
+  const program = declaration.scope.getProgramParent().path;
+  if (!program.isProgram()) return;
+  const { body: renderBody } = parts.render.node;
+  const block = t.blockStatement([
+    ...statements,
+    ...renderBody.body,
+    ...parts.onMount,
+  ]);
+  const names = survivingNames(program, declaration.node, block);
+  const imports: NodePath<ImportSpecifier>[] = [];
+  program.traverse({
+    ImportSpecifier(path) {
+      const parent = path.parentPath.node;
+      const isDeclType =
+        t.isImportDeclaration(parent) && parent.importKind === TYPE_ONLY;
+      if (isDeclType || path.node.importKind === TYPE_ONLY) imports.push(path);
+    },
+  });
+  for (const path of imports) {
+    if (!names.has(path.node.local.name)) path.remove();
+  }
+  for (const stmt of program.get('body')) {
+    if (stmt.isImportDeclaration() && stmt.node.specifiers.length === 0)
+      stmt.remove();
+  }
+}
 
 // A getter is called on read; a method and a `createRef` box by name, a field through `.current`
 function readOf(member: IMember): Expression {
@@ -277,6 +390,8 @@ function declarationOf(member: IMember): Statement {
   }
   const { value, typeAnnotation } = node;
   if (value && isFunctionValue(value)) return declare(value);
+  const bare = bareFieldDeclaration(member);
+  if (bare) return bare;
   const isField = t.isMemberExpression(readOf(member));
   const start = isField
     ? (value ?? t.identifier('undefined'))
@@ -390,7 +505,8 @@ export function lowerMembers(
   parts: IClassParts,
   react: Map<string, string>,
 ): ILowered {
-  const members = nameMembers(declaration, parts.members);
+  const { kept, dropped } = liveMembers(declaration, parts.members);
+  const members = kept;
   typeDelegatedRefs(declaration, members);
   declaration.traverse({
     MemberExpression(path) {
@@ -404,7 +520,8 @@ export function lowerMembers(
   const methods = all.filter(isCalled);
   const getters = all.filter(isGetter);
   const ordered = [...fields, ...methods, ...getters];
-  const handed = methods.filter(isPublic).map(({ name, local }) => {
+  const handleMethods = methods.filter(isPublic).filter(isHandleMethod);
+  const handed = handleMethods.map(({ name, local }) => {
     const entry = shorthandProperty(name);
     if (local !== name)
       Object.assign(entry, { shorthand: false, value: t.identifier(local) });
@@ -420,8 +537,9 @@ export function lowerMembers(
   const drawn = parts.render.node.body;
   drawn.body.unshift(...parts.onMount.map(each => effectOn(each, [], react)));
   const statements = ordered.map(declarationOf);
+  dropDanglingTypeImports(declaration, parts, statements, dropped);
   if (handed.length === 0) return { statements, ref: null };
-  const type = exportHandleType(declaration, methods.filter(isPublic));
+  const type = exportHandleType(declaration, handleMethods);
   const factory = t.arrowFunctionExpression([], t.objectExpression(handed));
   const call = t.callExpression(t.identifier(REACT_API.useImperativeHandle), [
     t.identifier(REF),

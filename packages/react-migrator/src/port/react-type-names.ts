@@ -17,6 +17,7 @@ export const REACT_TYPE = {
   propsWithoutRef: 'PropsWithoutRef',
   ref: 'Ref',
   refAttributes: 'RefAttributes',
+  contextType: 'ContextType',
   element: 'ReactElement',
   node: 'ReactNode',
   propsWithChildren: 'PropsWithChildren',

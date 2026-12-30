@@ -168,7 +168,12 @@ function hookSource(
   if (!t.isCallExpression(init)) return null;
   const hook = hookNameOf(init, rules);
   if (hook === null) return null;
-  if (init !== rawInit && hook !== REACT_API.useCallback) return null;
+  if (
+    init !== rawInit &&
+    hook !== REACT_API.useCallback &&
+    hook !== REACT_API.useRef
+  )
+    return null;
   if (hook === REACT_API.useState) return stateSource(declarator, init, rules);
   if (hook === REACT_API.useReducer) {
     // A reducer is a state, and the dispatch that folds an action into it is declared right after
@@ -182,7 +187,7 @@ function hookSource(
   }
   if (!t.isIdentifier(id)) return refuse(`${hook} result destructured`);
   const source = plainHookSource(declarator, id, init, rules);
-  if (init !== rawInit)
+  if (init !== rawInit && hook !== REACT_API.useRef)
     return { ...source, init: rewrapCasts(rawInit, source.init) };
   return source;
 }

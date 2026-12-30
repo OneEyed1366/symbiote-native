@@ -66,7 +66,12 @@ export type IDrawn = {
 type IValue = IValuePart;
 
 export const SLOT = 'slot';
-type ILocal = { key: string; outlet: Expression; ref?: string | null };
+type ILocal = {
+  key: string;
+  outlet: Expression;
+  ref?: string | null;
+  isList?: boolean;
+};
 export type IScopedSlot = { key: string; state: Expression };
 export type ISlotSelect = { selector: string; query: string };
 export type ISlotBranch = {
@@ -263,6 +268,48 @@ const partitionHelpers = (source: IContentSource) => ({
   refuse: () => refuse(NO_RULE),
 });
 
+// `{list.map((item, i) => ...)}` as outlets: the item props become a plain `inputs` bag per entry
+function mapOutletPart(child: IChild, source: IContentSource): ILocal | null {
+  if (!t.isJSXExpressionContainer(child) || !t.isExpression(child.expression))
+    return null;
+  const { expression: call } = child;
+  if (!t.isCallExpression(call)) return null;
+  const { callee } = call;
+  if (!t.isMemberExpression(callee)) return null;
+  if (!t.isIdentifier(callee.property, { name: 'map' })) return null;
+  const [callback] = call.arguments;
+  if (!t.isArrowFunctionExpression(callback)) return refuse(NO_RULE);
+  if (!t.isBlockStatement(callback.body)) return refuse(NO_RULE);
+  const [itemParam] = callback.params;
+  if (!t.isIdentifier(itemParam)) return refuse(NO_RULE);
+  const { body } = callback.body;
+  const last = body.at(-1);
+  if (!t.isReturnStatement(last) || !t.isJSXElement(last.argument))
+    return refuse(NO_RULE);
+  const element = last.argument;
+  const name = element.openingElement.name;
+  if (!t.isJSXIdentifier(name)) return refuse(NO_RULE);
+  const props = renderProps(element, refNameOf(element));
+  const item = t.objectExpression([
+    t.objectProperty(t.identifier('type'), t.identifier(name.name)),
+    t.objectProperty(
+      t.identifier('inputs'),
+      t.objectExpression([
+        t.objectProperty(
+          t.identifier('forwardedProps'),
+          t.objectExpression(props),
+        ),
+      ]),
+    ),
+  ]);
+  last.argument = item;
+  const outlet = t.callExpression(
+    t.memberExpression(t.cloneNode(callee.object, true), t.identifier('map')),
+    [callback],
+  );
+  return { key: `drawn${source.tally.count++}`, outlet, isList: true };
+}
+
 function specialPartOf(
   child: IChild,
   source: IContentSource,
@@ -299,6 +346,8 @@ function specialPartOf(
     );
     if (state !== null) return { key: `drawn${source.tally.count++}`, state };
   }
+  const list = mapOutletPart(child, source);
+  if (list !== null) return list;
   return valueChild(child, source.props.childrenName, source.tally);
 }
 

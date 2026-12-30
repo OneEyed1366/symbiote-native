@@ -14,7 +14,7 @@ import type {
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
-import { REACT_API } from '../react-shapes.ts';
+import { REACT_API, unwrapCasts } from '../react-shapes.ts';
 import { hostNodeType } from '../react-types.ts';
 import { PORT_RUNTIME, hookNameOf } from './hooks.ts';
 import type { IHookRules, IPortRuntime } from './hooks.ts';
@@ -32,11 +32,13 @@ function refDeclarations(body: NodePath<BlockStatement>, rules: IHookRules) {
   for (const statement of body.node.body) {
     if (!t.isVariableDeclaration(statement)) continue;
     for (const { id, init } of statement.declarations) {
-      const isRef =
-        t.isCallExpression(init) &&
-        hookNameOf(init, rules) === REACT_API.useRef;
-      if (isRef && t.isIdentifier(id))
-        found.push({ name: id.name, call: init });
+      if (!init || !t.isIdentifier(id)) continue;
+      const call = unwrapCasts(init);
+      if (
+        t.isCallExpression(call) &&
+        hookNameOf(call, rules) === REACT_API.useRef
+      )
+        found.push({ name: id.name, call });
     }
   }
   return found;
@@ -332,8 +334,7 @@ export function carryLocalRef(
   if (carried.has(path.node)) return true;
   const found = localRefTarget(path, localRefs, tagOf);
   if (found === null) return false;
-  const isHost =
-    isHostTag(found.tag) || isWrapperTag(path.scope, found.tag);
+  const isHost = isHostTag(found.tag) || isWrapperTag(path.scope, found.tag);
   const isHandleChild =
     'adapter' in target &&
     found.tag.kind === TAG_KIND.component &&

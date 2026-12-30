@@ -609,3 +609,89 @@ export class Calloutish extends React.PureComponent<{ hint?: string }> {
     }
   });
 });
+
+describe('wave2a web and Camera root causes', () => {
+  it('treats a cast useRef box as a local ref across targets', () => {
+    const files = {
+      'index.ts': `export { Cam } from './Cam';`,
+      'Cam.tsx': `
+import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { View } from 'react-native';
+type BoxType = { focus: () => void };
+export const Cam = forwardRef<{ run: () => void }, { testID?: string }>((props, ref) => {
+  const nativeBox = useRef<{ focus: () => void }>(null) as BoxType & { current?: unknown };
+  useImperativeHandle(ref, () => ({ run: () => nativeBox.current?.focus() }));
+  return <View ref={nativeBox} testID={props.testID} />;
+});
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-cast-ref-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('accepts spread arrays among useEffect dependencies', () => {
+    const files = {
+      'index.ts': `export { Eff } from './Eff';`,
+      'Eff.tsx': `
+import { useEffect } from 'react';
+import { View } from 'react-native';
+export const Eff = ({ id, extra, onTick }: { id: string; extra: string[]; onTick: (s: string) => void }) => {
+  useEffect(() => {
+    onTick(id);
+  }, [id, ...extra]);
+  return <View />;
+};
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-eff-spread-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('ports member-derived object pattern locals without a body-derived refusal', () => {
+    const files = {
+      'index.ts': `export { default as AnchorBox } from './AnchorBox';`,
+      'AnchorBox.tsx': `
+import { forwardRef, memo, useImperativeHandle } from 'react';
+import { View } from 'react-native';
+const DEFAULT_ANCHOR = { x: 0.5, y: 0.5 };
+type Props = { anchor?: { x: number; y: number }; label: string };
+function AnchorBox(props: Props, ref: unknown) {
+  const { x, y } = props.anchor ?? DEFAULT_ANCHOR;
+  useImperativeHandle(ref, () => ({ getPos: () => ({ x, y }) }), [x, y]);
+  return <View testID={props.label + ':' + x + ':' + y} />;
+}
+export default memo(forwardRef(AnchorBox));
+`,
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`rnmapbox-anchor-${target}`, files, target);
+      expect(refusalsOf(ported)).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
+
+  it('drops static literal key attributes outside lists on svelte', () => {
+    const files = {
+      'index.ts': `export { Two } from './Two';`,
+      'Two.tsx': `
+import { View } from 'react-native';
+const Leaf = ({ id }: { id: string }) => <View testID={id} />;
+export const Two = () => (
+  <View>
+    <Leaf id="a" key="first-leaf" />
+    <Leaf id="b" key="second-leaf" />
+  </View>
+);
+`,
+    };
+    const ported = portSource('rnmapbox-svelte-static-key', files, 'svelte');
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'svelte')).toEqual([]);
+  });
+});

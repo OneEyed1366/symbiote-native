@@ -176,8 +176,9 @@ describe('maps non-React refusal fixes', () => {
       'index.tsx': [
         "import * as React from 'react';",
         "import { View, type ViewProps } from 'react-native';",
-        'type NativeProps = ViewProps & { ref: React.RefObject<View | null> };',
-        'export class CircleShape extends React.Component<ViewProps> {',
+        'type BaseProps = { testID?: string };',
+        'type NativeProps = BaseProps & { ref: React.RefObject<View | null> };',
+        'export class CircleShape extends React.Component<BaseProps> {',
         '  getNativeComponent() { return View; }',
         "  private circle: NativeProps['ref'];",
         '  constructor(props: ViewProps) {',
@@ -346,5 +347,104 @@ describe('maps non-React refusal fixes', () => {
       const ported = portSource(`maps-native-cmd-ref-${target}`, files, target);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
+  }, 60_000);
+
+  it('lowers prototype-set class fields without ref boxes or unused locals', () => {
+    const files = {
+      'decorate.ts': [
+        "import * as React from 'react';",
+        "import type { HostComponent } from 'react-native';",
+        "export type Provider = 'default' | 'google';",
+        "export const ProviderContext = React.createContext<Provider>('default');",
+        'export type NativeComponent<H = unknown> = HostComponent<H> | (() => null);',
+        'export default function decorateMap<T>(c: T): T { return c; }',
+      ].join('\n'),
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        "import decorateMap, { type ProviderContext, type NativeComponent } from './decorate';",
+        'type BaseProps = { testID?: string };',
+        'type NativeProps = BaseProps & { ref: React.RefObject<View | null> };',
+        'export class CircleShape extends React.Component<BaseProps> {',
+        '  context!: React.ContextType<typeof ProviderContext>;',
+        '  getNativeComponent!: () => NativeComponent<NativeProps>;',
+        '  getMapManagerCommand!: (name: string) => string;',
+        '  getUIManagerCommand!: (name: string) => number;',
+        "  private circle: NativeProps['ref'];",
+        '  constructor(props: BaseProps) {',
+        '    super(props);',
+        '    this.circle = React.createRef<View>();',
+        '  }',
+        '  setNativeProps(props: Partial<NativeProps>) {',
+        '    this.circle.current?.setNativeProps(props);',
+        '  }',
+        '  render() {',
+        '    const NativeCircle = this.getNativeComponent();',
+        '    return <NativeCircle {...this.props} ref={this.circle} />;',
+        '  }',
+        '}',
+        'export default decorateMap(CircleShape);',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-proto-fields-${target}`, files, target);
+      expect(statusOf(ported, 'CircleShape'), target).toBe('ported');
+      if (target === PORT_TARGET.vueSfc || target === PORT_TARGET.angular)
+        expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 60_000);
+
+  it('types a referenced class context field from the createContext value type', () => {
+    const files = {
+      'sharedTypes.ts': "export type Provider = 'default' | 'google';",
+      'theme.ts': [
+        "import * as React from 'react';",
+        "import type { Provider } from './sharedTypes';",
+        'export const ThemeContext = React.createContext<Provider>(undefined as never);',
+      ].join('\n'),
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        "import { type ThemeContext } from './theme';",
+        'export class Badge extends React.Component<{ label?: string }> {',
+        '  context!: React.ContextType<typeof ThemeContext>;',
+        '  render() {',
+        "    return <View testID={this.context === 'default' ? 'd' : 'g'} />;",
+        '  }',
+        '}',
+      ].join('\n'),
+    };
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(`maps-context-type-${target}`, files, target);
+      expect(statusOf(ported, 'Badge'), target).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 60_000);
+
+  it('ports an Angular fragment of mapped component lists', () => {
+    const files = {
+      'index.tsx': [
+        "import * as React from 'react';",
+        "import { View } from 'react-native';",
+        'const Row = (props: { label: string }) => <View testID={props.label} />;',
+        'export function GeoList({ items }: { items: string[] }) {',
+        '  return (',
+        '    <React.Fragment>',
+        '      {items.map((item, index) => {',
+        '        const label = item.toUpperCase();',
+        '        return <Row key={index} label={label} />;',
+        '      })}',
+        '    </React.Fragment>',
+        '  );',
+        '}',
+      ].join('\n'),
+    };
+    const ported = portSource(
+      'maps-angular-map-fragment',
+      files,
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(ported, 'GeoList')).toBe('ported');
+    expect(typecheckPort(ported.outDir, PORT_TARGET.angular)).toEqual([]);
   }, 60_000);
 });

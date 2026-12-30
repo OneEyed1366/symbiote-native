@@ -109,6 +109,10 @@ function partMarkup(part: IPart, opts: IMarkupOptions): string {
   if (isSlotBranch(part)) return branchMarkup(part, opts);
   if (isValue(part)) return valueMarkup(part.key);
   if ('outlet' in part) {
+    if (part.isList) {
+      const loop = `<ng-container [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs" />`;
+      return `@for (local of scope.${part.key}Outlets(); track $index) { ${loop} }`;
+    }
     const reference = (part.ref ?? null) === null ? '' : ` #${part.key}`;
     const outlet = `<ng-container${reference} [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs" />`;
     return `@if (scope.${part.key}Outlet(); as local) { ${outlet} }`;

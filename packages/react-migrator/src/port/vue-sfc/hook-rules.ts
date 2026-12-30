@@ -1,5 +1,6 @@
 import type { NodePath } from '@babel/traverse';
 import type {
+  ArrayExpression,
   ArrayPattern,
   ArrowFunctionExpression,
   BlockStatement,
@@ -151,10 +152,26 @@ export function effectArguments(call: CallExpression): Expression[] {
       ),
     ];
   }
-  const getters = deps.elements.map(dep =>
-    t.isExpression(dep)
-      ? t.arrowFunctionExpression([], dep)
-      : refuse('effect dep that is no expression'),
+  const getters = deps.elements.flatMap<ArrayExpression['elements'][number]>(
+    dep => {
+      if (t.isExpression(dep)) return [t.arrowFunctionExpression([], dep)];
+      if (t.isSpreadElement(dep) && t.isExpression(dep.argument)) {
+        const getter = t.arrowFunctionExpression(
+          [t.identifier('dep')],
+          t.arrowFunctionExpression([], t.identifier('dep')),
+        );
+        const mapped = t.callExpression(
+          t.memberExpression(dep.argument, t.identifier('map')),
+          [getter],
+        );
+        return [
+          t.spreadElement(
+            t.callExpression(t.arrowFunctionExpression([], mapped), []),
+          ),
+        ];
+      }
+      return refuse('effect dep that is no expression');
+    },
   );
   return [run, t.arrayExpression(getters)];
 }

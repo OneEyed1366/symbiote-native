@@ -10,7 +10,7 @@ import type {
   Statement,
   VariableDeclarator,
 } from '@babel/types';
-import { babelTypes as t } from '../../source-graph.ts';
+import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { attrsType } from '../codegen.ts';
 import { REACT_API } from '../react-shapes.ts';
 import { foldChildPartitions, isStepLocal } from './body-derived-branches.ts';
@@ -97,11 +97,25 @@ function fieldReads(
   own: NodePath['scope'],
 ): VariableDeclarator[] | null {
   if (!t.isObjectPattern(id) || !init) return null;
-  const root = rootIdentifier(init);
-  if (!root || own.getBinding(root.name)?.scope !== own) return null;
   const extracted = extractPatternFields(id);
   if (!extracted) return null;
   const { fields, rest } = extracted;
+  const root = rootIdentifier(init);
+  const isOwnRoot = root !== null && own.getBinding(root.name)?.scope === own;
+  if (!isOwnRoot) {
+    const isConstant = fields.every(
+      ({ value }) => own.getBinding(value.name)?.constant,
+    );
+    const isPure = !someNode(
+      init,
+      node =>
+        t.isCallExpression(node) ||
+        t.isNewExpression(node) ||
+        t.isAssignmentExpression(node) ||
+        t.isUpdateExpression(node),
+    );
+    if (rest || !isConstant || !isPure) return null;
+  }
   const kept = rest
     ? fields.filter(({ value }) => own.getBinding(value.name)?.referenced)
     : fields;

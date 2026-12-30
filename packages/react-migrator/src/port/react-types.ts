@@ -1,14 +1,24 @@
 // React's component types as a framework's own: it takes no ref, so React's ref wrappers fall away
-import type { NodePath } from '@babel/traverse';
+import type { Binding, NodePath } from '@babel/traverse';
 import type {
+  CallExpression,
+  Expression,
+  File,
   FunctionDeclaration,
   Identifier,
   Program,
+  Statement,
   TSType,
   TSTypeParameterInstantiation,
   TSTypeReference,
 } from '@babel/types';
-import { babelTypes as t } from '../source-graph.ts';
+import { relativeSpecifier } from './vue-sfc/sfc-imports.ts';
+import {
+  babelTypes as t,
+  createFileReader,
+  importedNameOf,
+  resolveModule,
+} from '../source-graph.ts';
 import {
   animatedScrollComponentProps,
   isAnimatedScrollView,
@@ -134,11 +144,158 @@ const propsElementTwin: ITwinOf = (params, twins) => {
   ]);
 };
 
+const CONTEXT_FACTORY_LIST = ['createContext', 'createContextBridge'] as const;
+const CONTEXT_FACTORIES: ReadonlySet<string> = new Set<
+  (typeof CONTEXT_FACTORY_LIST)[number]
+>(CONTEXT_FACTORY_LIST);
+
+const isContextCall = (
+  node: Expression | null | undefined,
+): node is CallExpression => {
+  if (!t.isCallExpression(node)) return false;
+  const { callee } = node;
+  if (t.isIdentifier(callee)) return CONTEXT_FACTORIES.has(callee.name);
+  if (!t.isMemberExpression(callee) || !t.isIdentifier(callee.property))
+    return false;
+  return CONTEXT_FACTORIES.has(callee.property.name);
+};
+
+type IContextSource = {
+  call: CallExpression;
+  ast?: File;
+  targetFile?: string;
+  specifier?: string;
+  fromFile?: string;
+};
+
+function importedContextCall(
+  name: string,
+  binding: Binding,
+  file?: string,
+): IContextSource | null {
+  if (file === undefined || !binding.path.isImportSpecifier()) return null;
+  const imp = binding.path.parentPath;
+  if (!imp?.isImportDeclaration()) return null;
+  const { source } = imp.node;
+  const targetFile = resolveModule(file, source.value);
+  if (targetFile === null) return null;
+  const imported = importedNameOf(binding.path.node);
+  const ast = createFileReader()(targetFile);
+  for (const statement of ast.program.body) {
+    const inner = t.isExportNamedDeclaration(statement)
+      ? statement.declaration
+      : statement;
+    if (!t.isVariableDeclaration(inner)) continue;
+    for (const d of inner.declarations) {
+      if (!t.isIdentifier(d.id, { name: imported })) continue;
+      if (isContextCall(d.init))
+        return {
+          call: d.init,
+          ast,
+          targetFile,
+          specifier: source.value,
+          fromFile: file,
+        };
+    }
+  }
+  return null;
+}
+
+function contextInitializer(
+  name: string,
+  site: NodePath<TSTypeReference>,
+  file?: string,
+): IContextSource | null {
+  const binding = site.scope.getBinding(name);
+  if (!binding) return null;
+  if (binding.path.isVariableDeclarator()) {
+    const { init } = binding.path.node;
+    return isContextCall(init) ? { call: init } : null;
+  }
+  return importedContextCall(name, binding, file);
+}
+
+// Kept apart so `qualifyTypeFromSource` stays flat: one helper per source kind
+function importedTypeRef(
+  statement: Statement,
+  name: string,
+  source: IContextSource,
+  type: TSTypeReference,
+): TSType | null {
+  if (!t.isImportDeclaration(statement) || !source.targetFile) return null;
+  const match = statement.specifiers.find(
+    spec => t.isImportSpecifier(spec) && spec.local.name === name,
+  );
+  if (!match || !t.isImportSpecifier(match)) return null;
+  const resolved = resolveModule(source.targetFile, statement.source.value);
+  const spec =
+    source.fromFile && resolved
+      ? relativeSpecifier(source.fromFile, resolved).replace(/\.[^.]+$/, '')
+      : statement.source.value;
+  return t.tsImportType(
+    t.stringLiteral(spec),
+    t.identifier(importedNameOf(match)),
+    type.typeParameters ?? undefined,
+  );
+}
+
+function exportedTypeRef(
+  statement: Statement,
+  name: string,
+  specifier: string,
+  type: TSTypeReference,
+): TSType | null {
+  if (!t.isExportNamedDeclaration(statement)) return null;
+  const { declaration: decl } = statement;
+  const isNamedType =
+    (t.isTSTypeAliasDeclaration(decl) || t.isTSInterfaceDeclaration(decl)) &&
+    decl.id.name === name;
+  if (!isNamedType) return null;
+  return t.tsImportType(
+    t.stringLiteral(specifier),
+    t.identifier(name),
+    type.typeParameters ?? undefined,
+  );
+}
+
+function qualifyTypeFromSource(
+  type: TSType,
+  source: IContextSource,
+  site: NodePath<TSTypeReference>,
+): TSType {
+  if (t.isTSUnionType(type)) {
+    return t.tsUnionType(
+      type.types.map(part => qualifyTypeFromSource(part, source, site)),
+    );
+  }
+  if (!source.ast || !source.specifier) return type;
+  if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName)) return type;
+  const { name } = type.typeName;
+  if (site.scope.hasBinding(name)) return type;
+  for (const statement of source.ast.program.body) {
+    const qualified =
+      importedTypeRef(statement, name, source, type) ??
+      exportedTypeRef(statement, name, source.specifier, type);
+    if (qualified) return qualified;
+  }
+  return type;
+}
+
+const contextValueTwin: ITwinOf = (params, _twins, site, file) => {
+  const [arg] = params?.params ?? [];
+  if (!t.isTSTypeQuery(arg) || !t.isIdentifier(arg.exprName)) return null;
+  const source = contextInitializer(arg.exprName.name, site, file);
+  const value = source?.call.typeParameters?.params[0];
+  if (!source || !value || !t.isTSType(value)) return null;
+  return qualifyTypeFromSource(t.cloneNode(value, true), source, site);
+};
+
 export { PROPS_OF };
 
 // React types of what is drawn, each as the target spells it; null leaves the type as written
 const DRAWN_TWINS: ReadonlyMap<string, ITwinOf> = new Map<string, ITwinOf>([
   [REACT_TYPE.element, propsElementTwin],
+  [REACT_TYPE.contextType, contextValueTwin],
   [REACT_TYPE.node, (_, twins, site) => childTypeOf(twins, site)],
   [
     PROPS_OF,

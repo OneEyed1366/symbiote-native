@@ -143,6 +143,7 @@ function partValues(
     ];
   }
   if (part !== SLOT && 'outlet' in part) {
+    if (part.isList) return [[`${part.key}Outlets`, part.outlet] as const];
     const own: (readonly [string, Expression])[] = [
       [`${part.key}Outlet`, part.outlet],
     ];
