@@ -6,7 +6,11 @@ import type {
   TSUnionType,
 } from '@babel/types';
 import { PORT_RUNTIME } from './vue-sfc/runtime-names.ts';
-import { babelTypes as t, importedNameOf } from '../source-graph.ts';
+import {
+  babelTypes as t,
+  importedNameOf,
+  resolveModule,
+} from '../source-graph.ts';
 import { importedType } from './codegen.ts';
 import {
   isFindNodeHandleParam,
@@ -25,10 +29,13 @@ import {
   unwrapCasts,
   type IReactBindings,
 } from './react-shapes.ts';
+import { drawnName } from './react-type-names.ts';
 import { refersToNativeText } from './text-refs.ts';
 import { VIEW_NAME_QUERY } from './vue-sfc/chosen-views.ts';
+import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
 import type { IPackageState } from './vue-sfc/package-state.ts';
 
+const REF_OBJECT = 'RefObject';
 const SPEC_SOURCE = /NativeComponent(\.[jt]sx?)?$/;
 const REF_TYPES = ['ElementRef', 'ComponentRef'] as const;
 const HOST_REF_TYPES: ReadonlySet<string> = new Set<(typeof REF_TYPES)[number]>(
@@ -99,6 +106,47 @@ export function isHostRef(
   return isRefTarget(path, argument, program, locals);
 }
 
+function isImportedHostType(
+  type: TSType,
+  file: string,
+  state: IPackageState,
+  seen = new Set<string>(),
+): boolean {
+  if (t.isTSNullKeyword(type)) return true;
+  if (t.isTSUnionType(type))
+    return type.types.every(each =>
+      isImportedHostType(each, file, state, seen),
+    );
+  if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName))
+    return false;
+  const name = type.typeName.name;
+  const key = `${file}:${name}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  const body = state.readFile(file).program.body;
+  if (name === 'HostComponent') return true;
+  const imp = importOf(body, name);
+  if (imp?.source.value === REACT_NATIVE_MODULE && name === 'View') return true;
+  if (imp) {
+    const target = resolveModule(file, imp.source.value);
+    const spec = imp.specifiers.find(each => each.local.name === name);
+    if (!target || !spec) return false;
+    return isImportedHostType(
+      t.tsTypeReference(t.identifier(importedNameOf(spec))),
+      target,
+      state,
+      seen,
+    );
+  }
+  const alias = body
+    .map(each => (t.isExportNamedDeclaration(each) ? each.declaration : each))
+    .find(each => t.isTSTypeAliasDeclaration(each) && each.id.name === name);
+  return (
+    t.isTSTypeAliasDeclaration(alias) &&
+    isImportedHostType(alias.typeAnnotation, file, state, seen)
+  );
+}
+
 export function retypeImportedHostRefs(
   program: NodePath<Program>,
   file: string,
@@ -108,6 +156,24 @@ export function retypeImportedHostRefs(
   const specLocals = (local: string) =>
     nativeSpecOf(file, local, state.readFile) ? new Set([local]) : undefined;
   program.traverse({
+    TSIndexedAccessType(path) {
+      const { objectType, indexType } = path.node;
+      if (
+        !t.isTSTypeReference(objectType) ||
+        drawnName(objectType, react, path) !== REF_OBJECT
+      )
+        return;
+      if (
+        !t.isTSLiteralType(indexType) ||
+        !t.isStringLiteral(indexType.literal, { value: 'current' })
+      )
+        return;
+      const target = objectType.typeParameters?.params[0];
+      if (!target || !isImportedHostType(target, file, state)) return;
+      path.replaceWith(
+        t.tsUnionType([hostNodeType(state.adapterModule), t.tsNullKeyword()]),
+      );
+    },
     TSIntersectionType(path) {
       if (
         isNativeElementComponentRef(path, {
@@ -120,9 +186,22 @@ export function retypeImportedHostRefs(
         path.replaceWith(hostNodeType(state.adapterModule));
     },
     TSTypeReference(path) {
-      const name =
-        importedTypeName(path, REACT_MODULE) ?? reactTypeName(path.node, react);
-      if (!HOST_REF_TYPES.has(name ?? '')) return;
+      const name = drawnName(path.node, react, path);
+      if (name === REF_OBJECT || name === 'MutableRefObject') {
+        const arg = path.node.typeParameters?.params[0];
+        if (arg && isImportedHostType(arg, file, state)) {
+          const nullable =
+            t.isTSUnionType(arg) && arg.types.some(t.isTSNullKeyword);
+          path.node.typeParameters!.params[0] = nullable
+            ? t.tsUnionType([
+                hostNodeType(state.adapterModule),
+                t.tsNullKeyword(),
+              ])
+            : hostNodeType(state.adapterModule);
+        }
+        return;
+      }
+      if (!HOST_REF_TYPES.has(name)) return;
       const [query] = path.node.typeParameters?.params ?? [];
       if (!t.isTSTypeQuery(query) || !t.isIdentifier(query.exprName)) return;
       const local = query.exprName.name;
@@ -217,9 +296,7 @@ function isRefObjectParam(path: NodePath<TSUnionType>): boolean {
   if (!owner.isTSTypeReference()) return false;
   const name = importedTypeName(owner, REACT_MODULE);
   return (
-    name === 'RefObject' ||
-    name === 'MutableRefObject' ||
-    name === TEXT_TYPES[0]
+    name === REF_OBJECT || name === 'MutableRefObject' || name === TEXT_TYPES[0]
   );
 }
 
