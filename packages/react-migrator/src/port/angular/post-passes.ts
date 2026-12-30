@@ -2,8 +2,11 @@
 import type { NodePath } from '@babel/traverse';
 import type { Program } from '@babel/types';
 import type { IReadFile } from '../../source-graph.ts';
+import { alignAngularChildReads } from './child-foreach.ts';
+import { alignAngularChildPredicates } from './child-predicate.ts';
 import { widenAngularPlatformSelect } from './platform-select.ts';
 import { snapshotSignalParamReads } from './prop-signals.ts';
+import { alignAngularPrototypeProps } from './prototype-props.ts';
 import {
   restoreAngularRefMembers,
   retypeAmbientAngularComponentInstances,
@@ -16,6 +19,9 @@ export function runAngularPostPasses(
   file: string,
   readFile: IReadFile,
 ): void {
+  alignAngularPrototypeProps(program);
+  alignAngularChildReads(program);
+  alignAngularChildPredicates(program);
   widenAngularPlatformSelect(program);
   widenAngularScrollViewProps(program);
   alignTouchableHighlightColor(program);

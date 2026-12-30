@@ -494,6 +494,55 @@ function lowerOneFactoryCall(
   stmt.replaceWithMultiple(replacement);
 }
 
+function lowerConditionalFactoryCalls(ctx: ICallContext): void {
+  ctx.program.traverse({
+    AssignmentExpression(path) {
+      const { left, right, operator } = path.node;
+      if (operator !== '=' || !t.isIdentifier(left)) return;
+      if (!t.isCallExpression(right) || !t.isIdentifier(right.callee)) return;
+      if (
+        !right.arguments.every(arg => {
+          if (!t.isIdentifier(arg)) return false;
+          const binding = ctx.program.scope.getBinding(arg.name);
+          return (
+            binding?.constant && path.scope.getBinding(arg.name) === binding
+          );
+        })
+      )
+        return;
+      const callee = right.callee.name;
+      const factory = resolveImportedFactory(
+        ctx.program,
+        callee,
+        ctx.file,
+        ctx.readFile,
+      );
+      if (!factory) return;
+      const statement = path.getStatementParent();
+      if (!statement) return;
+      const top =
+        statement.parentPath === ctx.program
+          ? statement
+          : statement.findParent(parent => parent.parentPath === ctx.program);
+      if (!top?.isIfStatement()) return;
+      const className = ctx.program.scope.generateUidIdentifier(
+        `Conditional${left.name}`,
+      ).name;
+      const cls = factoryWrapperClass(
+        { name: className, className, calleeLocal: callee },
+        right,
+        factory,
+      );
+      if (!cls) return;
+      top.insertBefore(cls);
+      path.get('right').replaceWith(t.identifier(className));
+      ctx.apis.add(ANGULAR_API.component);
+      ctx.apis.add(ANGULAR_API.input);
+      ctx.apis.add(ANGULAR_API.viewChild);
+    },
+  });
+}
+
 export function portAngularFactoryCalls(
   program: NodePath<Program>,
   file: string,
@@ -502,5 +551,7 @@ export function portAngularFactoryCalls(
 ): void {
   const ctx: ICallContext = { program, file, readFile, apis, cache: new Map() };
   for (const stmt of program.get('body')) lowerOneFactoryCall(stmt, ctx);
+  program.scope.crawl();
+  lowerConditionalFactoryCalls(ctx);
   program.scope.crawl();
 }
