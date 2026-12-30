@@ -1,10 +1,11 @@
 // Cohesive statement handlers split from `statements.ts` to keep both files small
 import type { NodePath } from '@babel/traverse';
-import type { Statement } from '@babel/types';
+import type { FunctionDeclaration, Statement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
 import { PORT_STATUS, PortRefusal, refuse } from '../ledger.ts';
 import {
+  isFunctionValue,
   isHookName,
   isWrapperCall,
   unwrapComponent,
@@ -128,6 +129,31 @@ export function isHeadlessComponentFactory(
   );
 }
 
+function asFunctionDeclaration(
+  declaration: NodePath<Statement>,
+): NodePath<FunctionDeclaration> | null {
+  if (declaration.isFunctionDeclaration()) return declaration;
+  if (!declaration.isVariableDeclaration()) return null;
+  const [declarator, ...rest] = declaration.node.declarations;
+  if (rest.length > 0 || !t.isIdentifier(declarator?.id)) return null;
+  const { init } = declarator;
+  if (!isFunctionValue(init)) return null;
+  const body = t.isBlockStatement(init.body)
+    ? init.body
+    : t.blockStatement([t.returnStatement(init.body)]);
+  const fn = t.functionDeclaration(
+    t.identifier(declarator.id.name),
+    init.params,
+    body,
+  );
+  fn.async = init.async;
+  fn.returnType = init.returnType;
+  fn.typeParameters = init.typeParameters;
+  declaration.scope.removeBinding(declarator.id.name);
+  const [replaced] = declaration.replaceWith(fn);
+  return replaced.isFunctionDeclaration() ? replaced : null;
+}
+
 // A hook, a factory, or markup no rule takes: kept apart so `portStatement` reads as its steps
 export function portByShape(
   declaration: NodePath<Statement>,
@@ -152,8 +178,8 @@ export function portByShape(
       rewriteStoreFactory(declaration, rules);
     return [];
   }
-  if (declaration.isFunctionDeclaration())
-    return run.portFactory(declaration, rules, factorySource);
+  const fn = asFunctionDeclaration(declaration);
+  if (fn !== null) return run.portFactory(fn, rules, factorySource);
   return refuse('JSX outside a component or a component factory: no rule');
 }
 

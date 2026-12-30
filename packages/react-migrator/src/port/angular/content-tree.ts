@@ -437,6 +437,24 @@ function providedChain(
     : refuse(NO_RULE);
 }
 
+function guardedProviderContent(
+  only: IChild,
+  source: IContentSource,
+): IContent | null {
+  const guarded = guardedElement(only);
+  if (guarded === null) return null;
+  const tag = source.tagOf(guarded.element.openingElement.name);
+  if (tag.kind !== TAG_KIND.provider) return null;
+  const provided = providedChain(guarded.element, source);
+  const contexts = new Set(provided.map(each => each.context));
+  if (contexts.size < provided.length) refuse('one context provided twice');
+  return {
+    isProjected: false,
+    template: { condition: guarded.condition, provided },
+    parts: [],
+  };
+}
+
 // A fragment draws its children and no view of its own, or projects the sole `{children}` slot
 export function fragmentContent(
   fragment: JSXFragment,
@@ -444,10 +462,16 @@ export function fragmentContent(
 ): IContent {
   const parts = drawnParts(fragment, source);
   if (parts !== null) return { isProjected: false, template: null, parts };
-  if (isSlot(onlyChild(fragment), source.props.childrenName)) {
+  const only = onlyChild(fragment);
+  if (isSlot(only, source.props.childrenName)) {
     return { isProjected: true, template: null, parts: [] };
   }
-  return refuse('a fragment that draws no element of its own');
+  if (only === null)
+    return refuse('a fragment that draws no element of its own');
+  return (
+    guardedProviderContent(only, source) ??
+    refuse('a fragment that draws no element of its own')
+  );
 }
 
 // A view picked at run time has no place for the children its rest spread would hand it
@@ -506,13 +530,5 @@ function ownContentOf(element: JSXElement, source: IContentSource): IContent {
   }
   const branched = partitionContentOf(only, partitionHelpers(source));
   if (branched !== null) return branched;
-  const guarded = guardedElement(only) ?? refuse(NO_RULE);
-  const provided = providedChain(guarded.element, source);
-  const contexts = new Set(provided.map(each => each.context));
-  if (contexts.size < provided.length) refuse('one context provided twice');
-  return {
-    isProjected: false,
-    template: { condition: guarded.condition, provided },
-    parts: [],
-  };
+  return guardedProviderContent(only, source) ?? refuse(NO_RULE);
 }

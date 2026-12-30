@@ -93,4 +93,30 @@ describe('angular content-tree fragments, comments, and conditional slots', () =
     const output = readFileSync(join(port.outDir, 'index.ts'), 'utf8');
     expect(output).toContain('ngTemplateOutlet');
   });
+
+  it('renders a conditional root context provider wrapping children', () => {
+    const contextSource = [
+      "import { createContext } from 'react';",
+      'export const SourceContext = createContext<string | undefined>(undefined);',
+    ].join('\n');
+    const source = [
+      "import type { ReactNode } from 'react';",
+      "import { SourceContext } from './context';",
+      'export function Source({ ready, id, children }: { ready: boolean; id: string; children?: ReactNode }) {',
+      '  if (!ready) return null;',
+      '  return <SourceContext.Provider value={id}>{children}</SourceContext.Provider>;',
+      '}',
+    ].join('\n');
+
+    const port = portSource(
+      'angular-conditional-root-provider',
+      { 'context.ts': contextSource, 'index.tsx': source },
+      PORT_TARGET.angular,
+    );
+
+    expect(statusOf(port, 'Source')).toBe('ported');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+    const output = readFileSync(join(port.outDir, 'index.ts'), 'utf8');
+    expect(output).toContain('SourceContext');
+  });
 });

@@ -21,9 +21,11 @@ import {
   noInheritAttrs,
   soleReturn,
 } from './component.ts';
-import { VUE_API, rewriteComponentHooks } from './hooks.ts';
+import { REACT_API } from '../react-shapes.ts';
+import { VUE_API, hookNameOf, rewriteComponentHooks } from './hooks.ts';
 import type { IHookRules } from './hooks.ts';
 import { declareHandle } from './imperative-handle.ts';
+import { PORT_RUNTIME } from './runtime-names.ts';
 import { attributeValue, hasRefAttribute, spreadsName } from './template.ts';
 
 const ATTRS = 'attrs';
@@ -36,6 +38,7 @@ type IRenderProp = ObjectMember | SpreadElement;
 export function renderProps(
   element: JSXElement,
   refName: string | null,
+  allowsLocalRef = false,
 ): IRenderProp[] {
   return element.openingElement.attributes.flatMap(
     (attribute): IRenderProp[] => {
@@ -52,7 +55,10 @@ export function renderProps(
       if (name !== REF_ATTRIBUTE) return [t.objectProperty(key, value)];
       const isForwarded =
         refName !== null && t.isIdentifier(value, { name: refName });
-      return isForwarded ? [] : refuse('a ref other than the forwarded one');
+      if (isForwarded) return [];
+      if (allowsLocalRef && t.isIdentifier(value))
+        return [t.objectProperty(key, value)];
+      return refuse('a ref other than the forwarded one');
     },
   );
 }
@@ -161,6 +167,65 @@ type IComponentFactoryOptions = {
   preservesParamTypes?: boolean;
 };
 
+function bindLocalFactoryRef(
+  props: IRenderProp[],
+  body: NodePath<BlockStatement>,
+  rules: IHookRules,
+): void {
+  const refProp = props.find(
+    (prop): prop is Extract<IRenderProp, { type: 'ObjectProperty' }> =>
+      t.isObjectProperty(prop) &&
+      !prop.computed &&
+      t.isIdentifier(prop.key, { name: REF_ATTRIBUTE }) &&
+      t.isIdentifier(prop.value),
+  );
+  if (!refProp || !t.isIdentifier(refProp.value)) return;
+  const binder = body.scope.generateUidIdentifier('bindRef');
+  body.unshiftContainer(
+    'body',
+    t.variableDeclaration('const', [
+      t.variableDeclarator(
+        binder,
+        t.callExpression(t.identifier(PORT_RUNTIME.hostRefProp), []),
+      ),
+    ]),
+  );
+  rules.runtime.add(PORT_RUNTIME.hostRefProp);
+  refProp.value = t.callExpression(t.identifier(binder.name), [refProp.value]);
+}
+
+// Kept apart so `portComponentFactory` stays readable: builds the render arrow for a factory
+function factoryRenderArrow(
+  body: NodePath<BlockStatement>,
+  refName: string | null,
+  options: {
+    isHeadless: boolean;
+    allowsChildren: boolean;
+    hasHandle: boolean;
+    rules: IHookRules;
+  },
+) {
+  if (options.isHeadless) {
+    return t.arrowFunctionExpression([], t.nullLiteral());
+  }
+  const { element, tagName, isIntrinsic } = factoryElement(
+    body,
+    options.allowsChildren ? { allowsChildren: true } : undefined,
+  );
+  const tag = isIntrinsic ? t.stringLiteral(tagName) : t.identifier(tagName);
+  const allowsLocalRef = refName !== null && options.hasHandle;
+  const props = renderProps(element, refName, allowsLocalRef);
+  if (allowsLocalRef) bindLocalFactoryRef(props, body, options.rules);
+  return t.arrowFunctionExpression(
+    [],
+    t.callExpression(t.identifier(VUE_API.h), [
+      tag,
+      t.objectExpression(props),
+      t.identifier(SLOTS),
+    ]),
+  );
+}
+
 // Props taken whole reach the wrapped component as `attrs`, since the factory declares no props
 // The wrapped element takes the factory's slots, as React hands it the `children` inside props
 export function portComponentFactory(
@@ -179,29 +244,22 @@ export function portComponentFactory(
   const innerReturn = soleReturn(body);
   const isHeadless =
     options.allowsNull === true && t.isNullLiteral(innerReturn.node.argument);
+  const hasHandle = body.node.body.some(
+    step =>
+      t.isExpressionStatement(step) &&
+      t.isCallExpression(step.expression) &&
+      hookNameOf(step.expression, rules) === REACT_API.useImperativeHandle,
+  );
   const handleProps = { refName };
-  let render: ReturnType<typeof t.arrowFunctionExpression>;
-  if (isHeadless) {
-    render = t.arrowFunctionExpression([], t.nullLiteral());
-  } else {
-    const { element, tagName, isIntrinsic } = factoryElement(
-      body,
-      options.allowsChildren ? { allowsChildren: true } : undefined,
-    );
-    const tag = isIntrinsic ? t.stringLiteral(tagName) : t.identifier(tagName);
-    const renderArgs = [
-      tag,
-      t.objectExpression(renderProps(element, handleProps.refName)),
-      t.identifier(SLOTS),
-    ];
-    render = t.arrowFunctionExpression(
-      [],
-      t.callExpression(t.identifier(VUE_API.h), renderArgs),
-    );
-  }
+  const render = factoryRenderArrow(body, handleProps.refName, {
+    isHeadless,
+    allowsChildren: options.allowsChildren === true,
+    hasHandle,
+    rules,
+  });
   innerReturn.replaceWith(t.returnStatement(render));
   const handle =
-    isHeadless && refName !== null
+    refName !== null && (isHeadless || hasHandle)
       ? declareHandle(inner, body, handleProps, {
           rules,
           handOut: exposed => [
@@ -223,7 +281,9 @@ export function portComponentFactory(
     setupBody: body.node,
     rules,
     hasExpose: handle !== null,
-    preservesParamTypes: options.preservesParamTypes === true,
+    preservesParamTypes:
+      options.preservesParamTypes === true ||
+      (hasHandle && fn.node.params.length > 1),
   });
   return handleProps.refName === null && handle === null ? [] : [VUE_REF_NOTE];
 }

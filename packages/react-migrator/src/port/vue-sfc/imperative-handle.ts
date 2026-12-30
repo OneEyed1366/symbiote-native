@@ -102,6 +102,7 @@ function returnedObject(block: BlockStatement): ObjectExpression | null {
 
 // Only closures may be built once: React rebuilds a handle, a setup that runs once does not
 const GETTER_KIND = 'get';
+const CONST_KIND = 'const';
 
 function handleMemberKey(
   property: ObjectExpression['properties'][number],
@@ -131,8 +132,10 @@ function handleMemberKey(
 function closuresOf(
   call: CallExpression,
   functions: ReadonlySet<string>,
+  statement: NodePath<Statement>,
+  allowsIdentifier: boolean,
 ): {
-  object: ObjectExpression;
+  object: Expression;
   keys: string[];
   named: ReadonlyMap<string, string>;
   getters: ReadonlySet<string>;
@@ -140,6 +143,13 @@ function closuresOf(
   const [, factory] = call.arguments;
   const made = isFunctionValue(factory) ? factory.body : null;
   const object = t.isBlockStatement(made) ? returnedObject(made) : made;
+  if (
+    allowsIdentifier &&
+    t.isIdentifier(object) &&
+    statement.scope.getBinding(object.name)?.kind === CONST_KIND
+  ) {
+    return { object, keys: [], named: new Map(), getters: new Set() };
+  }
   if (!t.isObjectExpression(object)) {
     return refuse(
       'useImperativeHandle factory that computes before it returns: no rule',
@@ -320,6 +330,8 @@ function declareClosureHandle(
   const { object, keys, named, getters } = closuresOf(
     call,
     localFunctions(body, rules),
+    statement,
+    !target.usesDerivedExports,
   );
   const id = t.identifier(name);
   if (type !== null) id.typeAnnotation = t.tsTypeAnnotation(type);

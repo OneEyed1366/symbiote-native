@@ -841,4 +841,93 @@ export function createLayer(type: 'fill' | 'line', displayName: string) {
       'createLayer: useImperativeHandle outside a top-level declaration',
     ]);
   });
+
+  it('lowers an arrow-function forwardRef component factory with a local ref and imperative handle', () => {
+    const files = {
+      'index.ts': `export { default as createFabricMap } from './createFabricMap';`,
+      'createFabricMap.tsx': `
+import React, { forwardRef, useImperativeHandle, useRef } from 'react';
+import type { View } from 'react-native';
+
+export interface FabricMapHandle {
+  ping: () => void;
+}
+type MapViewProps = { testID?: string };
+type Commands = { ping: (ref: unknown) => void };
+
+const createFabricMap = (
+  ViewComponent: React.ComponentType<MapViewProps & { ref?: unknown }>,
+  Commands: Commands,
+) => {
+  return forwardRef<FabricMapHandle | null, MapViewProps>((props, ref) => {
+    const fabricRef = useRef<React.ElementRef<typeof View>>(null);
+    useImperativeHandle(ref, () => ({
+      ping() {
+        if (fabricRef.current) Commands.ping(fabricRef.current);
+      },
+    }));
+    return <ViewComponent {...props} ref={fabricRef} />;
+  });
+};
+
+export default createFabricMap;
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx'] as const) {
+      const ported = portSource(
+        `maps-create-fabric-map-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+    for (const target of ['solid', 'svelte'] as const) {
+      const ported = portSource(
+        `maps-create-fabric-map-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([
+        'createFabricMap: a ref other than the forwarded one',
+      ]);
+    }
+    const angularPort = portSource(
+      'maps-create-fabric-map-angular',
+      files,
+      'angular',
+    );
+    expect(refusalsOf(angularPort), 'angular').toEqual([
+      'createFabricMap: a factory that renders another component than the one it takes',
+    ]);
+  });
+
+  it('exposes a const instance returned directly by useImperativeHandle in vue and solid', () => {
+    const files = {
+      'index.ts': `export { Marker } from './Marker';`,
+      'Marker.tsx': `
+import { forwardRef, useImperativeHandle, useMemo } from 'react';
+import { View } from 'react-native';
+
+class MarkerInstance {
+  getId(): string { return 'm1'; }
+}
+
+export const Marker = forwardRef<MarkerInstance, { testID?: string }>((props, ref) => {
+  const marker = useMemo(() => new MarkerInstance(), []);
+  useImperativeHandle(ref, () => marker, [marker]);
+  return <View testID={props.testID} />;
+});
+`,
+    };
+    for (const target of ['vue-sfc', 'vue-tsx', 'solid'] as const) {
+      const ported = portSource(
+        `rnmapbox-marker-handle-${target}`,
+        files,
+        target,
+      );
+      expect(refusalsOf(ported), target).toEqual([]);
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  });
 });
