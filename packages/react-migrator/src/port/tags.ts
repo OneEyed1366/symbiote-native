@@ -4,6 +4,8 @@ import { babelTypes as t, importedNameOf } from '../source-graph.ts';
 import { refuse } from './ledger.ts';
 import type { IModuleFile } from './module-imports.ts';
 import { nativeSpecOf } from './native-views.ts';
+import { importedType } from './codegen.ts';
+import { isNativeImport } from './native-value-imports.ts';
 import { exposesHandle, exposesKeptClass } from './package-facts.ts';
 import { PORT_TARGET } from './targets.ts';
 import {
@@ -55,7 +57,13 @@ export function tagResolver(
     if (!t.isJSXIdentifier(name)) return refuse('namespaced JSX tag');
     const intrinsic = intrinsicTagOf(source, name.name);
     if (intrinsic !== null)
-      return { kind: TAG_KIND.component, name: intrinsic };
+      return {
+        kind: TAG_KIND.component,
+        name: intrinsic,
+        propsType: isNativeImport(source.program.scope, name.name, 'View')
+          ? importedType(source.state.adapterModule, 'IViewProps')
+          : undefined,
+      };
     tagNames.add(name.name);
     const spec = nativeSpecOf(source.file, name.name, source.state.readFile);
     if (spec === null) {
@@ -63,11 +71,15 @@ export function tagResolver(
         .parentPath?.node;
       const hasHandle = exposesHandle(source.file, name.name, declaration);
       const isKeptClass = exposesKeptClass(source.file, name.name, declaration);
+      const propsType = isNativeImport(source.program.scope, name.name, 'View')
+        ? importedType(source.state.adapterModule, 'IViewProps')
+        : undefined;
       return {
         kind: TAG_KIND.component,
         name: name.name,
         hasHandle,
         isKeptClass,
+        propsType,
       };
     }
     nativeLocals.add(name.name);

@@ -270,11 +270,11 @@ export function svelteSfcDialect(): ISfcDialect {
         needs.hasClonedRefreshControl = true;
         needs.refreshRuntime = host.runtime;
       }
+      if (tag.propsType) typeHandlers(element, tag.propsType);
       const component = componentOpening(element, tag, host, needs);
       if (component !== null) return component;
       // A handler in the bag gets no type from the tag, so the spec's is written on it
       const spec = tag.kind === TAG_KIND.native ? tag : null;
-      if (spec?.propsType) typeHandlers(element, spec.propsType);
       return nativeBagOpening(element, spec?.viewName ?? null, host, needs);
     },
     // The root sits one level in, where Svelte markup starts at the margin

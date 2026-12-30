@@ -9,6 +9,7 @@ import { babelTypes as t, someNode } from '../../source-graph.ts';
 import { assignedComponent } from '../assigned-component.ts';
 import type { IFactoryPrinter } from '../api-run.ts';
 import { optionalPropType } from '../codegen.ts';
+import { bindFactoryHandle } from '../factory-forwarded-handle.ts';
 import { refuse } from '../ledger.ts';
 import { retypeReact } from '../react-types.ts';
 import { factoryComponent, refuseLostRef } from '../vue-sfc/factory.ts';
@@ -59,6 +60,7 @@ function printWrapper(
   if (t.isObjectPattern(props))
     return refuse('factory props destructured: no rule yet');
   const hasHandle = hasImperativeHandle(body, rules);
+  if (hasHandle && t.isIdentifier(props)) bindFactoryHandle(wrapper, rules);
   inner.traverse({
     JSXAttribute(path) {
       if (hasHandle && isRefAttribute(path.node)) {

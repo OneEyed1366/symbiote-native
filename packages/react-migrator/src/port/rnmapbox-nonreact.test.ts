@@ -94,7 +94,7 @@ export class MapView extends React.Component {
     );
     expect(
       angular.entries.find(entry => entry.name === 'MapView')?.reason,
-    ).toBe('a kept render draws a context or a member tag: no rule yet');
+    ).toBe('a kept class names no props type to list inputs from');
   }, 30_000);
 
   it('provides a kept class context to a mounted descendant', async () => {
@@ -937,9 +937,7 @@ export function createLayer(type: 'fill' | 'line', displayName: string) {
     }
     const solidPort = portSource('rnmapbox-create-layer-solid', files, 'solid');
     expect(refusalsOf(solidPort)).toEqual([]);
-    expect(typecheckPort(solidPort.outDir, 'solid')).toContain(
-      "AbstractLayer.ts: Cannot find name 'ref'.",
-    );
+    expect(typecheckPort(solidPort.outDir, 'solid')).toEqual([]);
   });
 
   it('lowers an arrow-function forwardRef component factory with a local ref and imperative handle', () => {
@@ -989,14 +987,7 @@ export default createFabricMap;
         target,
       );
       expect(refusalsOf(ported), target).toEqual([]);
-      const errors = typecheckPort(ported.outDir, target);
-      if (target === 'solid') {
-        expect(errors).toContain(
-          "createFabricMap.tsx: Cannot find name 'ref'.",
-        );
-      } else {
-        expect(errors).toContain("createFabricMap.ts: Cannot find name 'ref'.");
-      }
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
     const angularPort = portSource(
       'maps-create-fabric-map-angular',

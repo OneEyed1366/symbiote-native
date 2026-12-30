@@ -14,6 +14,7 @@ import {
   shorthandProperty,
 } from '../codegen.ts';
 import { factoryPrefixGetter } from '../factory-prefix.ts';
+import { bindFactoryHandle } from '../factory-forwarded-handle.ts';
 import { finishFactoryComponent, hasStringGuard } from '../solid/factory.ts';
 import { PROPS, REACT_API, REACT_MODULE } from '../react-shapes.ts';
 import { isDisplayNameBlock, unwrapComponent } from '../react-shapes.ts';
@@ -290,6 +291,7 @@ export function portSvelteFactory(
   const parts = factoryParts(fn, rules, { allowsChildren: true });
   const { wrapper, view, local } = parts;
   const { body } = wrapper;
+  if (hasImperativeHandle(body, rules)) bindFactoryHandle(wrapper, rules);
   if (local) {
     defineText(local, rules, { hasReactiveProps: true });
     return [SVELTE_REF_NOTE];

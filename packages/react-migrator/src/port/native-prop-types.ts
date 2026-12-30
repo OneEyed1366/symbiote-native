@@ -143,7 +143,7 @@ export function isCodegenModule(program: Program): boolean {
   return someNode(program, isNativeCodegenCall);
 }
 
-const isCodegenSpecFile = (program: Program): boolean =>
+export const isCodegenSpecFile = (program: Program): boolean =>
   someNode(
     program,
     node =>
@@ -172,7 +172,9 @@ export function projectCodegenEvents(site: INativeTypeSite): void {
     const target = resolveModule(file, declaration.node.source.value);
     const propsType = target === null ? undefined : specs.get(target);
     if (propsType === undefined) continue;
-    if (projectPropsImport(program, declaration, propsType, state.adapterModule))
+    if (
+      projectPropsImport(program, declaration, propsType, state.adapterModule)
+    )
       hasProjectedProps = true;
   }
   if (hasProjectedProps) retargetNativeEventAnnotations(site);

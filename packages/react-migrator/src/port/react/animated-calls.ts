@@ -39,9 +39,7 @@ function isRnAnimatedImport(scope: Scope, name: string): boolean {
 }
 
 // `Animated.AnimatedComponent<T>` refers to RN's namespace, which the adapter replaces
-export function retypeAnimatedComponentTypes(
-  program: NodePath<Program>,
-): void {
+export function retypeAnimatedComponentTypes(program: NodePath<Program>): void {
   const valueLocal = rnAnimatedValueLocal(program);
   if (!valueLocal) return;
   program.traverse({
@@ -78,6 +76,79 @@ export function retypeAnimatedComponentTypes(
   });
 }
 
+function assignedAnimatedValue(
+  program: NodePath<Program>,
+  owner: string,
+  field: string,
+): string | null {
+  const assignments = program.node.body.flatMap(statement => {
+    if (!t.isExpressionStatement(statement)) return [];
+    const value = statement.expression;
+    if (!t.isAssignmentExpression(value, { operator: '=' })) return [];
+    if (!t.isMemberExpression(value.left, { computed: false })) return [];
+    if (!t.isIdentifier(value.left.object, { name: owner })) return [];
+    if (!t.isIdentifier(value.left.property, { name: field })) return [];
+    return [value.right];
+  });
+  if (assignments.length !== 1 || !t.isIdentifier(assignments[0])) return null;
+  const name = assignments[0].name;
+  const binding = program.scope.getBinding(name);
+  const init = binding?.path.isVariableDeclarator()
+    ? binding.path.node.init
+    : null;
+  if (!binding?.constant || !t.isCallExpression(init)) return null;
+  if (!t.isMemberExpression(init.callee, { computed: false })) return null;
+  if (!t.isIdentifier(init.callee.object)) return null;
+  if (
+    !t.isIdentifier(init.callee.property, { name: CREATE_ANIMATED_COMPONENT })
+  )
+    return null;
+  if (!isRnAnimatedImport(program.scope, init.callee.object.name)) return null;
+  return t.isIdentifier(init.arguments[0], { name: owner }) ? name : null;
+}
+function animatedStaticOwner(
+  field: NodePath<import('@babel/types').ClassProperty>,
+): string | null {
+  const annotation = field.node.typeAnnotation;
+  if (!field.node.static || !t.isTSTypeAnnotation(annotation)) return null;
+  const type = annotation.typeAnnotation;
+  if (!t.isTSTypeReference(type) || !t.isTSQualifiedName(type.typeName))
+    return null;
+  if (
+    !t.isIdentifier(type.typeName.left) ||
+    type.typeName.right.name !== ANIMATED_COMPONENT
+  )
+    return null;
+  if (!isRnAnimatedImport(field.scope, type.typeName.left.name)) return null;
+  const owner = field.findParent(path => path.isClassDeclaration());
+  if (!owner?.isClassDeclaration() || !owner.node.id) return null;
+  const [component] = type.typeParameters?.params ?? [];
+  return t.isTSTypeQuery(component) &&
+    t.isIdentifier(component.exprName, { name: owner.node.id.name })
+    ? owner.node.id.name
+    : null;
+}
+// A kept class's static has the type of the adapter component assigned to it
+export function retypeAssignedAnimatedStatics(
+  program: NodePath<Program>,
+): void {
+  program.scope.crawl();
+  program.traverse({
+    ClassProperty(field) {
+      const owner = animatedStaticOwner(field);
+      const { key, typeAnnotation } = field.node;
+      if (
+        owner === null ||
+        !t.isIdentifier(key) ||
+        !t.isTSTypeAnnotation(typeAnnotation)
+      )
+        return;
+      const name = assignedAnimatedValue(program, owner, key.name);
+      if (name !== null)
+        typeAnnotation.typeAnnotation = t.tsTypeQuery(t.identifier(name));
+    },
+  });
+}
 // RN takes the component type as `createAnimatedComponent<T>`, while the adapter takes props `P`
 export function dropAnimatedComponentTypeArgs(
   program: NodePath<Program>,

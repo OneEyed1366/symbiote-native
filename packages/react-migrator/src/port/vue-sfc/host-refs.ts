@@ -345,6 +345,7 @@ export function carryLocalRef(
   const param = t.identifier('node');
   let value: Expression = t.identifier('node');
   if ('guard' in target) {
+    param.typeAnnotation = t.tsTypeAnnotation(t.tsUnknownKeyword());
     target.guard.add(PORT_RUNTIME.hostInstance);
     const guarded = t.callExpression(t.identifier(PORT_RUNTIME.hostInstance), [
       value,

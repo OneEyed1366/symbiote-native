@@ -75,10 +75,12 @@ export function drawnName(
     react.get(typeName.left.name) === JSX_NAMESPACE &&
     typeName.right.name === JSX_ELEMENT;
   if (isElement) return REACT_TYPE.element;
+  const imported = reactTypeName(reference, react);
+  if (imported !== null) return imported;
   const isAmbientReact =
     typeName.left.name === REACT_GLOBAL && !site.scope.hasBinding(REACT_GLOBAL);
   if (isAmbientReact) return typeName.right.name;
-  return reactTypeName(reference, react) ?? '';
+  return '';
 }
 
 // The single type argument of a React type named in `names`, if there is exactly one

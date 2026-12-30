@@ -52,6 +52,33 @@ function exportByName(
     target.replaceWith(t.exportNamedDeclaration(target.node));
 }
 
+// Keep decorated exports apart so static assignment handling stays readable
+function attachDefaultStatic(
+  body: Statement[],
+  owner: string,
+  key: string,
+  target: string,
+): void {
+  for (const node of body) {
+    if (!t.isExportDefaultDeclaration(node)) continue;
+    const value = node.declaration;
+    if (!t.isCallExpression(value)) continue;
+    const index = value.arguments.findIndex(arg =>
+      t.isIdentifier(arg, { name: owner }),
+    );
+    if (index < 0) continue;
+    value.arguments[index] = t.callExpression(
+      t.memberExpression(t.identifier('Object'), t.identifier('assign')),
+      [
+        t.identifier(owner),
+        t.objectExpression([
+          t.objectProperty(t.identifier(key), t.identifier(target)),
+        ]),
+      ],
+    );
+  }
+}
+
 // `Bar.reset = reset` hangs a function on a component, which a file of its own cannot carry
 export function dropComponentStatic(
   statement: NodePath<Statement>,
@@ -90,6 +117,7 @@ export function dropComponentStatic(
   }
   exportByName(statement, targetName, run);
   const { body } = run.program.node;
+  attachDefaultStatic(body, owner, left.property.name, targetName);
   if (
     component.isDefault ||
     body.some(

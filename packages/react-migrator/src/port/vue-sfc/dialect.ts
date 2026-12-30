@@ -220,7 +220,7 @@ export const vueSfcDialect = (): ISfcDialect => {
     element: (element, tag, host) => {
       const isNative = tag.kind === TAG_KIND.native;
       // A handler on a native view gets no type from the tag, so the spec's is written on it
-      if (isNative && tag.propsType) typeHandlers(element, tag.propsType);
+      if (tag.propsType) typeHandlers(element, tag.propsType);
       const name = isNative
         ? `component :is="${host.hoist(
             host.body.scope.generateUid('nativeView'),

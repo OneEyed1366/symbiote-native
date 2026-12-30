@@ -6,6 +6,7 @@ import { isTypeSpecifier } from './type-imports.ts';
 import { importedType, optionalPropType } from './codegen.ts';
 import { importedTypeName } from './open-types.ts';
 import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
+import { VUE_API, VUE_RUNTIME } from './vue-sfc/runtime-names.ts';
 import {
   narrowViewPropsMember,
   narrowViewPropsMembers,
@@ -69,7 +70,11 @@ export function projectViewSubsets(
       'children',
       'ViewProps',
     );
-  if (target === PORT_TARGET.solid)
+  if (
+    target === PORT_TARGET.solid ||
+    target === PORT_TARGET.vueSfc ||
+    target === PORT_TARGET.vueTsx
+  )
     narrowViewPropsMember(program, REACT_NATIVE_MODULE, 'ref', 'ViewProps');
   program.traverse({
     TSTypeReference(path) {
@@ -86,6 +91,7 @@ export function projectViewProps(
   statement: NodePath<ImportDeclaration>,
   program: NodePath<Program>,
   angularModule?: string,
+  hasVueChildren = false,
 ) {
   for (const specifier of statement.node.specifiers) {
     const name = importedNameOf(specifier);
@@ -107,12 +113,11 @@ export function projectViewProps(
     }
     const local = specifier.local;
     specifier.local = statement.scope.generateUidIdentifier(name);
-    const alias = nativeViewPropsAlias(
-      local,
-      specifier.local,
+    const alias = nativeViewPropsAlias(local, specifier.local, {
       angularModule,
       isText,
-    );
+      hasVueChildren,
+    });
     insertProjectedProps(statement, specifier.local.name, [alias]);
   }
 }
@@ -120,8 +125,15 @@ export function projectViewProps(
 function nativeViewPropsAlias(
   local: Identifier,
   adapter: Identifier,
-  angularModule: string | undefined,
-  isText: boolean,
+  {
+    angularModule,
+    isText,
+    hasVueChildren,
+  }: {
+    angularModule: string | undefined;
+    isText: boolean;
+    hasVueChildren: boolean;
+  },
 ) {
   const keys = isText ? [] : pressKeys();
   if (angularModule)
@@ -134,8 +146,18 @@ function nativeViewPropsAlias(
     t.tsUnionType(keys),
   ]);
   const base = t.tsTypeReference(t.identifier(OMIT), args);
-  if (!angularModule)
-    return t.tsTypeAliasDeclaration(t.identifier(local.name), null, base);
+  if (!angularModule) {
+    const type = hasVueChildren
+      ? t.tsIntersectionType([
+          base,
+          optionalPropType(
+            'children',
+            importedType(VUE_RUNTIME, VUE_API.vnodeChild),
+          ),
+        ])
+      : base;
+    return t.tsTypeAliasDeclaration(t.identifier(local.name), null, type);
+  }
   // До привязки к `styleProp` компонент получает весь массив стилей RN
   const style = importedType(
     angularModule,

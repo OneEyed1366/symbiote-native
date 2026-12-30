@@ -33,6 +33,7 @@ export type ITag =
       isOnlyNative?: boolean;
       hasHandle?: boolean;
       isKeptClass?: boolean;
+      propsType?: TSType;
     }
   | { kind: typeof TAG_KIND.provider; context: string };
 
@@ -190,7 +191,43 @@ function renderAttribute(
     if (lowered !== null) return lowered;
     refuse('markup in an attribute: no rule');
   }
-  if (name !== REF_PROP) return host.dialect.attribute(name, value, host);
+  if (name !== REF_PROP) {
+    if (
+      host.propNames.has(name) &&
+      (t.isArrowFunctionExpression(value) || t.isFunctionExpression(value))
+    ) {
+      const [param] = value.params;
+      const forwardsEvent =
+        t.isIdentifier(param) &&
+        someNode(
+          value.body,
+          node =>
+            (t.isCallExpression(node) || t.isOptionalCallExpression(node)) &&
+            t.isIdentifier(node.callee, { name }) &&
+            node.arguments.some(arg =>
+              t.isIdentifier(arg, { name: param.name }),
+            ),
+        );
+      if (t.isIdentifier(param) && !param.typeAnnotation && forwardsEvent) {
+        const callback = t.tsTypeQuery(t.identifier(name));
+        const nonNullable = t.tsTypeReference(
+          t.identifier('NonNullable'),
+          t.tsTypeParameterInstantiation([callback]),
+        );
+        const parameters = t.tsTypeReference(
+          t.identifier('Parameters'),
+          t.tsTypeParameterInstantiation([nonNullable]),
+        );
+        param.typeAnnotation = t.tsTypeAnnotation(
+          t.tsIndexedAccessType(
+            parameters,
+            t.tsLiteralType(t.numericLiteral(0)),
+          ),
+        );
+      }
+    }
+    return host.dialect.attribute(name, value, host);
+  }
   return renderRefAttribute(value, host, tag);
 }
 

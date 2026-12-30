@@ -1,7 +1,7 @@
 // Native host openings and their prop bags, including lazily resolved RN views
 import type { JSXElement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { printCode, stripExpressionTypes } from '../codegen.ts';
+import { printCode } from '../codegen.ts';
 import { CHOSEN_VIEW_ATTRIBUTE } from '../vue-sfc/chosen-views.ts';
 import { renderProps } from '../vue-sfc/factory.ts';
 import { takeAttributes } from '../vue-sfc/host-refs.ts';
@@ -34,7 +34,7 @@ export function propBag(
       : '';
   });
   const bag = t.objectExpression(renderProps(rest, host.refName));
-  return { code: printCode(stripExpressionTypes(bag)), kept: kept.join('') };
+  return { code: printCode(bag), kept: kept.join('') };
 }
 
 // A dynamic tag takes a mixed-case native view name, its props through an attachment

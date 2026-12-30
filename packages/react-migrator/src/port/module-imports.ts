@@ -17,11 +17,13 @@ import {
   retargetLibraryImports,
 } from './library-import-split.ts';
 import { useEngineCommands } from './native-commands.ts';
+import { PORT_TARGET } from './targets.ts';
 import { twinHooks } from './native-hook-twins.ts';
 import { lowerAnimatedImports } from './native-value-imports.ts';
 import {
   includeSpecBindingProps,
   isCodegenModule,
+  isCodegenSpecFile,
   projectCodegenEvents,
   pruneCodegenProjections,
 } from './native-prop-types.ts';
@@ -150,14 +152,20 @@ export function twinNativeTypes(
   lowerAnimatedImports(program, module.file, state, localComponents);
   lowerNativeReferences(program, state.adapterModule);
   const hasElementProps = state.typeTwins.ViewProps === 'IElementProps';
-  if (!hasElementProps && !isCodegenModule(program.node))
+  if (!hasElementProps && !isCodegenSpecFile(program.node))
     projectViewSubsets(program, state.target);
   for (const statement of program.get('body')) {
     if (!statement.isImportDeclaration()) continue;
     if (statement.node.source.value !== REACT_NATIVE_MODULE) continue;
     markTypeOnlySpecifiers(statement);
     const angularAdapter = hasElementProps ? state.adapterModule : undefined;
-    projectViewProps(statement, program, angularAdapter);
+    projectViewProps(
+      statement,
+      program,
+      angularAdapter,
+      state.target === PORT_TARGET.vueSfc ||
+        state.target === PORT_TARGET.vueTsx,
+    );
     retargetReactNative(statement, state, { isTypesOnly: true });
   }
   if (!hasElementProps)

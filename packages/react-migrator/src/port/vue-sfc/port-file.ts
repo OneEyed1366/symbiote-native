@@ -15,6 +15,7 @@ import {
 } from '../module-imports.ts';
 import { acceptIgnoredProps, targetRun } from '../printers.ts';
 import { retargetPressHandlers } from '../react/press-handler.ts';
+import { retypeAssignedAnimatedStatics } from '../react/animated-calls.ts';
 import { relaxExpectError } from '../react/native-view-helpers.ts';
 import {
   runtimeImportLines,
@@ -338,6 +339,7 @@ export function portFile(
   ast.program.directives = [];
   const run = emptyRun(file, programOf(ast), state);
   prepareNativeDeclarations(file, run, state);
+  retypeAssignedAnimatedStatics(run.program);
   portDeclarations(file, state, run);
   lowerLazyDrawer(run, state.target);
   // A `.vue` or `.svelte` script is a module of its own, and is retyped where it is printed

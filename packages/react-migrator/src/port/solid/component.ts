@@ -42,7 +42,11 @@ import {
   typeHostRefs,
 } from '../vue-sfc/host-refs.ts';
 import { declareHandle } from '../vue-sfc/imperative-handle.ts';
-import { TAG_KIND, isRefAttribute } from '../vue-sfc/template.ts';
+import {
+  TAG_KIND,
+  attributeValue,
+  isRefAttribute,
+} from '../vue-sfc/template.ts';
 import { rewritePropReads, withViewChoices } from '../vue-tsx/component.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { keepFollowed, rewriteSolidElement } from './jsx-element.ts';
@@ -123,14 +127,17 @@ function rewriteJsx(
   props: IProps,
   refs: IRefs & { apis: Set<ISolidApi> },
 ) {
-  const providers: JSXAttribute[] = [];
   let isRefRead = false;
   // The whole body: a helper or a local holds markup too
   returned.parentPath.traverse({
-    JSXElement: {
-      exit: ({ node }) => rewriteSolidElement(node, input, providers),
-    },
     JSXAttribute: path => {
+      if (t.isJSXIdentifier(path.node.name, { name: 'key' })) {
+        const key = attributeValue(path.node);
+        if (t.isStringLiteral(key) || t.isIdentifier(key)) {
+          path.remove();
+          return;
+        }
+      }
       const adapter = input.rules.reactivity.hostAdapter;
       const { value } = path.node;
       const held = t.isJSXExpressionContainer(value) ? value.expression : null;
@@ -148,6 +155,12 @@ function rewriteJsx(
         forwardRefAttribute(path, props, refs.forwarded)
       )
         isRefRead = true;
+    },
+  });
+  const providers: JSXAttribute[] = [];
+  returned.parentPath.traverse({
+    JSXElement: {
+      exit: ({ node }) => rewriteSolidElement(node, input, providers),
     },
   });
   return { providers, isRefRead };

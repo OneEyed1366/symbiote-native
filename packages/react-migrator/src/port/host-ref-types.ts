@@ -36,6 +36,7 @@ import { REACT_NATIVE_MODULE } from './vue-sfc/sfc-imports.ts';
 import type { IPackageState } from './vue-sfc/package-state.ts';
 
 const REF_OBJECT = 'RefObject';
+const CREATE_REF = 'createRef';
 const SPEC_SOURCE = /NativeComponent(\.[jt]sx?)?$/;
 const REF_TYPES = ['ElementRef', 'ComponentRef'] as const;
 const HOST_REF_TYPES: ReadonlySet<string> = new Set<(typeof REF_TYPES)[number]>(
@@ -112,11 +113,15 @@ function isImportedHostType(
   state: IPackageState,
   seen = new Set<string>(),
 ): boolean {
-  if (t.isTSNullKeyword(type)) return true;
-  if (t.isTSUnionType(type))
-    return type.types.every(each =>
-      isImportedHostType(each, file, state, seen),
+  if (t.isTSUnionType(type)) {
+    const members = type.types.filter(each => !t.isTSNullKeyword(each));
+    return (
+      members.length > 0 &&
+      members.every(each =>
+        isImportedHostType(each, file, state, new Set(seen)),
+      )
     );
+  }
   if (!t.isTSTypeReference(type) || !t.isIdentifier(type.typeName))
     return false;
   const name = type.typeName.name;
@@ -124,13 +129,16 @@ function isImportedHostType(
   if (seen.has(key)) return false;
   seen.add(key);
   const body = state.readFile(file).program.body;
-  if (name === 'HostComponent') return true;
   const imp = importOf(body, name);
-  if (imp?.source.value === REACT_NATIVE_MODULE && name === 'View') return true;
   if (imp) {
-    const target = resolveModule(file, imp.source.value);
     const spec = imp.specifiers.find(each => each.local.name === name);
-    if (!target || !spec) return false;
+    if (!spec) return false;
+    if (imp.source.value === REACT_NATIVE_MODULE) {
+      const imported = importedNameOf(spec);
+      return imported === 'HostComponent' || imported === 'View';
+    }
+    const target = resolveModule(file, imp.source.value);
+    if (!target) return false;
     return isImportedHostType(
       t.tsTypeReference(t.identifier(importedNameOf(spec))),
       target,
@@ -156,6 +164,13 @@ export function retypeImportedHostRefs(
   const specLocals = (local: string) =>
     nativeSpecOf(file, local, state.readFile) ? new Set([local]) : undefined;
   program.traverse({
+    CallExpression(path) {
+      if (reactCallName(path.node, react) !== CREATE_REF) return;
+      const params = path.node.typeParameters;
+      const arg = params?.params[0];
+      if (params && arg && isImportedHostType(arg, file, state))
+        params.params[0] = hostNodeType(state.adapterModule);
+    },
     TSIndexedAccessType(path) {
       const { objectType, indexType } = path.node;
       if (
@@ -187,20 +202,6 @@ export function retypeImportedHostRefs(
     },
     TSTypeReference(path) {
       const name = drawnName(path.node, react, path);
-      if (name === REF_OBJECT || name === 'MutableRefObject') {
-        const arg = path.node.typeParameters?.params[0];
-        if (arg && isImportedHostType(arg, file, state)) {
-          const nullable =
-            t.isTSUnionType(arg) && arg.types.some(t.isTSNullKeyword);
-          path.node.typeParameters!.params[0] = nullable
-            ? t.tsUnionType([
-                hostNodeType(state.adapterModule),
-                t.tsNullKeyword(),
-              ])
-            : hostNodeType(state.adapterModule);
-        }
-        return;
-      }
       if (!HOST_REF_TYPES.has(name)) return;
       const [query] = path.node.typeParameters?.params ?? [];
       if (!t.isTSTypeQuery(query) || !t.isIdentifier(query.exprName)) return;
@@ -210,6 +211,20 @@ export function retypeImportedHostRefs(
       const locals = spec ? new Set([local]) : undefined;
       if (isHostRef(path, program.node, react, locals))
         path.replaceWith(hostNodeType(state.adapterModule));
+    },
+  });
+  program.traverse({
+    TSTypeReference(path) {
+      const name = drawnName(path.node, react, path);
+      if (name !== REF_OBJECT && name !== 'MutableRefObject') return;
+      const params = path.node.typeParameters;
+      const arg = params?.params[0];
+      if (!params || !arg || !isImportedHostType(arg, file, state)) return;
+      const nullable =
+        t.isTSUnionType(arg) && arg.types.some(t.isTSNullKeyword);
+      params.params[0] = nullable
+        ? t.tsUnionType([hostNodeType(state.adapterModule), t.tsNullKeyword()])
+        : hostNodeType(state.adapterModule);
     },
   });
 }
