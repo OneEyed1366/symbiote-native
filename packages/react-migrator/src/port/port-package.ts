@@ -1,6 +1,7 @@
 // Ports a React Native package to one framework: walks it from its entry, writes port and ledger
 // Usage: node src/port/port-package.ts <package-src-dir> <out-dir> [target]
 import { basename, extname, join, relative } from 'node:path';
+import ts from 'typescript';
 import { parseArgs } from 'node:util';
 import type { File, Statement } from '@babel/types';
 import {
@@ -242,6 +243,99 @@ function packageFileReader() {
   return { base, readFile, recordMerged };
 }
 
+// Keep each re-export's rewrite apart so the barrel pass stays readable
+function typedBarrelExport(
+  statement: ts.Statement,
+  source: ts.SourceFile,
+  classes: Set<string>,
+  specifier: string,
+) {
+  if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) return null;
+  if (!statement.exportClause || !ts.isNamedExports(statement.exportClause))
+    return null;
+  if (
+    !statement.moduleSpecifier ||
+    !ts.isStringLiteral(statement.moduleSpecifier)
+  )
+    return null;
+  const matching = statement.exportClause.elements.filter(
+    element => !element.isTypeOnly && classes.has(element.name.text),
+  );
+  if (!matching.length) return null;
+  const rest = statement.exportClause.elements.filter(
+    element => !matching.includes(element),
+  );
+  const from = statement.moduleSpecifier.text;
+  const lines = rest.length
+    ? [
+        `export { ${rest.map(element => element.getText(source)).join(', ')} } from '${from}';`,
+      ]
+    : [];
+  for (const element of matching) {
+    const name = element.name.text;
+    const original = element.propertyName?.text ?? name;
+    const local = `_${name}_barrel`;
+    lines.push(`import { ${original} as ${local} } from '${from}';`);
+    lines.push(
+      `export const ${name}: typeof import('${specifier}').${name} = ${local};`,
+    );
+    lines.push(`export type ${name} = import('${specifier}').${name};`);
+  }
+  return {
+    start: statement.getStart(source),
+    end: statement.end,
+    text: lines.join('\n'),
+  };
+}
+
+// A barrel's declaration can describe a class more precisely than its JavaScript implementation
+function typeBarrelClasses(
+  port: IPortedFile,
+  declarations: IPortedFile[],
+): void {
+  const code = port.moduleCode;
+  const declaration = declarations.find(item =>
+    item.outPath.endsWith('.public-types.d.ts'),
+  );
+  if (!code || !declaration?.moduleCode) return;
+  const types = ts.createSourceFile(
+    declaration.outPath,
+    declaration.moduleCode,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const classes = new Set(
+    types.statements.flatMap(statement =>
+      ts.isClassDeclaration(statement) && statement.name
+        ? [statement.name.text]
+        : [],
+    ),
+  );
+  if (!classes.size) return;
+  const source = ts.createSourceFile(
+    port.outPath,
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const specifier = `./${basename(declaration.outPath, '.d.ts')}`;
+  const replacements = source.statements.flatMap(statement => {
+    const replacement = typedBarrelExport(
+      statement,
+      source,
+      classes,
+      specifier,
+    );
+    return replacement ? [replacement] : [];
+  });
+  for (const replacement of replacements.reverse()) {
+    port.moduleCode =
+      port.moduleCode?.slice(0, replacement.start) +
+      replacement.text +
+      port.moduleCode?.slice(replacement.end);
+  }
+}
+
 type IOneSourceInput = {
   file: string;
   entry: string;
@@ -292,8 +386,10 @@ function portOneSource(input: IOneSourceInput): {
   if (nocheckUntyped) {
     result.moduleCode = markUntypedCode(file, result.moduleCode, readFile);
   }
+  const declarations = publicDeclarations(file, result);
+  typeBarrelClasses(result, declarations);
   return {
-    files: [result, ...publicDeclarations(file, result)],
+    files: [result, ...declarations],
     entryOut: file === entry ? result.outPath : null,
   };
 }

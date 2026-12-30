@@ -336,11 +336,14 @@ export function namedTypes(root: Program): Set<string> {
 
 // The aliases and interfaces this module keeps to itself and no longer refers to
 export function unreadTypes(program: Program): string[] {
-  const named = namedTypes(program);
   return program.body.flatMap(node => {
     const isType =
       t.isTSTypeAliasDeclaration(node) || t.isTSInterfaceDeclaration(node);
-    return isType && !named.has(node.id.name) ? [node.id.name] : [];
+    if (!isType) return [];
+    const others = t.program(
+      program.body.filter(statement => statement !== node),
+    );
+    return namedTypes(others).has(node.id.name) ? [] : [node.id.name];
   });
 }
 

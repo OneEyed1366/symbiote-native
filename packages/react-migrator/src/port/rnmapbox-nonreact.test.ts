@@ -34,6 +34,78 @@ afterEach(() => {
 });
 
 describe('wave2a static assets and rnmapbox non-react root causes', () => {
+  it('preserves an exported class static even when the component does not read it', () => {
+    const ported = portSource(
+      'rnmapbox-unused-static',
+      {
+        'index.tsx': `import React from 'react';
+import { View } from 'react-native';
+export class Images extends React.PureComponent {
+  static NATIVE_ASSETS_KEY = 'assets';
+  render() { return <View />; }
+}
+export { key } from './consumer';`,
+        'consumer.ts': `import { Images } from './index';
+export const key: string = Images.NATIVE_ASSETS_KEY;`,
+      },
+      'angular',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'angular')).toEqual([]);
+  });
+
+  it('does not retain an unused recursive type after children are lowered', () => {
+    const ported = portSource(
+      'rnmapbox-children-alias',
+      {
+        'index.tsx': `import React, { type ReactElement } from 'react';
+import { View } from 'react-native';
+type TypedReactNode<T> = ReactElement<T> | Array<TypedReactNode<T>> | never;
+type Props = { children?: TypedReactNode<typeof View> };
+export function Images(props: Props) { return <View>{props.children}</View>; }`,
+      },
+      'angular',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'angular')).toEqual([]);
+  });
+  it('keeps initializer contextual typing when deriving a typed value', () => {
+    const ported = portSource(
+      'rnmapbox-weak-derived',
+      {
+        'index.tsx': `import React, { useState } from 'react';
+import { View } from 'react-native';
+type Data = { layers?: string[] };
+type Props = { json: Data | URL };
+export function Style(props: Props) {
+  const [fetched] = useState({});
+  const json: Data = typeof props.json === 'object' ? props.json : fetched;
+  return <View testID={String(json.layers?.length)} />;
+}`,
+      },
+      'angular',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'angular')).toEqual([]);
+  });
+
+  it('uses sibling declarations for a JavaScript barrel class', () => {
+    const ported = portSource(
+      'rnmapbox-barrel-declaration',
+      {
+        'index.ts': `export * from './classes'; export * from './use';`,
+        'classes/index.js': `export * from './Point';`,
+        'classes/index.d.ts': `export class Point { timing(options: { coordinates: number[]; easing?: (x: number) => number }): void; }`,
+        'classes/Point.js': `export class Point { timing({ coordinates }) { return coordinates; } }`,
+        'use.ts': `import { Point } from './classes';
+export function animate(p: Point) { p.timing({coordinates: [1], easing: x => x}); }`,
+      },
+      'angular',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'angular')).toEqual([]);
+  });
+
   it('accepts host instances in a native command ref alias', () => {
     const files = {
       'index.ts': `export * from './commands'; export * from './use';`,

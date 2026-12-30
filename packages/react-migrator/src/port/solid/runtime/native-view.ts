@@ -13,7 +13,13 @@ const SCROLL_HOST_TAGS: readonly IScrollHostTag[] = [
 ];
 
 export type INativeViewProps = {
-  view: string;
+  view:
+    | string
+    | ((...args: never[]) => unknown)
+    | (new (...args: never[]) => unknown)
+    | object
+    | null
+    | undefined;
   children?: unknown;
   refreshControl?: unknown;
   [prop: string]: unknown;
@@ -27,6 +33,11 @@ export function NativeView(props: INativeViewProps): JSX.Element {
     'refreshControl',
     'children',
   ]);
+  if (typeof local.view !== 'string') {
+    return typeof local.view === 'function'
+      ? Reflect.apply(local.view, undefined, [])
+      : null;
+  }
   const element = createElement(local.view);
   spread(element, rest, false);
   const draw = DrawNode(() =>

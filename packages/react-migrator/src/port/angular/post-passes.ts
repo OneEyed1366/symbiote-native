@@ -2,6 +2,7 @@
 import type { NodePath } from '@babel/traverse';
 import type { Program } from '@babel/types';
 import type { IReadFile } from '../../source-graph.ts';
+import { restoreClassStatics } from './class-statics.ts';
 import { alignAngularChildReads } from './child-foreach.ts';
 import { alignAngularChildPredicates } from './child-predicate.ts';
 import { typeForwardedEvents } from './forwarded-event-types.ts';
@@ -22,6 +23,7 @@ export function runAngularPostPasses(
   file: string,
   readFile: IReadFile,
 ): void {
+  restoreClassStatics(program, file, readFile);
   preserveViewChildren(program, file, readFile);
   restorePrototypeMembers(program, file, readFile);
   alignAngularPrototypeProps(program);

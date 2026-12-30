@@ -1,5 +1,5 @@
 // Follows an import to the `codegenNativeComponent('Name')` behind it: the tag a port renders
-import type { NodePath } from '@babel/traverse';
+import type { NodePath, Scope } from '@babel/traverse';
 import type {
   CallExpression,
   ExportNamedDeclaration,
@@ -26,6 +26,95 @@ const isNativeViewFactoryName = (name: string): boolean =>
   name === REQUIRE_NATIVE_CALL ||
   name === NITRO_HOST_COMPONENT_CALL;
 const MAX_HOPS = 4;
+const HOST_COMPONENT = 'HostComponent';
+
+function selectorReturnType(scope: Scope, init: Node | null | undefined) {
+  if (!t.isCallExpression(init) || !t.isIdentifier(init.callee)) return null;
+  const selector = scope.getBinding(init.callee.name)?.path;
+  if (selector?.isFunctionDeclaration()) {
+    const result = selector.node.returnType;
+    return t.isTSTypeAnnotation(result) ? result.typeAnnotation : null;
+  }
+  if (!selector?.isVariableDeclarator() || !t.isIdentifier(selector.node.id))
+    return null;
+  const annotation = selector.node.id.typeAnnotation;
+  return t.isTSTypeAnnotation(annotation) &&
+    t.isTSFunctionType(annotation.typeAnnotation)
+    ? (annotation.typeAnnotation.typeAnnotation?.typeAnnotation ?? null)
+    : null;
+}
+function aliasHasHost(body: Statement[], aliasName: string): boolean {
+  for (const statement of body) {
+    const alias = t.isExportNamedDeclaration(statement)
+      ? statement.declaration
+      : statement;
+    if (!t.isTSTypeAliasDeclaration(alias) || alias.id.name !== aliasName)
+      continue;
+    let found = false;
+    t.traverseFast(alias.typeAnnotation, node => {
+      if (
+        t.isTSTypeReference(node) &&
+        t.isIdentifier(node.typeName, { name: HOST_COMPONENT })
+      )
+        found = true;
+    });
+    return found;
+  }
+  return false;
+}
+function namesHost(
+  typeName: string,
+  body: Statement[],
+  file: string,
+  readFile: IReadFile,
+): boolean {
+  if (typeName === HOST_COMPONENT) return true;
+  const declaration = importOf(body, typeName);
+  const target = declaration && resolveModule(file, declaration.source.value);
+  const imported = declaration?.specifiers.find(
+    item => item.local.name === typeName,
+  );
+  return aliasHasHost(
+    target ? readFile(target).program.body : body,
+    imported ? importedNameOf(imported) : typeName,
+  );
+}
+function dynamicViewType(name: string, scope: Scope) {
+  const binding = scope.getBinding(name);
+  if (!binding?.path.isVariableDeclarator()) return null;
+  const { id, init } = binding.path.node;
+  if (!t.isIdentifier(id)) return null;
+  return t.isTSTypeAnnotation(id.typeAnnotation)
+    ? id.typeAnnotation.typeAnnotation
+    : selectorReturnType(scope, init);
+}
+export function dynamicNativeViewProps(name: string, scope: Scope) {
+  const declared = dynamicViewType(name, scope);
+  if (!t.isTSTypeReference(declared)) return null;
+  return declared.typeParameters?.params[0] ?? null;
+}
+export function isDynamicNativeViewTag(
+  name: string,
+  scope: Scope,
+  file: string,
+  readFile: IReadFile,
+): boolean {
+  const declared = dynamicViewType(name, scope);
+  if (!declared) return false;
+  const program = scope.getProgramParent().path.node;
+  if (!t.isProgram(program)) return false;
+  const body = program.body;
+  let found = false;
+  t.traverseFast(declared, node => {
+    if (
+      t.isTSTypeReference(node) &&
+      t.isIdentifier(node.typeName) &&
+      namesHost(node.typeName.name, body, file, readFile)
+    )
+      found = true;
+  });
+  return found;
+}
 
 // The import stays bare for the view config its module registers
 export function keepBareImport(

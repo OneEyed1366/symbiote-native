@@ -1,6 +1,10 @@
 import type { JSXAttribute, JSXElement, ReturnStatement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { lazyNativeViewName } from '../svelte/lazy-native.ts';
+import {
+  dynamicNativeViewProps,
+  isDynamicNativeViewTag,
+} from '../native-views.ts';
 import { refuse } from '../ledger.ts';
 import { PORT_RUNTIME } from '../vue-sfc/hooks.ts';
 import { TAG_KIND } from '../vue-sfc/template.ts';
@@ -64,10 +68,18 @@ export function rewriteSolidElement(
   }
   if (
     tag.kind === TAG_KIND.native ||
-    (tag.kind === TAG_KIND.component && tag.isView)
+    (tag.kind === TAG_KIND.component && tag.isView) ||
+    isDynamicNativeViewTag(
+      tagNameOf(node),
+      input.fn.scope,
+      input.file,
+      input.readFile,
+    )
   ) {
     const local = tagNameOf(node);
-    const propsAlias = input.nativePropsOf(local);
+    const propsAlias =
+      input.nativePropsOf(local) ??
+      dynamicNativeViewProps(local, input.fn.scope);
     if (propsAlias !== null) typeHandlers(node, propsAlias);
     dropWebViewSourceDirective(node);
     const view = t.jsxAttribute(
