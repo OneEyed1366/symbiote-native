@@ -45,19 +45,27 @@ export type IKeptRun = {
 export function elementOf(
   { openingElement }: JSXElement,
   { tagOf }: Pick<IKeptRun, 'tagOf'>,
+  memberType?: Expression,
 ) {
   const { name, attributes } = openingElement;
-  const tag = tagOf(name);
-  if (tag.kind === TAG_KIND.provider || !t.isJSXIdentifier(name)) {
-    return refuse('a kept render draws a context or a member tag: no rule yet');
+  let type = memberType;
+  if (!type) {
+    if (!t.isJSXIdentifier(name))
+      return refuse(
+        'a kept render draws a context or a member tag: no rule yet',
+      );
+    const tag = tagOf(name);
+    if (tag.kind === TAG_KIND.provider)
+      return refuse(
+        'a kept render draws a context or a member tag: no rule yet',
+      );
+    const viewName = tag.kind === TAG_KIND.native ? tag.viewName : tag.name;
+    const isChosenView = tag.kind === TAG_KIND.component && tag.isView === true;
+    type =
+      isHostTag(tag) && !isChosenView
+        ? t.stringLiteral(viewName)
+        : t.identifier(name.name);
   }
-  const viewName = tag.kind === TAG_KIND.native ? tag.viewName : tag.name;
-  const isChosenView = tag.kind === TAG_KIND.component && tag.isView === true;
-  // A component or chosen view is drawn by its value, a host tag by its view name
-  const type =
-    isHostTag(tag) && !isChosenView
-      ? t.stringLiteral(viewName)
-      : t.identifier(name.name);
   const props = attributes.map(each => {
     if (t.isJSXSpreadAttribute(each)) return t.spreadElement(each.argument);
     const written = String(each.name.name);
@@ -75,6 +83,7 @@ export function elementOf(
 type IParts = ReturnType<typeof elementOf> & { written: Expression[] };
 
 const FRAGMENT = 'Fragment';
+const PROVIDER = 'Provider';
 
 // A lowered element is an expression, which a JSX parent takes in braces
 function swapElement(path: NodePath, lowered: Expression): void {
@@ -96,6 +105,21 @@ function isFragmentTag(
     : bound === NAMESPACE && t.isJSXIdentifier(tag, { name: FRAGMENT });
 }
 
+function memberTag(
+  name: JSXElement['openingElement']['name'],
+  react: IReactBindings,
+): Expression | undefined {
+  if (!t.isJSXMemberExpression(name) || name.property.name === PROVIDER) return;
+  let object: Expression | undefined;
+  if (t.isJSXMemberExpression(name.object))
+    object = memberTag(name.object, react);
+  else if (
+    t.isJSXIdentifier(name.object) &&
+    react.get(name.object.name) !== NAMESPACE
+  )
+    object = t.identifier(name.object.name);
+  return object && t.memberExpression(object, t.identifier(name.property.name));
+}
 // Inner elements first, so what is written under one is an expression by the time it is read
 export function lowerElements(
   scope: NodePath,
@@ -128,7 +152,16 @@ export function lowerElements(
           .filter(each => t.isExpression(each));
         const lowered = isFragmentTag(path.node.openingElement.name, run.react)
           ? t.arrayExpression(written)
-          : build({ ...elementOf(path.node, run), written });
+          : build({
+              ...elementOf(
+                path.node,
+                run,
+                build === drawnCall
+                  ? memberTag(path.node.openingElement.name, run.react)
+                  : undefined,
+              ),
+              written,
+            });
         swapElement(path, lowered);
       },
     },

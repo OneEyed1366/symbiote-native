@@ -96,6 +96,33 @@ describe('angular content-tree fragments, comments, and conditional slots', () =
     expect(statusOf(port, 'createLayer')).toBe('ported');
     buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
   });
+  it('lowers imported headless factories with an imperative handle', () => {
+    const port = portSource(
+      'angular-imported-headless-factory',
+      {
+        'index.ts': `import { createLayer } from './factory';
+        export const FillLayer = createLayer('fill', 'FillLayer');`,
+        'factory.tsx': `import { forwardRef, useImperativeHandle, useState } from 'react';
+        type Props = { value: string };
+        type Handle = { setValue(value: string): void };
+        export function createLayer(type: string, displayName: string) {
+          const Layer = forwardRef<Handle, Props>((props, ref) => {
+            const [value, setValue] = useState(props.value);
+            useImperativeHandle(ref, () => ({ setValue: next => setValue(next) }));
+            return null;
+          });
+          Layer.displayName = displayName;
+          return Layer;
+        }`,
+      },
+      PORT_TARGET.angular,
+    );
+    expect(statusOf(port, 'createLayer')).toBe('ported');
+    const output = readFileSync(join(port.outDir, 'index.ts'), 'utf8');
+    expect(output).toContain('class FillLayer');
+    expect(output).toContain('[type]="type"');
+    buildAngularPort(port.outDir, ['index.ts'], `${port.outDir}-aot`);
+  });
   it('projects a fragment whose sole child is the children slot', () => {
     const source = [
       "import type { ReactNode } from 'react';",

@@ -78,10 +78,6 @@ const isStaticHelper = (node: Node): boolean => {
 export function lifecycleOf(declaration: ClassDeclaration) {
   const { body } = declaration.body;
   const names = body.map(memberName).filter(name => NO_TWIN.has(name));
-  // `createRef` has no runtime in a kept class either
-  const hasRef = someNode(declaration, each =>
-    t.isIdentifier(each, { name: CREATE_REF }),
-  );
   const hasConstructorState = someNode(
     declaration,
     each =>
@@ -96,10 +92,7 @@ export function lifecycleOf(declaration: ClassDeclaration) {
       ...(body.some(isSpreadDefaults) ? [DEFAULT_PROPS] : []),
       ...(body.some(isStaticHelper) ? ['static'] : []),
     ],
-    untold: [
-      ...names.filter(name => !TOLD.has(name)),
-      ...(hasRef ? [CREATE_REF] : []),
-    ],
+    untold: names.filter(name => !TOLD.has(name)),
   };
 }
 

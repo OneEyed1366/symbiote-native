@@ -7,6 +7,8 @@ import type {
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { printCode } from '../codegen.ts';
+import { assignedComponent } from '../assigned-component.ts';
+import { soleReturn } from '../vue-sfc/component.ts';
 import { refuse } from '../ledger.ts';
 import {
   defineText,
@@ -15,11 +17,20 @@ import {
 } from '../named-factory.ts';
 import { isDisplayNameBlock } from '../react-shapes.ts';
 import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
-import { refuseLostRef, renderProps } from '../vue-sfc/factory.ts';
+import {
+  factoryComponent,
+  refuseLostRef,
+  renderProps,
+} from '../vue-sfc/factory.ts';
 import { replaceReads, rewriteComponentHooks } from '../vue-sfc/hooks.ts';
 import { declareHandle } from '../vue-sfc/imperative-handle.ts';
 import type { IHookRules } from '../vue-sfc/hooks.ts';
-import { portFactoryChildren, stripRefAttr } from './factory-children.ts';
+import {
+  deriveFactoryPrefix,
+  factoryInputs,
+  portFactoryChildren,
+  stripRefAttr,
+} from './factory-children.ts';
 import { parsedClass } from './parsed-class.ts';
 import { ANGULAR_API } from './reactivity.ts';
 import type { IAngularApi } from './reactivity.ts';
@@ -84,10 +95,12 @@ function outletClass(
     template = SIMPLE_OUTLET_TEMPLATE,
     members = SIMPLE_OUTLET_MEMBERS,
     defaultInstance = true,
+    delayedSetup = false,
   }: {
     template?: string;
     members?: string[];
     defaultInstance?: boolean;
+    delayedSetup?: boolean;
   } = {},
 ) {
   const name = `${factory.charAt(0).toUpperCase()}${factory.slice(1)}`;
@@ -98,11 +111,25 @@ function outletClass(
       ]
     : [];
   const component = parsedClass([
-    ...decorator(name, ANGULAR_API.componentOutlet, template),
+    ...(delayedSetup
+      ? [
+          '@Component({',
+          `  selector: '${name}',`,
+          '  standalone: true,',
+          "  template: '',",
+          '})',
+        ]
+      : decorator(name, ANGULAR_API.componentOutlet, template)),
     `class ${name} {`,
     '  @Input() component: Type<unknown> | null = null;',
     ...members.map(line => `  ${line}`),
-    `  protected readonly added = this.${SETUP}();`,
+    ...(delayedSetup
+      ? [
+          '  private readonly injector = inject(Injector);',
+          `  protected added!: ReturnType<this['${SETUP}']>;`,
+          `  ngOnInit() { this.added = runInInjectionContext(this.injector, () => this.${SETUP}()) as typeof this.added; }`,
+        ]
+      : [`  protected readonly added = this.${SETUP}();`]),
     ...instanceLine,
     '}',
   ]);
@@ -121,6 +148,7 @@ function finishOutlet(
     template?: string;
     members?: string[];
     defaultInstance?: boolean;
+    delayedSetup?: boolean;
     typeParameters?: FunctionDeclaration['typeParameters'];
   },
 ) {
@@ -137,13 +165,19 @@ function finishOutlet(
   }
   if (options.typeParameters) component.typeParameters = options.typeParameters;
   fn.replaceWith(component);
-  const own = [ANGULAR_API.component, ANGULAR_API.input, ANGULAR_API.viewChild];
   for (const api of [
-    ...own,
+    ANGULAR_API.component,
+    ANGULAR_API.input,
     ANGULAR_API.componentType,
-    ANGULAR_API.componentOutlet,
   ])
     apis.add(api);
+  if (!options.delayedSetup)
+    apis.add(ANGULAR_API.viewChild).add(ANGULAR_API.componentOutlet);
+  if (options.delayedSetup)
+    apis
+      .add(ANGULAR_API.inject)
+      .add(ANGULAR_API.injector)
+      .add(ANGULAR_API.runInInjectionContext);
   const renamed = `exported as \`${name}\`, which takes the wrapped class as \`[component]\``;
   return options.hasRef
     ? [renamed, 'a caller reaches the wrapped component as `instance`']
@@ -194,11 +228,71 @@ function angularText(
   return ['Для `NgComponentOutlet` используйте `component` и `inputs(props)`'];
 }
 
+function portHeadlessFactory(
+  fn: NodePath<FunctionDeclaration>,
+  wrapper: ReturnType<typeof factoryParts>['wrapper'],
+  rules: IHookRules,
+  apis: Set<IAngularApi>,
+) {
+  const { inner, body, refName, props, returned } = wrapper;
+  if (!props) return refuse('a headless factory without props');
+  if (
+    !props.typeAnnotation &&
+    returned.isCallExpression() &&
+    t.isTSTypeParameterInstantiation(returned.node.typeParameters)
+  ) {
+    const type = returned.node.typeParameters.params[1];
+    if (type)
+      props.typeAnnotation = t.tsTypeAnnotation(t.cloneNode(type, true));
+  }
+  const handle = declareHandle(
+    inner,
+    body,
+    { refName },
+    { rules, handOut: () => [], isKept: true },
+  );
+  soleReturn(body).replaceWith(
+    t.returnStatement(
+      t.objectExpression(
+        handle
+          ? [
+              t.objectProperty(
+                t.identifier('handle'),
+                t.identifier(handle.name),
+              ),
+            ]
+          : [],
+      ),
+    ),
+  );
+  deriveFactoryPrefix(wrapper, props, rules);
+  rewriteComponentHooks(body, rules);
+  const inputs = factoryInputs(fn, props, 0);
+  rules.runtime.add(PORT_RUNTIME.createState);
+  return finishOutlet(fn, body.node, apis, {
+    hasRef: refName !== null,
+    template: '',
+    members: [
+      ...inputs,
+      ...(handle
+        ? ['get instance() { return this.added?.handle ?? null; }']
+        : []),
+    ],
+    defaultInstance: false,
+    delayedSetup: true,
+    typeParameters: fn.node.typeParameters ?? undefined,
+  });
+}
 export function portAngularFactory(
   fn: NodePath<FunctionDeclaration>,
   rules: IHookRules,
   apis: Set<IAngularApi>,
 ) {
+  const wrapper = factoryComponent(fn, rules, argument =>
+    assignedComponent(argument, fn),
+  );
+  if (t.isNullLiteral(soleReturn(wrapper.body).node.argument))
+    return portHeadlessFactory(fn, wrapper, rules, apis);
   const parts = factoryParts(fn, rules, { allowsChildren: true });
   const { element } = parts.view;
   if (element.children.length) {
@@ -263,7 +357,6 @@ function angularWrapper(
     refuse('a factory that renders another component than the one it takes');
   const propsName = props?.name ?? '';
   const ref = stripRefAttr(element);
-  const localRef = ref === refName ? null : ref;
   const [first] = element.openingElement.attributes;
   const isHandedOn =
     t.isJSXSpreadAttribute(first) &&
@@ -274,6 +367,7 @@ function angularWrapper(
   const added = t.objectExpression(renderProps(element, refName).slice(1));
   refuseLostRef(element, refName, propsName);
   const values = rules.reactivity.derive(t.arrowFunctionExpression([], added));
+  const localRef = ref === refName ? null : ref;
   const handle = declareHandle(
     inner,
     body,

@@ -271,6 +271,23 @@ describe('a class with a member that has no twin', () => {
   it.each([
     ['state', WITH_STATE],
     ['componentDidMount', WITH_LIFECYCLE],
+  ])('keeps a class with `%s`', (name, source) => {
+    const ported = portSource(
+      `class-kept-${name}`,
+      { 'index.tsx': source },
+      PORT_TARGET.vueSfc,
+    );
+    expect(statusOf(ported, 'Box')).toBe('ported');
+  });
+
+  it.each([
+    [
+      'shouldComponentUpdate',
+      BOX.replace(
+        '  ping(): void {',
+        '  shouldComponentUpdate() { return true; }\n  ping(): void {',
+      ),
+    ],
     ['constructor', BUSY_CONSTRUCTOR],
   ])('is refused by the name of `%s`', (name, source) => {
     const ported = portSource(

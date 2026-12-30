@@ -49,6 +49,7 @@ import {
 } from './ported-class.ts';
 import { ANGULAR_API, type IAngularApi } from './reactivity.ts';
 import { baseOf, moduleSetup } from './setup.ts';
+import { projectSpreadChildren } from './spread-children.ts';
 
 export const ANGULAR_REF_NOTE =
   'a caller reaches the native view as `nativeElement` of the component';
@@ -358,6 +359,7 @@ export function portAngularComponent(
 ): ITsxPort {
   const input = withViewChoices(site, true);
   const shape = componentShape(input.fn);
+  projectSpreadChildren(shape.returned, shape.props.childrenName);
   restoreCallChildren(input.fn, shape.props);
   lowerAngularChildrenLocals(input.fn);
   inlineScopedChildren(shape, input.rules.react);

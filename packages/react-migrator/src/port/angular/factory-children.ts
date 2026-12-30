@@ -49,7 +49,7 @@ const readInput = (name: string) => {
   );
 };
 
-function deriveFactoryPrefix(
+export function deriveFactoryPrefix(
   { body }: IParts['wrapper'],
   props: Identifier,
   rules: IHookRules,
@@ -83,7 +83,7 @@ function stateInput(name: string, type: string, initial: string) {
   ];
 }
 
-function factoryInputs(
+export function factoryInputs(
   fn: NodePath<FunctionDeclaration>,
   props: Identifier,
   first = 1,
@@ -343,16 +343,6 @@ function prepareFactoryChildren(
     .add(ANGULAR_API.destroyRef)
     .add(ANGULAR_API.inject);
 }
-function hasDirectChildrenSlot(parts: IParts): boolean {
-  const { wrapper, view } = parts;
-  const children = t.react.buildChildren(view.element);
-  return (
-    children.length === 1 &&
-    t.isMemberExpression(children[0], { computed: false }) &&
-    t.isIdentifier(children[0].object, { name: wrapper.props?.name }) &&
-    t.isIdentifier(children[0].property, { name: 'children' })
-  );
-}
 function portProjectedChildren(
   fn: NodePath<FunctionDeclaration>,
   parts: IParts,
@@ -391,14 +381,12 @@ function portProjectedChildren(
     typeParameters: fn.node.typeParameters ?? undefined,
   };
 }
-export function portFactoryChildren(
+function portNestedFactoryChildren(
   fn: NodePath<FunctionDeclaration>,
   parts: IParts,
   rules: IHookRules,
   apis: Set<IAngularApi>,
 ) {
-  if (hasDirectChildrenSlot(parts))
-    return portProjectedChildren(fn, parts, rules, apis);
   const { wrapper, view, body, props } = assertNestedWrapper(parts);
   if (isNativeImport(body.scope, view.tagName, view.tagName))
     return refuse(UNSUPPORTED_CHILDREN);
@@ -433,4 +421,25 @@ export function portFactoryChildren(
     defaultInstance: !handle,
     typeParameters: fn.node.typeParameters ?? undefined,
   };
+}
+// Nested wrappers stay separate so the direct slot check remains readable
+export function portFactoryChildren(
+  fn: NodePath<FunctionDeclaration>,
+  parts: IParts,
+  rules: IHookRules,
+  apis: Set<IAngularApi>,
+) {
+  const children = t.react.buildChildren(parts.view.element);
+  const [slot] = children;
+  if (
+    children.length === 1 &&
+    t.isMemberExpression(slot, { computed: false })
+  ) {
+    const matchesProps = t.isIdentifier(slot.object, {
+      name: parts.wrapper.props?.name,
+    });
+    if (matchesProps && t.isIdentifier(slot.property, { name: 'children' }))
+      return portProjectedChildren(fn, parts, rules, apis);
+  }
+  return portNestedFactoryChildren(fn, parts, rules, apis);
 }

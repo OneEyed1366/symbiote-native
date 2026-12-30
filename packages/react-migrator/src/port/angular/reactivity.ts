@@ -8,6 +8,7 @@ import type { IPortRuntime, IReactivity } from '../vue-sfc/hooks.ts';
 export const ANGULAR_API = {
   computed: 'computed',
   signal: 'Signal',
+  writableSignal: 'signal',
   component: 'Component',
   input: 'Input',
   noErrorsSchema: 'NO_ERRORS_SCHEMA',
@@ -15,6 +16,8 @@ export const ANGULAR_API = {
   contentChildSignal: 'contentChild',
   templateRef: 'TemplateRef',
   inject: 'inject',
+  injector: 'Injector',
+  runInInjectionContext: 'runInInjectionContext',
   destroyRef: 'DestroyRef',
   forwardRef: 'forwardRef',
   viewChild: 'ViewChild',

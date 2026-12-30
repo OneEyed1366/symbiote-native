@@ -67,6 +67,32 @@ describe('maps non-React refusal fixes', () => {
     }
   });
 
+  it('keeps constructor-initialized state and refs on a class component', () => {
+    const source = `
+import React, { createRef } from 'react';
+import { View } from 'react-native';
+type Props = { testID?: string };
+type State = { ready: boolean };
+export class MapView extends React.Component<Props, State> {
+  private map = React.createRef<View>();
+  private other: React.RefObject<View | null>;
+  constructor(props: Props) {
+    super(props);
+    this.other = createRef<View>();
+    this.state = { ready: false };
+  }
+  render() { return <View testID={this.props.testID} ref={this.state.ready ? this.other : this.map} />; }
+}`;
+    for (const target of NON_REACT_TARGETS) {
+      const ported = portSource(
+        `maps-state-ref-${target}`,
+        { 'index.tsx': source },
+        target,
+      );
+      expect(statusOf(ported, 'MapView'), target).toBe('ported');
+      expect(typecheckPort(ported.outDir, target), target).toEqual([]);
+    }
+  }, 30_000);
   it('keeps refusing member JSX tags other than bare React.Fragment', () => {
     const files = {
       'index.tsx': [

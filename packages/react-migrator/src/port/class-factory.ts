@@ -29,10 +29,9 @@ function targetOf(run: IFileRun) {
   return run.print ? PORT_TARGET.vueTsx : PORT_TARGET.vueSfc;
 }
 
-function lowerClass(
+export function lowerClassRefs(
   local: NodePath<ClassDeclaration>,
-  run: IFileRun,
-  source: ISource,
+  run: Pick<IKeptRun, 'react'>,
 ) {
   local.traverse({
     CallExpression(path) {
@@ -41,13 +40,32 @@ function lowerClass(
       const owner = t.isMemberExpression(callee) ? callee.object : callee;
       if (!t.isIdentifier(owner) || !reactImportOf(path, owner.name, run.react))
         return;
+      const box = t.objectExpression([
+        t.objectProperty(t.identifier('current'), t.nullLiteral()),
+      ]);
+      const type = path.node.typeParameters?.params[0];
       path.replaceWith(
-        t.objectExpression([
-          t.objectProperty(t.identifier('current'), t.nullLiteral()),
-        ]),
+        t.isTSType(type)
+          ? t.tsAsExpression(
+              box,
+              t.tsTypeLiteral([
+                t.tsPropertySignature(
+                  t.identifier('current'),
+                  t.tsTypeAnnotation(t.tsUnionType([type, t.tsNullKeyword()])),
+                ),
+              ]),
+            )
+          : box,
       );
     },
   });
+}
+function lowerClass(
+  local: NodePath<ClassDeclaration>,
+  run: IFileRun,
+  source: ISource,
+) {
+  lowerClassRefs(local, run);
   const [untold] = lifecycleOf(local.node).untold;
   if (untold) refuse(`class component member ${untold} has no rule`);
   local.node.superClass = t.identifier(PORT_RUNTIME.portedComponent);

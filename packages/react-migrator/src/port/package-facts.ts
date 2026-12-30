@@ -22,7 +22,7 @@ import { platformInputs } from './flow-platform.ts';
 import { colorInputs } from './flow-color-inputs.ts';
 import { dateInputs } from './flow-date-inputs.ts';
 import { rejectionFields, typeRejections } from './flow-rejections.ts';
-import { COMPONENT_BASES } from './class-components.ts';
+import { COMPONENT_BASES, extendsReactComponent } from './class-components.ts';
 import { inlineClassMixin } from './class-mixin.ts';
 import { RENDER, lifecycleOf } from './class-members.ts';
 import { REACT_API, REACT_MODULE, reactBindings } from './react-shapes.ts';
@@ -301,6 +301,7 @@ function prepareMixins(
         inlineClassMixin(
           declaration,
           base => {
+            if (extendsReactComponent(base, react)) return true;
             const { baseKey } = baseOf(file, base, imports);
             return componentAncestor(
               baseKey ? originals.get(baseKey) : undefined,

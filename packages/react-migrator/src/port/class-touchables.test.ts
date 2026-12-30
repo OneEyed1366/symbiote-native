@@ -128,7 +128,7 @@ describe('class component with state initialized in constructor', () => {
     expect(typecheckPort(ported.outDir, target)).toEqual([]);
   });
 
-  it('refuses constructor state when the class also uses createRef', () => {
+  it('ports constructor state when the class also uses createRef', () => {
     const withRef = CONSTRUCTOR_STATE.replace(
       '  constructor(props: IProps) {',
       '  boxRef = React.createRef<View>();\n  constructor(props: IProps) {',
@@ -139,7 +139,8 @@ describe('class component with state initialized in constructor', () => {
       PORT_TARGET.vueSfc,
     );
 
-    expect(statusOf(ported, 'HighlightButton')).toContain('constructor');
+    expect(statusOf(ported, 'HighlightButton')).toBe('ported');
+    expect(typecheckPort(ported.outDir, PORT_TARGET.vueSfc)).toEqual([]);
   });
 });
 

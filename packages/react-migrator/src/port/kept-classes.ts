@@ -11,6 +11,7 @@ import { CHILDREN } from './factory-children-helpers.ts';
 import { extendsReactComponent } from './class-components.ts';
 import type { IKeptParts } from './class-components.ts';
 import { RENDER, lifecycleOf } from './class-members.ts';
+import { lowerClassRefs } from './class-factory.ts';
 import { dataCall, drawnCall, hCall, lowerElements } from './kept-elements.ts';
 import { prepareKeptTags } from './kept-member-tags.ts';
 import type { IKeptRun } from './kept-elements.ts';
@@ -370,6 +371,7 @@ export function lowerKeptClass(statement: NodePath<Statement>, run: IKeptRun) {
   const readsChildren =
     run.target === PORT_TARGET.svelte && readsOnlyChild(declaration, run.react);
   const base = rebase(declaration, found.drawnBase, run);
+  lowerClassRefs(declaration, run);
   prepareKeptTags(declaration, run.program, run.react);
   for (const member of declaration.get('body').get('body')) {
     lowerKeptMember(member, run, base === undefined);
