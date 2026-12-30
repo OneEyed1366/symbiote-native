@@ -72,6 +72,24 @@ it('checks a single projected child while creating a portal', () => {
   expect(statusOf(port, 'Marker')).toBe('ported');
   expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
 });
+it('projects portal children while a forwarded props copy is destructured', () => {
+  const port = portSource(
+    'angular-portal-forwarded-copy',
+    {
+      'index.tsx': `
+      import React, { forwardRef, useEffect } from 'react';
+      import { createPortal } from 'react-dom';
+      export const Marker = forwardRef<HTMLDivElement, { container: HTMLElement; zoom: number; children?: React.ReactNode }>((props, ref) => {
+        useEffect(() => { const { zoom } = props; console.log(zoom); }, [props.zoom]);
+        return createPortal(<div ref={ref}>{props.children}</div>, props.container);
+      });
+    `,
+    },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Marker')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+});
 it('exposes an object created for a portal through an imperative handle', () => {
   const port = portSource(
     'angular-portal-handle',
@@ -91,25 +109,51 @@ it('exposes an object created for a portal through an imperative handle', () => 
   expect(statusOf(port, 'Marker')).toBe('ported');
   expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
 });
-it('passes projected children in a props object to a helper', () => {
+it('checks named required props without reading projected children', () => {
   const port = portSource(
-    'angular-child-props-object',
+    'angular-children-required-check',
     {
       'index.tsx': `
       import React from 'react';
       import { View } from 'react-native';
-      import { inspect } from './inspect';
-      export function Wrapper(props: { id: string; children?: React.ReactNode }) {
-        React.useEffect(() => { inspect(props); }, [props]);
-        return <View>{props.children}</View>;
+      import check from './check';
+      export class Point extends React.PureComponent<{ id: string; children?: React.ReactNode }> {
+        constructor(props: { id: string; children?: React.ReactNode }) { super(props); check('Point', props, ['id']); }
+        render() { return <View>{this.props.children}</View>; }
       }
     `,
-      'inspect.ts': 'export function inspect(value: object) { return value; }',
+      'check.ts': `export default function check(tag: string, props: Record<string, unknown>, required: string[]) {
+      for (const key of required) { if (props[key] === undefined) console.error(tag); }
+    }`,
     },
     PORT_TARGET.angular,
   );
-  expect(statusOf(port, 'Wrapper')).toBe('ported');
+  expect(statusOf(port, 'Point')).toBe('ported');
   expect(typecheckPort(port.outDir, PORT_TARGET.angular)).toEqual([]);
+});
+it('refuses a required-key helper that also reads children', () => {
+  const port = portSource(
+    'angular-children-required-check-read',
+    {
+      'index.tsx': `
+      import React from 'react';
+      import { View } from 'react-native';
+      import check from './check';
+      export class Point extends React.PureComponent<{ id: string; children?: React.ReactNode }> {
+        constructor(props: { id: string; children?: React.ReactNode }) { super(props); check('Point', props, ['id']); }
+        render() { return <View>{this.props.children}</View>; }
+      }
+    `,
+      'check.ts': `export default function check(tag: string, props: Record<string, unknown>, required: string[]) {
+      for (const key of required) { if (props[key] === undefined) console.error(tag); }
+      console.log(props.children);
+    }`,
+    },
+    PORT_TARGET.angular,
+  );
+  expect(statusOf(port, 'Point')).toBe(
+    'children used outside the content of the view',
+  );
 });
 it('validates projected children by component type and still projects them', () => {
   const port = portSource(

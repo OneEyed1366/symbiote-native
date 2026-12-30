@@ -31,6 +31,7 @@ import { resolveTargetRequired } from './forwarded-inputs.ts';
 import type { IPropMember } from './prop-names.ts';
 import { propSignals, settleBodyReads } from './prop-signals.ts';
 import { registryLines } from './registry.ts';
+import { requiredCheckIgnoresChildren } from './required-child-check.ts';
 
 // The base class of a component: one with no view takes none of a view's inputs
 export const baseOf = (root: IRoot | null): IPortRuntime =>
@@ -66,6 +67,17 @@ function lowerChildrenCall(
   return true;
 }
 
+function patternIgnoresChildren(
+  pattern: import('@babel/types').ObjectPattern,
+): boolean {
+  return pattern.properties.every(
+    property =>
+      t.isObjectProperty(property) &&
+      !property.computed &&
+      !t.isIdentifier(property.key, { name: 'children' }) &&
+      !t.isStringLiteral(property.key, { value: 'children' }),
+  );
+}
 // `check(props)` gets a copy that includes `children` even when it only reads other keys
 function ignoresChildren(object: NodePath): boolean {
   const call = object.parentPath;
@@ -84,13 +96,7 @@ function ignoresChildren(object: NodePath): boolean {
         t.isIdentifier(node, { name: 'eval' }),
     );
     if (readsArguments) return false;
-    return param.properties.every(
-      property =>
-        t.isObjectProperty(property) &&
-        !property.computed &&
-        !t.isIdentifier(property.key, { name: 'children' }) &&
-        !t.isStringLiteral(property.key, { value: 'children' }),
-    );
+    return patternIgnoresChildren(param);
   }
   if (!t.isIdentifier(param)) return false;
   const binding = target.path.scope.getBinding(param.name);
@@ -103,12 +109,48 @@ function ignoresChildren(object: NodePath): boolean {
   );
 }
 
-function isIgnoredChildrenCopy(reference: NodePath): boolean {
+// A memoized props copy may omit children when every consumer selects other named keys
+function memoCopyIgnoresChildren(object: NodePath): boolean {
+  const arrow = object.parentPath;
+  if (!arrow?.isArrowFunctionExpression() || arrow.node.body !== object.node)
+    return false;
+  const call = arrow.parentPath;
+  if (
+    !call?.isCallExpression() ||
+    !t.isIdentifier(call.node.callee, { name: 'useMemo' })
+  )
+    return false;
+  const declaration = call.parentPath;
+  if (
+    !declaration?.isVariableDeclarator() ||
+    !t.isIdentifier(declaration.node.id)
+  )
+    return false;
+  const binding = declaration.scope.getBinding(declaration.node.id.name);
+  if (!binding?.constant) return false;
+  return binding.referencePaths.every(reference => {
+    const parent = reference.parentPath;
+    if (!parent?.isVariableDeclarator() || !t.isObjectPattern(parent.node.id))
+      return false;
+    const pattern = parent.node.id;
+    return patternIgnoresChildren(pattern);
+  });
+}
+function isIgnoredChildrenCopy(
+  reference: NodePath,
+  input: ITsxComponentInput,
+): boolean {
   const parent = reference.parentPath;
   if (!parent?.isObjectProperty({ computed: false })) return false;
   const object = parent.parentPath;
   const isChild = t.isIdentifier(parent.node.key, { name: 'children' });
-  return isChild && object.isObjectExpression() && ignoresChildren(object);
+  return (
+    isChild &&
+    object.isObjectExpression() &&
+    (ignoresChildren(object) ||
+      memoCopyIgnoresChildren(object) ||
+      requiredCheckIgnoresChildren(object, input))
+  );
 }
 
 // Keep dependency handling apart so `lowerChildReference` handles one use per branch
@@ -159,8 +201,9 @@ function lowerChildReference(
   reference: NodePath,
   registry: string | null,
   projected: string,
+  input: ITsxComponentInput,
 ): boolean {
-  if (isIgnoredChildrenCopy(reference)) {
+  if (isIgnoredChildrenCopy(reference, input)) {
     reference.parentPath?.remove();
     return false;
   }
@@ -186,8 +229,9 @@ function lowerRegistryReads(options: {
   rules: IHookRules;
   registry: string;
   projected: string;
+  input: ITsxComponentInput;
 }): { isRegistryRead: boolean; isProjectedRead: boolean } {
-  const { fn, childrenName, rules, registry, projected } = options;
+  const { fn, childrenName, rules, registry, projected, input } = options;
   const references = fn.scope.getBinding(childrenName)?.referencePaths ?? [];
   const remaining: NodePath[] = [];
   let isRead = false;
@@ -202,7 +246,9 @@ function lowerRegistryReads(options: {
     } else remaining.push(reference);
   }
   for (const reference of remaining) {
-    if (lowerChildReference(reference, isRead ? registry : null, projected)) {
+    if (
+      lowerChildReference(reference, isRead ? registry : null, projected, input)
+    ) {
       isProjectedRead = true;
     }
   }
@@ -311,6 +357,7 @@ function setupScope({ input, shape, root, handle, propsType }: ISetupParts) {
           rules,
           registry,
           projected,
+          input,
         });
   return { source, registry, projected, ...readState };
 }

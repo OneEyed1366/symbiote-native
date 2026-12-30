@@ -1,6 +1,7 @@
 import type { NodePath } from '@babel/traverse';
 import type { ReturnStatement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
+import { isIgnorableChild } from './content-guards.ts';
 
 function childPropertyIndex(
   object: import('@babel/types').ObjectExpression,
@@ -46,11 +47,51 @@ function propsObject(
     ? factory.body
     : null;
 }
+// Explicit JSX children override the generated children field inside a single-use spread
+function dropOverriddenChildren(returned: NodePath<ReturnStatement>): void {
+  const argument = returned.get('argument');
+  if (!argument.isJSXElement()) return;
+  const hasChild = argument.node.children.some(
+    child => !isIgnorableChild(child),
+  );
+  if (!hasChild) return;
+  const attributes = argument.get('openingElement').get('attributes');
+  for (const attribute of attributes) {
+    if (
+      !attribute.isJSXSpreadAttribute() ||
+      !t.isIdentifier(attribute.node.argument)
+    )
+      continue;
+    const binding = attribute.scope.getBinding(attribute.node.argument.name);
+    if (
+      !binding?.constant ||
+      binding.referencePaths.length !== 1 ||
+      !binding.path.isVariableDeclarator()
+    )
+      continue;
+    const object = propsObject(binding.path.node.init);
+    if (!object) continue;
+    for (const property of object.properties) {
+      if (
+        !t.isSpreadElement(property) ||
+        !t.isObjectExpression(property.argument)
+      )
+        continue;
+      property.argument.properties = property.argument.properties.filter(
+        part =>
+          !t.isObjectProperty(part) ||
+          part.loc != null ||
+          !t.isIdentifier(part.key, { name: 'children' }),
+      );
+    }
+  }
+}
 // A single-use props bag can carry its children as the root's projected content
 export function projectSpreadChildren(
   returned: NodePath<ReturnStatement>,
   childrenName: string | null,
 ): void {
+  dropOverriddenChildren(returned);
   const element = returned.node.argument;
   if (!childrenName || !t.isJSXElement(element) || element.children.length)
     return;
