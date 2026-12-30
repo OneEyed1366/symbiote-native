@@ -259,6 +259,7 @@ function setupHost({
     runtime: input.rules.runtime,
     slot,
     body: returned.scope.path,
+    source: input.source,
     propNames,
     nodeProps: nodeValuesOf(input, dialect),
     hoist: (name, value) => hoistTemplateBinding(returned, name, value),

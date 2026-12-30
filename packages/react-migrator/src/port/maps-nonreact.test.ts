@@ -599,7 +599,7 @@ export function props(ref: React.RefObject<View | null>): NativeProps { return {
     }
   }, 60_000);
 
-  it.each([PORT_TARGET.solid, PORT_TARGET.svelte])(
+  it.each([PORT_TARGET.vueTsx, PORT_TARGET.solid, PORT_TARGET.svelte])(
     'renders a dynamically chosen native view and forwards its host ref on %s',
     target => {
       const files = {

@@ -14,10 +14,16 @@ import type {
 import { babelTypes as t, type IReadFile } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
 import {
+  dynamicNativeViewProps,
+  isDynamicNativeViewTag,
+} from '../native-views.ts';
+import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
+import {
   jsxAttributes,
   moveChildren,
   nativeCall,
   tagNameOf,
+  typeHandlers,
 } from './attributes.ts';
 import { snapshotGuardedReads } from '../vue-sfc/element-reads.ts';
 import { PROPS } from '../react-shapes.ts';
@@ -183,6 +189,30 @@ function rewriteElement(
   provides: IProvide[],
 ) {
   const tag = input.tagOf(path.node.openingElement.name);
+  const local = tagNameOf(path.node);
+  if (
+    isDynamicNativeViewTag(local, input.fn.scope, input.file, input.readFile)
+  ) {
+    const props = dynamicNativeViewProps(local, input.fn.scope);
+    if (props !== null) typeHandlers(path.node, props);
+    const opening = path.node.openingElement;
+    opening.attributes.unshift(
+      t.jsxAttribute(
+        t.jsxIdentifier('view'),
+        t.jsxExpressionContainer(t.identifier(local)),
+      ),
+    );
+    for (const attr of opening.attributes) {
+      if (
+        t.isJSXAttribute(attr) &&
+        t.isJSXIdentifier(attr.name, { name: 'ref' })
+      )
+        attr.name.name = 'hostRef';
+    }
+    renameTag(path.node, PORT_RUNTIME.nativeView);
+    input.rules.runtime.add(PORT_RUNTIME.nativeView);
+    return;
+  }
   if (
     tag.kind === TAG_KIND.native ||
     (tag.kind === TAG_KIND.component && tag.isView)

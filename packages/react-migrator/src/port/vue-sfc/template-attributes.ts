@@ -110,6 +110,10 @@ export type ITemplateHost = {
   slot: () => string;
   // The component's body and its prop names, to tell a child a prop function returned
   body: NodePath;
+  source?: {
+    file: string;
+    readFile: import('../../source-graph.ts').IReadFile;
+  };
   propNames: ReadonlySet<string>;
   // The props typed as an element, which the template draws instead of printing
   nodeProps: ReadonlySet<string>;

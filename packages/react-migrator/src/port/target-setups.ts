@@ -93,6 +93,7 @@ export const TARGET_SETUP: Readonly<Record<IPortTarget, ITargetSetup>> = {
       ],
       DrawNode: [...KEPT_ELEMENT_FILES, ...CHILDREN_FILES, 'drawn-value'],
       NativeView: [
+        'dynamic-native-view',
         ...KEPT_ELEMENT_FILES,
         ...CHILDREN_FILES,
         'drawn-value',

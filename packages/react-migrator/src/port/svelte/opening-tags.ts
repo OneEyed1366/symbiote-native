@@ -2,6 +2,10 @@
 import type { JSXElement } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { refuse } from '../ledger.ts';
+import { isDynamicNativeViewTag } from '../native-views.ts';
+import { refValueOf, expressionCode } from '../vue-sfc/template.ts';
+import { takeAttributes } from '../vue-sfc/host-refs.ts';
+import { isRefAttribute } from '../vue-sfc/template.ts';
 import { PORT_RUNTIME } from '../vue-sfc/hooks.ts';
 import {
   KEY_PROP,
@@ -125,6 +129,33 @@ export function nativeBagOpening(
   return { open: `${opening}${forward}`, close: DYNAMIC_ELEMENT };
 }
 
+function dynamicOpening(
+  element: JSXElement,
+  tagName: string,
+  host: ITemplateHost,
+) {
+  if (
+    !host.source ||
+    !isDynamicNativeViewTag(
+      tagName,
+      host.body.scope,
+      host.source.file,
+      host.source.readFile,
+    )
+  )
+    return null;
+  const ref = refValueOf(element);
+  const clean = takeAttributes(element, isRefAttribute).rest;
+  let refCode = '';
+  if (t.isMemberExpression(ref))
+    refCode = ` ref={(node: import('@symbiote-native/svelte').IHostInstance | null) => { ${expressionCode(ref)} = node; }}`;
+  else if (ref) refCode = ` ref={${expressionCode(ref)}}`;
+  host.runtime.add(PORT_RUNTIME.nativeView);
+  return {
+    open: `NativeView.Dynamic view={${tagName}}${renderAttributes(clean, host)}${refCode}`,
+    close: 'NativeView.Dynamic',
+  };
+}
 // Kept apart so `element` stays readable: one branch per component call shape
 export function componentOpening(
   element: JSXElement,
@@ -134,6 +165,8 @@ export function componentOpening(
 ): { open: string; close: string } | null {
   const tagName = 'name' in tag ? tag.name : '';
   const lazyView = lazyNativeViewName(tagName, host.body);
+  const dynamic = dynamicOpening(element, tagName, host);
+  if (dynamic) return dynamic;
   if (lazyView === 'AndroidDrawerLayout') {
     host.runtime.add(PORT_RUNTIME.drawerLayout);
     return {

@@ -1,8 +1,9 @@
 import type { Component, ComponentInternals } from 'svelte';
+import DynamicNativeView from './dynamic-native-view.svelte';
 import { DrawNode } from './draw-node';
 import { drawData, isDrawnElement, isScrollHost } from './ported-component';
 
-export function NativeView<Props extends object>(
+function renderNativeView<Props extends object>(
   base: Component<Props> | string,
   internals: ComponentInternals,
   props: Props,
@@ -30,3 +31,7 @@ export function NativeView<Props extends object>(
     },
   });
 }
+
+export const NativeView = Object.assign(renderNativeView, {
+  Dynamic: DynamicNativeView,
+});
