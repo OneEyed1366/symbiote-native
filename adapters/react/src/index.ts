@@ -207,6 +207,7 @@ export type {
 // shared JS Animated engine. Imperative timing/spring drivers merge into this
 // namespace once they land in shared.
 export { Animated, createAnimatedComponent } from './modules/animated';
+export type { IWithAnimatedProps } from './modules/animated';
 
 // Framework-agnostic runtime utilities live in shared; the adapter re-exports them
 // so app code names only @symbiote-native/react (RN's surface, one import root).

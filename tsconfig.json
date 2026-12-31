@@ -78,6 +78,8 @@
     { "path": "packages/video-thumbnails" },
     { "path": "packages/lottie" },
     { "path": "packages/lottie/tsconfig.solid.json" },
+    { "path": "packages/pager-view" },
+    { "path": "packages/pager-view/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]

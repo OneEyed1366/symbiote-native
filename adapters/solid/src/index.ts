@@ -123,7 +123,10 @@ export { createEventValueHook } from './primitives/create-event-value-hook';
 export { useEvent, useEventListener } from './primitives/use-event';
 
 export { Animated, createAnimatedComponent } from './modules/animated';
-export type { IAnimatedComponentProps } from './modules/animated';
+export type {
+  IAnimatedComponentProps,
+  IWithAnimatedProps,
+} from './modules/animated';
 
 // Everything below is re-exported VERBATIM from the shared packages — no Solid half exists or is
 // wanted, so a passthrough stub file would only add a hop (.claude/rules/barrel-passthrough.md).

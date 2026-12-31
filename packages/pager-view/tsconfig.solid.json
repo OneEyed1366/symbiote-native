@@ -1,0 +1,30 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "build",
+    "jsx": "preserve",
+    "jsxImportSource": "@symbiote-native/solid"
+  },
+  "include": [
+    "src/solid/**/*"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.json"
+    },
+    {
+      "path": "../../core/engine"
+    },
+    {
+      "path": "../../core/components"
+    },
+    {
+      "path": "../../adapters/solid"
+    }
+  ]
+}

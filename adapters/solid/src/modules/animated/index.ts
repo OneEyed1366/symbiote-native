@@ -13,7 +13,10 @@ import { SectionList } from '../../components/section-list';
 import { createAnimatedComponent } from './create-animated-component';
 
 export { createAnimatedComponent } from './create-animated-component';
-export type { IAnimatedComponentProps } from './create-animated-component';
+export type {
+  IAnimatedComponentProps,
+  IWithAnimatedProps,
+} from './create-animated-component';
 // The pure graph leaves live in the engine (they extend AnimatedWithChildren, no framework);
 // re-exported so this adapter's Animated surface matches React's.
 export {
