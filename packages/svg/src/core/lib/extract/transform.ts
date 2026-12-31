@@ -106,13 +106,13 @@ peg$SyntaxError.buildMessage = function (expected, found) {
     return DESCRIBE_EXPECTATION_FNS[expectation.type](expectation);
   }
 
-  function describeExpected(expected) {
-    var descriptions = new Array(expected.length),
+  function describeExpected(expectedItems) {
+    var descriptions = new Array(expectedItems.length),
       i,
       j;
 
-    for (i = 0; i < expected.length; i++) {
-      descriptions[i] = describeExpectation(expected[i]);
+    for (i = 0; i < expectedItems.length; i++) {
+      descriptions[i] = describeExpectation(expectedItems[i]);
     }
 
     descriptions.sort();
@@ -143,8 +143,8 @@ peg$SyntaxError.buildMessage = function (expected, found) {
     }
   }
 
-  function describeFound(found) {
-    return found ? '"' + literalEscape(found) + '"' : 'end of input';
+  function describeFound(foundText) {
+    return foundText ? '"' + literalEscape(foundText) + '"' : 'end of input';
   }
 
   return (
@@ -282,30 +282,30 @@ function peg$parse(input, options) {
     return peg$computeLocation(peg$savedPos, peg$currPos);
   }
 
-  function expected(description, location) {
-    location =
-      location !== void 0
-        ? location
+  function expected(description, errorLocation) {
+    errorLocation =
+      errorLocation !== void 0
+        ? errorLocation
         : peg$computeLocation(peg$savedPos, peg$currPos);
 
     throw peg$buildStructuredError(
       [peg$otherExpectation(description)],
       input.substring(peg$savedPos, peg$currPos),
-      location,
+      errorLocation,
     );
   }
 
-  function error(message, location) {
-    location =
-      location !== void 0
-        ? location
+  function error(message, errorLocation) {
+    errorLocation =
+      errorLocation !== void 0
+        ? errorLocation
         : peg$computeLocation(peg$savedPos, peg$currPos);
 
-    throw peg$buildSimpleError(message, location);
+    throw peg$buildSimpleError(message, errorLocation);
   }
 
-  function peg$literalExpectation(text, ignoreCase) {
-    return { type: 'literal', text: text, ignoreCase: ignoreCase };
+  function peg$literalExpectation(literalText, ignoreCase) {
+    return { type: 'literal', text: literalText, ignoreCase: ignoreCase };
   }
 
   function peg$classExpectation(parts, inverted, ignoreCase) {
@@ -381,7 +381,7 @@ function peg$parse(input, options) {
     };
   }
 
-  function peg$fail(expected) {
+  function peg$fail(expectation) {
     if (peg$currPos < peg$maxFailPos) {
       return;
     }
@@ -391,19 +391,19 @@ function peg$parse(input, options) {
       peg$maxFailExpected = [];
     }
 
-    peg$maxFailExpected.push(expected);
+    peg$maxFailExpected.push(expectation);
   }
 
-  function peg$buildSimpleError(message, location) {
-    return new peg$SyntaxError(message, null, null, location);
+  function peg$buildSimpleError(message, errorLocation) {
+    return new peg$SyntaxError(message, null, null, errorLocation);
   }
 
-  function peg$buildStructuredError(expected, found, location) {
+  function peg$buildStructuredError(expectations, found, errorLocation) {
     return new peg$SyntaxError(
-      peg$SyntaxError.buildMessage(expected, found),
-      expected,
+      peg$SyntaxError.buildMessage(expectations, found),
+      expectations,
       found,
-      location,
+      errorLocation,
     );
   }
 
