@@ -79,13 +79,13 @@ export type AstProps = SvgProps & {
 } & AdditionalProps;
 export const err = console.error.bind(console);
 export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
-  state = {
+  override state = {
     ast: null,
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.parse(this.props.xml);
   }
-  componentDidUpdate(prevProps: { xml: string | null }) {
+  override componentDidUpdate(prevProps: { xml: string | null }) {
     const { xml } = this.props;
     if (xml !== prevProps.xml) {
       this.parse(xml);
@@ -121,13 +121,13 @@ export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
 }
 export const SvgFromXml = keptElement(SvgFromXmlElement);
 export class SvgFromUriElement extends PortedComponent<UriProps, UriState> {
-  state = {
+  override state = {
     xml: null,
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.fetch(this.props.uri);
   }
-  componentDidUpdate(prevProps: { uri: string | null }) {
+  override componentDidUpdate(prevProps: { uri: string | null }) {
     const { uri } = this.props;
     if (uri !== prevProps.uri) {
       this.fetch(uri);

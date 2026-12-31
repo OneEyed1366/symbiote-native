@@ -9,7 +9,7 @@ export interface FeMorphologyProps {
 }
 export class FeMorphologyElement extends FilterPrimitive<FeMorphologyProps> {
   static displayName = 'FeMorphology';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

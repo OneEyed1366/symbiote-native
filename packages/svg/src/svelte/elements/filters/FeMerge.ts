@@ -23,7 +23,7 @@ export interface FeMergeProps {
 }
 export class FeMergeElement extends FilterPrimitive<FeMergeProps> {
   static displayName = 'FeMerge';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

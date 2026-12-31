@@ -24,7 +24,7 @@ export interface ImageProps extends CommonPathProps {
 }
 export class SvgImageElement extends Shape<ImageProps> {
   static displayName = 'Image';
-  static defaultProps = {
+  static override defaultProps = {
     x: 0,
     y: 0,
     width: 0,

@@ -6,7 +6,7 @@ export interface FeTileProps {
 }
 export class FeTileElement extends FilterPrimitive<FeTileProps> {
   static displayName = 'FeTile';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

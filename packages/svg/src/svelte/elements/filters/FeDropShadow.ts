@@ -18,7 +18,7 @@ export interface FeDropShadowProps {
 }
 export class FeDropShadowElement extends FilterPrimitive<FeDropShadowProps> {
   static displayName = 'FeDropShadow';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

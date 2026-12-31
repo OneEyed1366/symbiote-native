@@ -10,7 +10,7 @@ export interface FeDiffuseLightingProps {
 }
 export class FeDiffuseLightingElement extends FilterPrimitive<FeDiffuseLightingProps> {
   static displayName = 'FeDiffuseLighting';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

@@ -10,10 +10,10 @@ export interface PolylineProps extends CommonPathProps {
 }
 export class PolylineElement extends Shape<PolylineProps> {
   static displayName = 'Polyline';
-  static defaultProps = {
+  static override defaultProps = {
     points: '',
   };
-  setNativeProps = (
+  override setNativeProps = (
     props: PolylineProps & {
       d?: string;
     },
