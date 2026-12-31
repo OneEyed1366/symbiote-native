@@ -13,7 +13,7 @@ export interface FeSpecularLightingProps {
 }
 export class FeSpecularLightingElement extends FilterPrimitive<FeSpecularLightingProps> {
   static displayName = 'FeSpecularLighting';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

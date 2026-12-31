@@ -22,7 +22,7 @@ export interface FeCompositeProps {
 }
 export class FeCompositeElement extends FilterPrimitive<FeCompositeProps> {
   static displayName = 'FeComposite';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
     k1: 0,
     k2: 0,

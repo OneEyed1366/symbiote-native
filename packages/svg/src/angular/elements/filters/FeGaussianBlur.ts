@@ -17,7 +17,7 @@ export interface FeGaussianBlurProps {
 }
 export class FeGaussianBlurElement extends FilterPrimitive<FeGaussianBlurProps> {
   static displayName = 'FeGaussianBlur';
-  static defaultProps: ConstructorParameters<typeof FeGaussianBlurElement>[0] =
+  static override defaultProps: ConstructorParameters<typeof FeGaussianBlurElement>[0] =
     {
       ...this.defaultPrimitiveProps,
       stdDeviation: 0,

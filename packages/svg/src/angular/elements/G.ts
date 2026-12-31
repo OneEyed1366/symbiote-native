@@ -33,7 +33,7 @@ export interface GProps extends CommonPathProps, FontProps {
 }
 export class GElement<P> extends Shape<GProps & P> {
   static displayName = 'G';
-  setNativeProps = (
+  override setNativeProps = (
     props: GProps &
       P & {
         matrix?: number[];

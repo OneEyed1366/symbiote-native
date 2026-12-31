@@ -27,7 +27,7 @@ export interface TSpanProps extends CommonPathProps, FontProps {
 }
 export class TSpanElement extends Shape<TSpanProps> {
   static displayName = 'TSpan';
-  setNativeProps = (
+  override setNativeProps = (
     props: TSpanProps & {
       matrix?: ColumnMajorTransformMatrix;
       style?: [] | unknown;

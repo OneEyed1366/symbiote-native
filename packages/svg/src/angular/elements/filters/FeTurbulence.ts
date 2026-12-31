@@ -13,7 +13,7 @@ export interface FeTurbulenceProps {
 }
 export class FeTurbulenceElement extends FilterPrimitive<FeTurbulenceProps> {
   static displayName = 'FeTurbulence';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

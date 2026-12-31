@@ -20,7 +20,7 @@ export type FeColorMatrixProps = {
 };
 export class FeColorMatrixElement extends FilterPrimitive<FeColorMatrixProps> {
   static displayName = 'FeColorMatrix';
-  static defaultProps: ConstructorParameters<typeof FeColorMatrixElement>[0] = {
+  static override defaultProps: ConstructorParameters<typeof FeColorMatrixElement>[0] = {
     ...this.defaultPrimitiveProps,
     type: 'matrix',
     values: '',

@@ -48,7 +48,7 @@ export interface SvgProps extends GProps, ViewProps, HitSlop {
 }
 export class SvgElement extends Shape<SvgProps> {
   static displayName = 'Svg';
-  static defaultProps = {
+  static override defaultProps = {
     preserveAspectRatio: 'xMidYMid meet',
   };
   measureInWindow = (callback: MeasureInWindowOnSuccessCallback) => {
@@ -67,7 +67,7 @@ export class SvgElement extends Shape<SvgProps> {
     const { root } = this;
     root && root.measureLayout(relativeToNativeNode, onSuccess, onFail);
   };
-  setNativeProps = (
+  override setNativeProps = (
     props: SvgProps & {
       bbWidth?: NumberProp;
       bbHeight?: NumberProp;

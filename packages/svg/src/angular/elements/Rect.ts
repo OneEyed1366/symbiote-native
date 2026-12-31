@@ -17,7 +17,7 @@ export interface RectProps extends CommonPathProps {
 }
 export class RectElement extends Shape<RectProps> {
   static displayName = 'Rect';
-  static defaultProps = {
+  static override defaultProps = {
     x: 0,
     y: 0,
     width: 0,

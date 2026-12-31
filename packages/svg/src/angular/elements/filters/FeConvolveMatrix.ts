@@ -23,7 +23,7 @@ export interface FeConvolveMatrixProps {
 }
 export class FeConvolveMatrixElement extends FilterPrimitive<FeConvolveMatrixProps> {
   static displayName = 'FeConvolveMatrix';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

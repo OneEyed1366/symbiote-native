@@ -42,7 +42,7 @@ export interface TextProps extends TextSpecificProps {
 }
 export class TextElement extends Shape<TextProps> {
   static displayName = 'Text';
-  setNativeProps = (
+  override setNativeProps = (
     props: TextProps & {
       matrix?: ColumnMajorTransformMatrix;
       style?: [] | unknown;

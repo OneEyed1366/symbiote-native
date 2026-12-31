@@ -23,7 +23,7 @@ export interface FeComponentTransferProps {
 }
 export class FeComponentTransferElement extends FilterPrimitive<FeComponentTransferProps> {
   static displayName = 'FeComponentTransfer';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

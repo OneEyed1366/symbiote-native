@@ -17,7 +17,7 @@ export interface FeBlendProps {
 }
 export class FeBlendElement extends FilterPrimitive<FeBlendProps> {
   static displayName = 'FeBlend';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
     mode: 'normal',
   };

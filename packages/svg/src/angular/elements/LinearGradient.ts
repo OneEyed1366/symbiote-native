@@ -25,7 +25,7 @@ export interface LinearGradientProps {
 }
 export class LinearGradientElement extends Shape<LinearGradientProps> {
   static displayName = 'LinearGradient';
-  static defaultProps = {
+  static override defaultProps = {
     x1: '0%',
     y1: '0%',
     x2: '100%',

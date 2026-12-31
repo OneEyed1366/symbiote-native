@@ -12,10 +12,10 @@ export interface PolygonProps extends CommonPathProps {
 }
 export class PolygonElement extends Shape<PolygonProps> {
   static displayName = 'Polygon';
-  static defaultProps = {
+  static override defaultProps = {
     points: '',
   };
-  setNativeProps = (
+  override setNativeProps = (
     props: PolygonProps & {
       d?: string;
     },

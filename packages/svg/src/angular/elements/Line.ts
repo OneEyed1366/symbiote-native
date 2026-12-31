@@ -15,7 +15,7 @@ export interface LineProps extends CommonPathProps {
 }
 export class LineElement extends Shape<LineProps> {
   static displayName = 'Line';
-  static defaultProps = {
+  static override defaultProps = {
     x1: 0,
     y1: 0,
     x2: 0,

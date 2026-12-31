@@ -14,7 +14,7 @@ export interface FeDisplacementMapProps {
 }
 export class FeDisplacementMapElement extends FilterPrimitive<FeDisplacementMapProps> {
   static displayName = 'FeDisplacementMap';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

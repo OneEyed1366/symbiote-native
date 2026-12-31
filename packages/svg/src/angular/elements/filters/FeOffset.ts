@@ -13,7 +13,7 @@ export interface FeOffsetProps {
 }
 export class FeOffsetElement extends FilterPrimitive<FeOffsetProps> {
   static displayName = 'FeOffset';
-  static defaultProps: ConstructorParameters<typeof FeOffsetElement>[0] = {
+  static override defaultProps: ConstructorParameters<typeof FeOffsetElement>[0] = {
     ...this.defaultPrimitiveProps,
     dx: 0,
     dy: 0,

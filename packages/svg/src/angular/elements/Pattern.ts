@@ -38,7 +38,7 @@ export interface PatternProps extends TransformProps {
 }
 export class PatternElement extends Shape<PatternProps> {
   static displayName = 'Pattern';
-  static defaultProps = {
+  static override defaultProps = {
     x: '0%',
     y: '0%',
     width: '100%',

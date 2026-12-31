@@ -17,7 +17,7 @@ export type FeComponentTransferFunctionProps = {
 };
 export class FeComponentTransferFunctionElement extends FilterPrimitive<FeComponentTransferFunctionProps> {
   channel: FunctionChannel = 'UNKNOWN';
-  static defaultProps: ConstructorParameters<
+  static override defaultProps: ConstructorParameters<
     typeof FeComponentTransferFunctionElement
   >[0] = {
     type: 'identity',
@@ -64,7 +64,7 @@ export default FeComponentTransferFunction;
 export type FeFuncRProps = FeComponentTransferFunctionProps;
 export class FeFuncRElement extends FeComponentTransferFunctionElement {
   static displayName = 'FeFuncR';
-  channel: FunctionChannel = 'R';
+  override channel: FunctionChannel = 'R';
 }
 export
 @Component({
@@ -82,7 +82,7 @@ class FeFuncR extends FeComponentTransferFunction {
 export type FeFuncGProps = FeComponentTransferFunctionProps;
 export class FeFuncGElement extends FeComponentTransferFunctionElement {
   static displayName = 'FeFuncG';
-  channel: FunctionChannel = 'G';
+  override channel: FunctionChannel = 'G';
 }
 export
 @Component({
@@ -100,7 +100,7 @@ class FeFuncG extends FeComponentTransferFunction {
 export type FeFuncBProps = FeComponentTransferFunctionProps;
 export class FeFuncBElement extends FeComponentTransferFunctionElement {
   static displayName = 'FeFuncB';
-  channel: FunctionChannel = 'B';
+  override channel: FunctionChannel = 'B';
 }
 export
 @Component({
@@ -118,7 +118,7 @@ class FeFuncB extends FeComponentTransferFunction {
 export type FeFuncAProps = FeComponentTransferFunctionProps;
 export class FeFuncAElement extends FeComponentTransferFunctionElement {
   static displayName = 'FeFuncA';
-  channel: FunctionChannel = 'A';
+  override channel: FunctionChannel = 'A';
 }
 export
 @Component({

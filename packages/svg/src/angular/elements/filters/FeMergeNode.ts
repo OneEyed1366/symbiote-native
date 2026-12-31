@@ -9,7 +9,7 @@ export interface FeMergeNodeProps {
 }
 export class FeMergeNodeElement extends FilterPrimitive<FeMergeNodeProps> {
   static displayName = 'FeMergeNode';
-  setNativeProps = () => {
+  override setNativeProps = () => {
     const { parent } = this.props;
     if (parent) {
       parent.forceUpdate();
