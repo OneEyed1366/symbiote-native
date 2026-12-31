@@ -20,7 +20,7 @@ export interface RadialGradientProps {
 }
 export class RadialGradientElement extends Shape<RadialGradientProps> {
   static displayName = 'RadialGradient';
-  static defaultProps = {
+  static override defaultProps = {
     cx: '50%',
     cy: '50%',
     r: '50%',

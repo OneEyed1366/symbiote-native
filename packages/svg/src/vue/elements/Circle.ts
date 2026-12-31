@@ -12,7 +12,7 @@ export interface CircleProps extends CommonPathProps {
 }
 export class CircleElement extends Shape<CircleProps> {
   static displayName = 'Circle';
-  static defaultProps = {
+  static override defaultProps = {
     cx: 0,
     cy: 0,
     r: 0,

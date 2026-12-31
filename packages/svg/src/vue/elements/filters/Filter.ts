@@ -16,7 +16,7 @@ export interface FilterProps {
 }
 export class FilterElement extends Shape<FilterProps> {
   static displayName = 'Filter';
-  static defaultProps: ConstructorParameters<typeof FilterElement>[0] = {
+  static override defaultProps: ConstructorParameters<typeof FilterElement>[0] = {
     x: '-10%',
     y: '-10%',
     width: '120%',

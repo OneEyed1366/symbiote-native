@@ -132,13 +132,13 @@ export const SvgUri = defineComponent((props: UriProps, {
   props: ["onError", "uri", "onLoad", "fallback"]
 });
 export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
-  state = {
+  override state = {
     ast: null
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.parse(this.props.xml);
   }
-  componentDidUpdate(prevProps: {
+  override componentDidUpdate(prevProps: {
     xml: string | null;
   }) {
     const {
@@ -182,13 +182,13 @@ export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
 }
 export const SvgFromXml = keptElement(SvgFromXmlElement);
 export class SvgFromUriElement extends PortedComponent<UriProps, UriState> {
-  state = {
+  override state = {
     xml: null
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.fetch(this.props.uri);
   }
-  componentDidUpdate(prevProps: {
+  override componentDidUpdate(prevProps: {
     uri: string | null;
   }) {
     const {
