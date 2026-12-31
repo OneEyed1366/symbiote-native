@@ -1,5 +1,7 @@
 import type * as ReactNative from 'react-native';
 import { PagerView } from './PagerView';
+export { PagerView };
+export { drawData } from './ported-component';
 export default PagerView;
 export type {
   PagerViewMethods,
@@ -19,9 +21,12 @@ export type {
   PagerViewOnPageSelectedEventData,
   PageScrollStateChangedNativeEventData,
 };
-export type PagerViewOnPageScrollEvent =
+type IPagerViewOnPageScrollEvent =
   ReactNative.NativeSyntheticEvent<PagerViewOnPageScrollEventData>;
-export type PagerViewOnPageSelectedEvent =
+type IPagerViewOnPageSelectedEvent =
   ReactNative.NativeSyntheticEvent<PagerViewOnPageSelectedEventData>;
-export type PageScrollStateChangedNativeEvent =
+type IPageScrollStateChangedNativeEvent =
   ReactNative.NativeSyntheticEvent<PageScrollStateChangedNativeEventData>;
+export type { IPagerViewOnPageScrollEvent as PagerViewOnPageScrollEvent };
+export type { IPagerViewOnPageSelectedEvent as PagerViewOnPageSelectedEvent };
+export type { IPageScrollStateChangedNativeEvent as PageScrollStateChangedNativeEvent };

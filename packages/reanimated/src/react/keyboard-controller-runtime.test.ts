@@ -8,8 +8,8 @@ import {
 } from '@symbiote-native/react';
 import { getNativeTag, type ISymbioteNode } from '@symbiote-native/engine';
 import { expect, it, vi } from 'vitest';
-import { portSource } from '../../../react-migrator/src/port/rules-harness';
-import { PORT_TARGET } from '../../../react-migrator/src/port/targets';
+import { portSource } from '../../../../apps/react-migrator/src/port/rules-harness';
+import { PORT_TARGET } from '../../../../apps/react-migrator/src/port/targets';
 import { WorkletEventHandler } from 'react-native-reanimated/src/WorkletEventHandler.native';
 import { installWrapperHost } from '../../test-support/wrapper-host';
 import { workletOf } from '../../test-support/worklet';
