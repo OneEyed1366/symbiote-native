@@ -76,6 +76,8 @@
     { "path": "packages/screen-capture" },
     { "path": "packages/speech" },
     { "path": "packages/video-thumbnails" },
+    { "path": "packages/lottie" },
+    { "path": "packages/lottie/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]
