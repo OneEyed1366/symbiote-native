@@ -80,6 +80,18 @@
     { "path": "packages/lottie/tsconfig.solid.json" },
     { "path": "packages/pager-view" },
     { "path": "packages/pager-view/tsconfig.solid.json" },
+    { "path": "packages/safe-area-context" },
+    { "path": "packages/safe-area-context/tsconfig.solid.json" },
+    { "path": "packages/vector-icons" },
+    { "path": "packages/vector-icons/tsconfig.solid.json" },
+    { "path": "packages/webview" },
+    { "path": "packages/webview/tsconfig.solid.json" },
+    { "path": "packages/picker" },
+    { "path": "packages/picker/tsconfig.solid.json" },
+    { "path": "packages/datetimepicker" },
+    { "path": "packages/datetimepicker/tsconfig.solid.json" },
+    { "path": "packages/svg" },
+    { "path": "packages/svg/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]

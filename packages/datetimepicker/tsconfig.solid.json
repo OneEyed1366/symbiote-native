@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@symbiote-native/solid",
+    "tsBuildInfoFile": "./build/solid.tsbuildinfo"
+  },
+  "include": [
+    "src/solid",
+    "src/core",
+    "src/register"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
+}
