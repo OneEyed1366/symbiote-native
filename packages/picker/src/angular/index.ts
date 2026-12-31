@@ -5,3 +5,4 @@ export {
   PickerItem,
 } from './Picker';
 export { default as PickerIOS, PickerIOSItem } from './PickerIOS';
+export { default as PickerIOSWithForwardedRef } from './PickerIOS.ios';

@@ -1,7 +1,7 @@
 import type { HostComponent } from 'react-native';
 import type { IViewProps as ViewProps } from '@symbiote-native/react';
 import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
-import {
+import type {
   DirectEventHandler,
   Double,
   Int32,

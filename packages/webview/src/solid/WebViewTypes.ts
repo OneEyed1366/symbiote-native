@@ -174,7 +174,7 @@ export declare type SuppressMenuItem =
   | 'share';
 export type WebViewSource = WebViewSourceUri | WebViewSourceHtml;
 export interface ViewManager {
-  shouldStartLoadWithLockIdentifier: Function;
+  shouldStartLoadWithLockIdentifier: (...args: unknown[]) => unknown;
 }
 export interface WebViewNativeConfig {
   component?: string;

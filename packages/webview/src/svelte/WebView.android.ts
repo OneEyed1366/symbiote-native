@@ -1,3 +1,4 @@
+import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
 import WebViewComponent from './WebViewComponent.android.svelte';
 import { resolveImageSource as _resolveImageSource } from '@symbiote-native/engine';
 
@@ -12,7 +13,7 @@ export const resolveAssetSource = _resolveImageSource;
 export const directEventEmitter = new EventEmitter();
 
 const registerCallableModule: (name: string, module: object) => void =
-  require('react-native').registerCallableModule ??
+  reactNativeRegisterCallableModule ??
   BatchedBridge.registerCallableModule.bind(BatchedBridge);
 
 registerCallableModule('RNCWebViewMessagingModule', {

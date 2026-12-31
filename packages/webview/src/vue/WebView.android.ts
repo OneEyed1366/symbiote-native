@@ -1,3 +1,4 @@
+import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
 import { hostInstance } from './host-instance';
 import { runEffect } from './effect';
 import { computed, defineComponent, h } from '@vue/runtime-core';
@@ -39,7 +40,7 @@ const registerCallableModule: (name: string, module: object) => void =
 
 
 
-require('react-native').registerCallableModule ??
+reactNativeRegisterCallableModule ??
 BatchedBridge.registerCallableModule.bind(BatchedBridge);
 
 registerCallableModule('RNCWebViewMessagingModule', {

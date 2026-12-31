@@ -5,3 +5,4 @@ export {
   PickerItem,
 } from './Picker';
 export { default as PickerIOS, PickerIOSItem } from './PickerIOS';
+export type { Props as PickerIOSProps, Props as IPickerIOSProps } from './PickerIOS.ios';

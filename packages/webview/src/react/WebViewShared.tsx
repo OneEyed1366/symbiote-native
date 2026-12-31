@@ -1,7 +1,7 @@
 import escapeStringRegexp from 'escape-string-regexp';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useMemo, useRef, useState } from 'react';
 import { Linking, Platform } from "@symbiote-native/react";
-import { OnShouldStartLoadWithRequest, ShouldStartLoadRequestEvent, WebViewError, WebViewErrorEvent, WebViewHttpErrorEvent, WebViewMessageEvent, WebViewNavigation, WebViewNavigationEvent, WebViewOpenWindowEvent, WebViewProgressEvent, WebViewRenderProcessGoneEvent, WebViewTerminatedEvent } from './WebViewTypes';
+import type { OnShouldStartLoadWithRequest, ShouldStartLoadRequestEvent, WebViewError, WebViewErrorEvent, WebViewHttpErrorEvent, WebViewMessageEvent, WebViewNavigation, WebViewNavigationEvent, WebViewOpenWindowEvent, WebViewProgressEvent, WebViewRenderProcessGoneEvent, WebViewTerminatedEvent } from './WebViewTypes';
 import styles from '../core/WebView.styles';
 const defaultOriginWhitelist = ['http://*', 'https://*'] as const;
 const extractOrigin = (url: string): string => {
@@ -41,7 +41,7 @@ const createOnShouldStartLoadWithRequest = (loadRequest: (shouldStart: boolean, 
   };
 };
 const defaultRenderLoading = () => <view style={styles.loadingOrErrorView}>
-    <activity-indicator />
+    {createElement('activity-indicator')}
   </view>;
 const defaultRenderError = (errorDomain: string | undefined, errorCode: number, errorDesc: string) => <view style={styles.loadingOrErrorView}>
     <text style={styles.errorTextTitle}>Error loading page</text>

@@ -1,4 +1,4 @@
-import { ReactElement, Component, ComponentProps } from 'react';
+import { Component, type ReactElement, type ComponentProps } from 'react';
 import {
   type NativeMethodsMixin,
   type UIManagerStatic,
@@ -173,7 +173,7 @@ export declare type SuppressMenuItem =
   | 'share';
 export type WebViewSource = WebViewSourceUri | WebViewSourceHtml;
 export interface ViewManager {
-  shouldStartLoadWithLockIdentifier: Function;
+  shouldStartLoadWithLockIdentifier: (...args: unknown[]) => unknown;
 }
 export interface WebViewNativeConfig {
   component?: typeof NativeWebViewMacOS | typeof NativeWebViewComponent;

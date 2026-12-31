@@ -14,7 +14,7 @@ import styles from '../core/WebView.styles';
 export type WebViewProps = IOSWebViewProps &
   AndroidWebViewProps &
   WindowsWebViewProps;
-function setupWebView(_inputs: Signal<Partial<{}>>) {
+function setupWebView(_inputs: Signal<Partial<object>>) {
   return {
     nativeProps: computed(() => ({
       style: styles.flexStart,
@@ -32,7 +32,7 @@ function setupWebView(_inputs: Signal<Partial<{}>>) {
   template:
     '<view [symbioteHostProps]="scope.nativeProps()"><text [symbioteHostProps]="scope.drawn0Props()">React Native WebView does not support this platform.</text></view>',
 })
-class WebView extends PortedElement<{}, ReturnType<typeof setupWebView>> {
+class WebView extends PortedElement<object, ReturnType<typeof setupWebView>> {
   protected readonly setup = setupWebView;
 }
 export { WebView };

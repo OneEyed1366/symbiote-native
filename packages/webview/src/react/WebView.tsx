@@ -1,5 +1,5 @@
 import React from 'react';
-import { IOSWebViewProps, AndroidWebViewProps, WindowsWebViewProps } from './WebViewTypes';
+import type { IOSWebViewProps, AndroidWebViewProps, WindowsWebViewProps } from './WebViewTypes';
 import styles from '../core/WebView.styles';
 export type WebViewProps = IOSWebViewProps & AndroidWebViewProps & WindowsWebViewProps;
 const WebView: React.FunctionComponent<WebViewProps> = () => <view style={styles.flexStart}>

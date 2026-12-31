@@ -11,7 +11,7 @@ import {
   defaultRenderLoading,
   useWebViewLogic } from
 './WebViewShared';
-import { IOSWebViewProps, DecelerationRateConstant, WebViewSourceUri } from './WebViewTypes';
+import type { IOSWebViewProps, DecelerationRateConstant, WebViewSourceUri } from './WebViewTypes';
 
 import styles from '../core/WebView.styles';
 
@@ -29,7 +29,7 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
 };
 
 
-const useWarnIfChanges = <T extends unknown,>(value: T, name: string) => {
+const useWarnIfChanges = <T,>(value: T, name: string) => {
   const ref = useRef(value);
   if (ref.current !== value) {
     console.warn(`Changes to property ${name} do nothing after the initial render.`);
@@ -247,10 +247,7 @@ const WebViewComponent = forwardRef<unknown, IOSWebViewProps>(
 
 
     return (
-      <view style={webViewContainerStyle}>
-        {webView}
-        {otherView}
-      </view>);
+      createElement('view', { style: webViewContainerStyle }, webView, otherView));
 
   }
 );

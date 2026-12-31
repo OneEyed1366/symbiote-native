@@ -15,7 +15,7 @@ export const processDecelerationRate = (
   }
   return newDecelerationRate;
 };
-export function useWarnIfChanges<T extends unknown>(
+export function useWarnIfChanges<T>(
   value: { readonly current: T },
   name: string,
 ) {

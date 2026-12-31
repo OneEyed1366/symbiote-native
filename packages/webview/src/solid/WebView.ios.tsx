@@ -29,7 +29,7 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
 };function useWarnIfChanges
 
 
-<T extends unknown>(value: Accessor<T>, name: string) {
+<T,>(value: Accessor<T>, name: string) {
   const ref = { current: value() };runEffect(() => {const _value = value();
     if (ref.current !== _value) {
       console.warn(`Changes to property ${name} do nothing after the initial render.`);

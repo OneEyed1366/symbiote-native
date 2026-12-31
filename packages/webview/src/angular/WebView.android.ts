@@ -1,3 +1,4 @@
+import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
 import { PortedElement } from './ported-element';
 import { runEffect } from './effect';
 import { shownValue } from './drawn-descriptor';
@@ -49,7 +50,7 @@ const resolveAssetSource = (source: ImageSourcePropType) =>
 const directEventEmitter = new EventEmitter();
 
 const registerCallableModule: (name: string, module: object) => void =
-  require('react-native').registerCallableModule ??
+  reactNativeRegisterCallableModule ??
   BatchedBridge.registerCallableModule.bind(BatchedBridge);
 
 registerCallableModule('RNCWebViewMessagingModule', {

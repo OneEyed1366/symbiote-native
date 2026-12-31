@@ -24,7 +24,7 @@
 </script>
 
 <text {@attach attach(ref)} {@attach forwardAttachments(() => source)} {@attach hostProps(content.props)}>
-  {#each content.children as child}
+  {#each content.children as child, index (index)}
     {#if isSnippet(child)}{@render child()}{:else if child != null && typeof child !== 'boolean'}{child}{/if}
   {/each}
 </text>

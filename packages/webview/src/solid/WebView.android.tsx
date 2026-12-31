@@ -1,3 +1,4 @@
+import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
 import { NativeView } from './native-view';
 import { runEffect } from './effect';
 import { createMemo, splitProps } from 'solid-js';
@@ -39,7 +40,7 @@ const registerCallableModule: (name: string, module: object) => void =
 
 
 
-require('react-native').registerCallableModule ??
+reactNativeRegisterCallableModule ??
 BatchedBridge.registerCallableModule.bind(BatchedBridge);
 
 registerCallableModule('RNCWebViewMessagingModule', {

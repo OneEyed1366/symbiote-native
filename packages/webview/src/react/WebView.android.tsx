@@ -1,6 +1,7 @@
+import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
 import { createElement } from "react";import {
   forwardRef,
-  ReactElement,
+  type ReactElement,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -23,8 +24,8 @@ import {
   useWebViewLogic } from
 './WebViewShared';
 import {
-  AndroidWebViewProps,
-  WebViewSourceUri,
+  type AndroidWebViewProps,
+  type WebViewSourceUri,
   type WebViewMessageEvent,
   type ShouldStartLoadRequestEvent } from
 './WebViewTypes';
@@ -39,7 +40,7 @@ const registerCallableModule: (name: string, module: object) => void =
 
 
 
-require('react-native').registerCallableModule ??
+reactNativeRegisterCallableModule ??
 BatchedBridge.registerCallableModule.bind(BatchedBridge);
 
 registerCallableModule('RNCWebViewMessagingModule', {
@@ -55,6 +56,46 @@ registerCallableModule('RNCWebViewMessagingModule', {
 
 
 
+
+// Keep source conversion and loading views apart so the event lifecycle stays readable
+function prepareSource(source: AndroidWebViewProps['source']) {
+  const postMethod: string = 'POST';
+  const getMethod: string = 'GET';
+  const headersKey: string = 'headers';
+  if (typeof source !== 'number' && source && 'method' in source) {
+    if (source.method === postMethod && source.headers) {
+      console.warn('WebView: `source.headers` is not supported when using POST.');
+    } else if (source.method === getMethod && source.body) {
+      console.warn('WebView: `source.body` is not supported when using GET.');
+    }
+  }
+  const sourceResolved = resolveAssetSource(source as ImageSourcePropType);
+  const newSource = typeof sourceResolved === 'object' && sourceResolved !== null
+    ? Object.fromEntries(Object.entries(sourceResolved as WebViewSourceUri).map(([key, value]) => [
+        key,
+        key === headersKey && value && typeof value === 'object'
+          ? Object.entries(value).map(([name, headerValue]) => ({ name, value: headerValue }))
+          : value,
+      ]))
+    : sourceResolved;
+  return { sourceResolved, newSource };
+}
+
+function renderOverlay({ viewState, lastErrorEvent, renderLoading, renderError }: {
+  viewState: ReturnType<typeof useWebViewLogic>['viewState'];
+  lastErrorEvent: ReturnType<typeof useWebViewLogic>['lastErrorEvent'];
+  renderLoading: AndroidWebViewProps['renderLoading'];
+  renderError: AndroidWebViewProps['renderError'];
+}): ReactElement | undefined {
+  const loadingState: string = 'LOADING';
+  const errorState: string = 'ERROR';
+  if (viewState === loadingState) return (renderLoading || defaultRenderLoading)();
+  if (viewState !== errorState) return undefined;
+  invariant(lastErrorEvent != null, 'lastErrorEvent expected to be non-null');
+  return (renderError || defaultRenderError)(
+    lastErrorEvent.domain, lastErrorEvent.code, lastErrorEvent.description,
+  );
+}
 
 let uniqueRef = 0;
 
@@ -99,7 +140,6 @@ const WebViewComponent = forwardRef<unknown, AndroidWebViewProps>(
   },
   ref) =>
   {
-    const messagingModuleName = useRef<string>(`WebViewMessageHandler${uniqueRef += 1}`).current;
     const webViewRef = useRef<import("@symbiote-native/react").IHostInstance | null>(null);
 
     const onShouldStartLoadWithRequestCallback = useCallback(
@@ -170,6 +210,7 @@ const WebViewComponent = forwardRef<unknown, AndroidWebViewProps>(
       [setViewState, webViewRef]
     );
 
+    const messagingModuleName = useRef<string>(`WebViewMessageHandler${uniqueRef += 1}`).current;
     useEffect(() => {
       const onShouldStartLoadWithRequestSubscription = directEventEmitter.addListener(
         'onShouldStartLoadWithRequest',
@@ -203,56 +244,8 @@ const WebViewComponent = forwardRef<unknown, AndroidWebViewProps>(
       };
     }, [messagingModuleName, onMessage, onShouldStartLoadWithRequest]);
 
-    let otherView: ReactElement | undefined;
-    if (viewState === 'LOADING') {
-      otherView = (renderLoading || defaultRenderLoading)();
-    } else if (viewState === 'ERROR') {
-      invariant(lastErrorEvent != null, 'lastErrorEvent expected to be non-null');
-      if (lastErrorEvent) {
-        otherView = (renderError || defaultRenderError)(
-          lastErrorEvent.domain,
-          lastErrorEvent.code,
-          lastErrorEvent.description
-        );
-      }
-    }
-
-    const webViewStyles = [styles.container, styles.webView, style];
-    const webViewContainerStyle = [styles.container, containerStyle];
-
-    if (typeof source !== 'number' && source && 'method' in source) {
-      if (source.method === 'POST' && source.headers) {
-        console.warn('WebView: `source.headers` is not supported when using POST.');
-      } else if (source.method === 'GET' && source.body) {
-        console.warn('WebView: `source.body` is not supported when using GET.');
-      }
-    }
-
-
+    const { sourceResolved, newSource } = prepareSource(source);
     const NativeWebView = nativeConfig?.component as typeof RNCWebView | undefined || RNCWebView;
-
-
-    const sourceResolved = resolveAssetSource(source as ImageSourcePropType);
-    const newSource =
-    typeof sourceResolved === 'object' ?
-    Object.entries(sourceResolved as WebViewSourceUri).reduce(
-      (prev, [currKey, currValue]) => {
-        return {
-          ...prev,
-          [currKey]:
-          currKey === 'headers' && currValue && typeof currValue === 'object' ?
-          Object.entries(currValue).map(([key, value]) => {
-            return {
-              name: key,
-              value
-            };
-          }) :
-          currValue
-        };
-      },
-      {}
-    ) :
-    sourceResolved;
 
     const webView = createElement(NativeWebView, { key:
 
@@ -277,7 +270,7 @@ const WebViewComponent = forwardRef<unknown, AndroidWebViewProps>(
 
       sourceResolved, newSource:
       newSource, style:
-      webViewStyles, overScrollMode:
+      [styles.container, styles.webView, style], overScrollMode:
       overScrollMode, javaScriptEnabled:
       javaScriptEnabled, thirdPartyCookiesEnabled:
       thirdPartyCookiesEnabled, scalesPageToFit:
@@ -296,11 +289,8 @@ const WebViewComponent = forwardRef<unknown, AndroidWebViewProps>(
 
 
 
-    return (
-      <view style={webViewContainerStyle}>
-        {webView}
-        {otherView}
-      </view>);
+    const otherView = renderOverlay({ viewState, lastErrorEvent, renderLoading, renderError });
+    return createElement('view', { style: [styles.container, containerStyle] }, webView, otherView);
 
   }
 );
