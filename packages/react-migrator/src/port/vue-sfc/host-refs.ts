@@ -323,6 +323,21 @@ export function nativeRefCleanup(box: Expression, value: Expression) {
   return t.blockStatement([release]);
 }
 
+// Animated wrappers need Vue's component-ref path; dynamically selected native wrappers do not
+function isNativeWrapper(
+  path: NodePath<JSXAttribute>,
+  tag: Parameters<typeof isWrapperTag>[1],
+): boolean {
+  if (!isWrapperTag(path.scope, tag) || tag.name === undefined) return false;
+  const declaration = path.scope.getBinding(tag.name)?.path.node;
+  const init = t.isVariableDeclarator(declaration) ? declaration.init : null;
+  return !(
+    t.isCallExpression(init) &&
+    t.isMemberExpression(init.callee) &&
+    t.isIdentifier(init.callee.property, { name: 'createAnimatedComponent' })
+  );
+}
+
 // `ref={box}` on a host tag (or a Solid child with a handle) becomes a function ref storing it
 export function carryLocalRef(
   path: NodePath<JSXAttribute>,
@@ -336,7 +351,9 @@ export function carryLocalRef(
   if (found === null) return false;
   const isHost =
     isHostTag(found.tag) ||
-    ('adapter' in target && isWrapperTag(path.scope, found.tag));
+    ('guard' in target || target.adapter === VUE_ADAPTER
+      ? isNativeWrapper(path, found.tag)
+      : isWrapperTag(path.scope, found.tag));
   const isHandleChild =
     'adapter' in target &&
     found.tag.kind === TAG_KIND.component &&

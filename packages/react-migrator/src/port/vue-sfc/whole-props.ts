@@ -443,14 +443,27 @@ function addTakenProperty(
     into.pattern.properties.push(t.cloneNode(property, true));
     return;
   }
-  if (!t.isAssignmentPattern(property.value) || !t.isIdentifier(property.value.left)) return;
+  if (
+    !t.isAssignmentPattern(property.value) ||
+    !t.isIdentifier(property.value.left)
+  )
+    return;
   const { left, right } = property.value;
   const temp = fn.scope.generateUidIdentifier(`${key.name}Prop`);
   into.pattern.properties.push(t.objectProperty(t.cloneNode(key), temp));
-  const isMissing = t.binaryExpression('===', t.cloneNode(temp), t.identifier('undefined'));
+  const isMissing = t.binaryExpression(
+    '===',
+    t.cloneNode(temp),
+    t.identifier('undefined'),
+  );
   const chosen = t.conditionalExpression(isMissing, right, t.cloneNode(temp));
-  into.defaults.push(t.variableDeclaration(kind, [t.variableDeclarator(t.cloneNode(left), chosen)]));
-  for (const use of reads.get(key.name) ?? []) use.parentPath?.replaceWith(t.identifier(left.name));
+  into.defaults.push(
+    t.variableDeclaration(kind, [
+      t.variableDeclarator(t.cloneNode(left), chosen),
+    ]),
+  );
+  for (const use of reads.get(key.name) ?? [])
+    use.parentPath?.replaceWith(t.identifier(left.name));
   reads.delete(key.name);
 }
 
@@ -473,10 +486,12 @@ function mergeTakenPatterns(
     if (!parent?.isVariableDeclaration() || !t.isObjectPattern(id)) continue;
     for (const raw of id.properties) {
       if (!isPlainTakenProperty(raw)) continue;
-      addTakenProperty(
-        fn,
-        { property: raw, kind: parent.node.kind, into: { pattern, defaults }, reads },
-      );
+      addTakenProperty(fn, {
+        property: raw,
+        kind: parent.node.kind,
+        into: { pattern, defaults },
+        reads,
+      });
     }
   }
   return { pattern, defaults };
@@ -531,8 +546,7 @@ export function destructureWholeProps(fn: NodePath<IFunction>): void {
     return destructureThroughLocalProps(fn);
   const id = declarator?.node.id;
   const pattern = t.isObjectPattern(id) ? id : t.objectPattern([]);
-  if (!rewriteReads(fn, pattern, reads, uses))
-    return destructureThroughLocalProps(fn);
+  if (!rewriteReads(fn, pattern, reads, uses)) return;
   if (
     passed.length > 0 &&
     !handOn({ fn, pattern, passed, declarator, rest: first.name })

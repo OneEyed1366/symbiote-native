@@ -19,6 +19,7 @@ import { isCreateContext, REACT_MODULE } from '../react-shapes.ts';
 import { nativeFlowRef } from './flow-hooks.ts';
 import { dropFeedbackStyle } from './feedback-style.ts';
 import { hostNodeType } from '../react-types.ts';
+import { narrowUnknownHostRef } from './unknown-host-ref.ts';
 import {
   nativePropsAlias,
   toCreateElement,
@@ -364,6 +365,7 @@ export function reactViewVisitor({
         const info = nativePropsAlias(tag, name.name, binding, viewOf);
         if (tag.kind === TAG_KIND.component) {
           renameTag(path.node, tag.name);
+          if (/^[a-z]/.test(tag.name)) narrowUnknownHostRef(path, adapter);
           if (!info.isNative) {
             dropFeedbackStyle(path, tag.name);
             lowerScrollRefreshControl(path, tag.name);

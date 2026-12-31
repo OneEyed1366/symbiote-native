@@ -248,8 +248,9 @@ function typedBarrelExport(
   statement: ts.Statement,
   source: ts.SourceFile,
   classes: Set<string>,
-  specifier: string,
+  context: { specifier: string; starSources: ReadonlySet<string> },
 ) {
+  const { specifier, starSources } = context;
   if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) return null;
   if (!statement.exportClause || !ts.isNamedExports(statement.exportClause))
     return null;
@@ -266,6 +267,7 @@ function typedBarrelExport(
     element => !matching.includes(element),
   );
   const from = statement.moduleSpecifier.text;
+  if (!starSources.has(withoutExtension(from))) return null;
   const lines = rest.length
     ? [
         `export { ${rest.map(element => element.getText(source)).join(', ')} } from '${from}';`,
@@ -292,6 +294,7 @@ function typedBarrelExport(
 function typeBarrelClasses(
   port: IPortedFile,
   declarations: IPortedFile[],
+  starSources: ReadonlySet<string>,
 ): void {
   const code = port.moduleCode;
   const declaration = declarations.find(item =>
@@ -320,12 +323,10 @@ function typeBarrelClasses(
   );
   const specifier = `./${basename(declaration.outPath, '.d.ts')}`;
   const replacements = source.statements.flatMap(statement => {
-    const replacement = typedBarrelExport(
-      statement,
-      source,
-      classes,
+    const replacement = typedBarrelExport(statement, source, classes, {
       specifier,
-    );
+      starSources,
+    });
     return replacement ? [replacement] : [];
   });
   for (const replacement of replacements.reverse()) {
@@ -371,6 +372,13 @@ function portOneSource(input: IOneSourceInput): {
     };
   }
   const ast = parseForPort(file);
+  const starSources = new Set(
+    ast.program.body.flatMap(statement =>
+      t.isExportAllDeclaration(statement)
+        ? [withoutExtension(statement.source.value)]
+        : [],
+    ),
+  );
   if (mergeSiblingDeclarations(file, ast, state.root)) recordMerged(file, ast);
   if (
     !hasRefs &&
@@ -387,7 +395,7 @@ function portOneSource(input: IOneSourceInput): {
     result.moduleCode = markUntypedCode(file, result.moduleCode, readFile);
   }
   const declarations = publicDeclarations(file, result);
-  typeBarrelClasses(result, declarations);
+  typeBarrelClasses(result, declarations, starSources);
   return {
     files: [result, ...declarations],
     entryOut: file === entry ? result.outPath : null,

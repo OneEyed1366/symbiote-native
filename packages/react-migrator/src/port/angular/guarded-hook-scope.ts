@@ -3,6 +3,7 @@ import type {
   FunctionDeclaration,
   Program,
   VariableDeclaration,
+  VariableDeclarator,
 } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { signalParamName } from './prop-signals.ts';
@@ -25,6 +26,33 @@ function computedBody(fn: NodePath<FunctionDeclaration>) {
   return { statements, returned, body };
 }
 
+function resolveSnapshot(
+  item: NodePath<VariableDeclarator>,
+  parts: NonNullable<ReturnType<typeof computedBody>>,
+) {
+  let init = item.node.init;
+  const seen = new Set<string>();
+  while (t.isIdentifier(init)) {
+    if (seen.has(init.name)) return;
+    seen.add(init.name);
+    const binding = parts.body.scope.getBinding(init.name);
+    if (!binding?.constant || !binding.path.isVariableDeclarator()) return;
+    const parent = binding.path.parentPath;
+    if (
+      !parent.isVariableDeclaration({ kind: CONST }) ||
+      parent.parentPath !== parts.body
+    )
+      return;
+    init = binding.path.node.init;
+  }
+  if (
+    t.isCallExpression(init) &&
+    t.isIdentifier(init.callee) &&
+    init.arguments.length === 0
+  )
+    return init;
+}
+
 function restoreSnapshot(
   fn: NodePath<FunctionDeclaration>,
   declaration: NodePath<VariableDeclaration>,
@@ -36,10 +64,9 @@ function restoreSnapshot(
   )
     return;
   const item = declaration.get('declarations')[0];
-  if (!t.isIdentifier(item.node.id) || !t.isCallExpression(item.node.init))
-    return;
-  const init = item.node.init;
-  if (!t.isIdentifier(init.callee) || init.arguments.length !== 0) return;
+  if (!t.isIdentifier(item.node.id)) return;
+  const init = resolveSnapshot(item, parts);
+  if (!init || !t.isIdentifier(init.callee)) return;
   const param = fn.scope.getBinding(init.callee.name);
   if (
     !param ||

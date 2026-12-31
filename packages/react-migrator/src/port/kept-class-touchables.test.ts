@@ -1,5 +1,9 @@
 // Kept-class touchables: helper-method JSX, Children.only, typed state, and static helpers
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { transformSync } from 'esbuild';
+import * as solid from 'solid-js';
 import {
   Comment,
   createTextVNode,
@@ -138,6 +142,36 @@ const NATIVE_FEEDBACK_CONSUMER = [
   'export const defaults = RippleFeedback.defaultProps;',
 ].join('\n');
 
+function loadKeptModule(file: string): Record<string, unknown> {
+  const cache = new Map<string, { exports: Record<string, unknown> }>();
+  function load(path: string): Record<string, unknown> {
+    const existing = cache.get(path);
+    if (existing) return existing.exports;
+    const module = { exports: {} };
+    cache.set(path, module);
+    const code = transformSync(readFileSync(path, 'utf8'), {
+      loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
+      format: 'cjs',
+      jsx: 'transform',
+    }).code;
+    runInNewContext(code, {
+      module,
+      exports: module.exports,
+      require: (name: string) => {
+        if (name === 'solid-js') return solid;
+        if (!name.startsWith('.')) return {};
+        const base = resolve(dirname(path), name);
+        if (base.endsWith('.svelte')) return { default: () => null };
+        const target = [base, `${base}.ts`, `${base}.tsx`].find(existsSync);
+        if (!target) throw new Error(`Cannot resolve ${name} from ${path}`);
+        return load(target);
+      },
+    });
+    return module.exports;
+  }
+  return load(file);
+}
+
 const ONLY_ERROR =
   'React.Children.only expected to receive a single React element child.';
 
@@ -155,6 +189,52 @@ describe('kept class with helper-method JSX, Children.only, and constructor stat
 });
 
 describe('keptElement static helpers', () => {
+  it.each([
+    PORT_TARGET.vueSfc,
+    PORT_TARGET.vueTsx,
+    PORT_TARGET.solid,
+    PORT_TARGET.svelte,
+  ])(
+    'preserves a local kept class static for consumers in %s',
+    async target => {
+      const ported = portSource(
+        `kept-local-static-${target}`,
+        {
+          'index.tsx': [
+            "import { Component } from 'react';",
+            'class Fallback extends Component {',
+            '  static forceTouchAvailable = false;',
+            '  componentDidMount() {}',
+            '  override render() { return null; }',
+            '}',
+            'export const Selected = Fallback;',
+            'export const available = () => Selected.forceTouchAvailable;',
+          ].join('\n'),
+        },
+        target,
+      );
+      for (const platform of ['ios', 'android'] as const) {
+        expect(
+          typecheckPort(ported.outDir, target, undefined, { platform }),
+        ).toEqual([]);
+      }
+      if (target === PORT_TARGET.vueSfc || target === PORT_TARGET.vueTsx) {
+        const result: {
+          Selected: { forceTouchAvailable: boolean };
+          available: () => boolean;
+        } = await import(/* @vite-ignore */ `${ported.outDir}/index.ts`);
+        expect(result.Selected.forceTouchAvailable).toBe(false);
+        expect(result.available()).toBe(false);
+      } else {
+        const result = loadKeptModule(join(ported.outDir, 'index.ts'));
+        expect(Reflect.get(result.Selected, 'forceTouchAvailable')).toBe(false);
+        expect(
+          Reflect.apply(result.available as () => boolean, undefined, []),
+        ).toBe(false);
+      }
+    },
+  );
+
   it.each(KEPT_ELEMENT_TARGETS)(
     'preserves static fields and methods in TypeScript in %s',
     target => {

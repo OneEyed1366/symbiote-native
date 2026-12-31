@@ -64,12 +64,27 @@ function bindNativeViews(
     if (hasCall) addCreateElementImport(program, create);
     return;
   }
+  const viewQueries: {
+    node: import('@babel/types').TSTypeQuery;
+    name: string;
+  }[] = [];
+  program.traverse({
+    TSTypeQuery(path) {
+      if (
+        path.node.extra?.viewNameQuery === true &&
+        t.isIdentifier(path.node.exprName)
+      )
+        viewQueries.push({ node: path.node, name: path.node.exprName.name });
+    },
+  });
   bindViewNames(program, nativeLocals, {
     viewOf,
     state,
     outPath,
     isHeld: true,
   });
+  for (const query of viewQueries)
+    query.node.exprName = t.identifier(query.name);
   wrapNativeViewAnimatedArgs(program, nativeLocals, create);
   addCreateElementImport(program, create);
 }
@@ -141,6 +156,27 @@ function reactExports(program: IModuleFile['program']): IPortedFile['exports'] {
   return { values, types, components: [] };
 }
 
+function projectNativeEventTypes(program: IModuleFile['program']): void {
+  program.traverse({
+    TSImportType(path) {
+      const { argument, qualifier, typeParameters } = path.node;
+      if (!t.isStringLiteral(argument, { value: 'react-native' })) return;
+      if (!t.isIdentifier(qualifier, { name: 'NativeSyntheticEvent' })) return;
+      if (!t.isTSInferType(typeParameters?.params[0])) return;
+      if (!path.parentPath.isTSConditionalType()) return;
+      const { checkType } = path.parentPath.node;
+      if (!t.isTSTypeReference(checkType)) return;
+      if (!t.isIdentifier(checkType.typeName, { name: 'Event' })) return;
+      if (!path.findParent(parent => parent.isTSMappedType())) return;
+      const property = t.tsPropertySignature(
+        t.identifier('nativeEvent'),
+        t.tsTypeAnnotation(t.cloneNode(typeParameters.params[0], true)),
+      );
+      path.replaceWith(t.tsTypeLiteral([property]));
+    },
+  });
+}
+
 export function portReactFile(
   file: string,
   state: IPackageState,
@@ -155,6 +191,7 @@ export function portReactFile(
   retargetPressHandlers(program, state.intrinsicTags);
   retypeAnimatedComponentTypes(program);
   retargetNativeImports(program, state, file);
+  projectNativeEventTypes(program);
   keepRnFlatListForScrollWrapper(program, state.adapterModule);
   narrowViewPropsMember(program, state.adapterModule, 'ref');
   projectTouchableWithoutFeedbackProps(program, state.adapterModule);
