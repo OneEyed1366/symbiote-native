@@ -92,6 +92,28 @@ export function answerReaders(
   rules.runtime.add(PORT_RUNTIME.asChild);
 }
 
+export function widenChildArrayQueries(root: NodePath<Program>): void {
+  root.traverse({
+    TSTypeQuery(path) {
+      const name = path.node.exprName;
+      if (!t.isIdentifier(name)) return;
+      const parent = path.parentPath;
+      const array = parent.isTSParenthesizedType() ? parent.parentPath : parent;
+      if (!array?.isTSArrayType()) return;
+      const binding = path.scope.getBinding(name.name);
+      if (!binding?.path.isIdentifier() || binding.path.listKey !== 'params')
+        return;
+      const annotation = binding.path.node.typeAnnotation;
+      if (
+        !t.isTSTypeAnnotation(annotation) ||
+        !isJsxElementType(annotation.typeAnnotation)
+      )
+        return;
+      path.replaceWith(t.cloneNode(annotation.typeAnnotation, true));
+    },
+  });
+}
+
 const CHILD_LIST_METHOD_NAMES = [
   'find',
   'filter',
@@ -104,21 +126,31 @@ const CHILD_LIST_METHODS: ReadonlySet<string> = new Set(
 // `childElements()` yields tokens that do not satisfy `JSX.Element`; defer them through `DrawNode`
 export function deferChildElementJsx(
   fn: NodePath<IFunction>,
-  rules: IHookRules,
+  rules: Pick<IHookRules, 'runtime'>,
 ): void {
   const locals = new Set<string>();
   fn.traverse({
     VariableDeclarator(decl) {
       if (!t.isIdentifier(decl.node.id) || !t.isCallExpression(decl.node.init))
         return;
-      const { callee } = decl.node.init;
+      let call = decl.node.init;
+      const first = call.arguments[0];
+      if (
+        t.isIdentifier(call.callee, { name: 'createMemo' }) &&
+        t.isArrowFunctionExpression(first) &&
+        t.isCallExpression(first.body)
+      )
+        call = first.body;
+      const { callee } = call;
       if (t.isIdentifier(callee, { name: PORT_RUNTIME.childElements })) {
         locals.add(decl.node.id.name);
         return;
       }
       if (!t.isMemberExpression(callee, { computed: false })) return;
-      if (!t.isIdentifier(callee.object) || !locals.has(callee.object.name))
-        return;
+      const object = t.isCallExpression(callee.object)
+        ? callee.object.callee
+        : callee.object;
+      if (!t.isIdentifier(object) || !locals.has(object.name)) return;
       if (
         t.isIdentifier(callee.property) &&
         CHILD_LIST_METHODS.has(callee.property.name)
@@ -131,7 +163,11 @@ export function deferChildElementJsx(
   fn.traverse({
     JSXExpressionContainer(container) {
       const { expression } = container.node;
-      if (!t.isIdentifier(expression) || !locals.has(expression.name)) return;
+      const ref = t.isCallExpression(expression)
+        ? expression.callee
+        : expression;
+      if (!t.isIdentifier(ref) || !locals.has(ref.name)) return;
+      if (!t.isExpression(expression)) return;
       container.node.expression = deferred(expression, rules);
     },
   });
@@ -145,7 +181,8 @@ function returnsElementType(typeNode: TSType): boolean {
   ) {
     return true;
   }
-  if (t.isTSArrayType(typeNode)) return returnsElementType(typeNode.elementType);
+  if (t.isTSArrayType(typeNode))
+    return returnsElementType(typeNode.elementType);
   return t.isTSUnionType(typeNode) && typeNode.types.some(returnsElementType);
 }
 

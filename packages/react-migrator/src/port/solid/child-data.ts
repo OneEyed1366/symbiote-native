@@ -199,6 +199,22 @@ function typeGuardedChildren(
   run: IKeptRun,
 ): void {
   statement.traverse({
+    CallExpression(path) {
+      if (reactCallName(path.node, run.react) !== PORT_RUNTIME.isValidElement)
+        return;
+      const fn = path.getFunctionParent();
+      const returnType = fn?.node.returnType;
+      if (
+        !t.isTSTypeAnnotation(returnType) ||
+        !t.isTSTypePredicate(returnType.typeAnnotation)
+      )
+        return;
+      const child = path.node.arguments[0];
+      if (!t.isIdentifier(child)) return;
+      const binding = path.scope.getBinding(child.name);
+      if (binding?.kind === PARAM_KIND && binding.path.isIdentifier())
+        typeOpaqueReactNode(binding.path);
+    },
     ConditionalExpression(path) {
       const { test, consequent } = path.node;
       if (!t.isCallExpression(test) || !t.isIdentifier(test.callee)) return;

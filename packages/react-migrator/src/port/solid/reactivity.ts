@@ -43,10 +43,20 @@ export function solidReactivity(
         return copiedStateCall(runtime, start);
       },
       // `createMemo` runs at once, so a value behind a guard stays a plain function
-      derive: getter =>
-        getter.extra?.[GUARDED_GETTER] === true
-          ? getter
-          : apiCall<ISolidApi>(apis, SOLID_API.createMemo, [getter]),
+      derive: getter => {
+        if (getter.extra?.[GUARDED_GETTER] === true) return getter;
+        if (
+          t.isArrowFunctionExpression(getter) &&
+          t.isTSTypeAnnotation(getter.returnType) &&
+          t.isExpression(getter.body)
+        ) {
+          getter.body = t.tsSatisfiesExpression(
+            getter.body,
+            t.cloneNode(getter.returnType.typeAnnotation, true),
+          );
+        }
+        return apiCall<ISolidApi>(apis, SOLID_API.createMemo, [getter]);
+      },
       derivedTypeName: () => {
         apis.add(SOLID_API.accessor);
         return SOLID_API.accessor;

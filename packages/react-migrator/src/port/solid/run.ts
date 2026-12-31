@@ -1,5 +1,6 @@
 // What the Solid target does with a parsed file: signals, accessors, a copied helper for open types
 import { apiRun } from '../api-run.ts';
+import { alignAngularChildReads } from '../angular/child-foreach.ts';
 import { classInputs } from '../react/flow-components.ts';
 import { reactBindings } from '../react-shapes.ts';
 import type { IFileRun, ITargetRun } from '../vue-sfc/statements.ts';
@@ -8,11 +9,14 @@ import {
   deferChildElementJsx,
   deferCloneElementReturns,
   lowerChildrenReads,
+  widenChildArrayQueries,
 } from './children.ts';
 import { widenAnimatedComponentBase } from './animated-component-base.ts';
 import { portSolidComponent } from './component.ts';
+import { restoreSolidClassStatics } from './class-statics.ts';
 import { retargetSolidComponentProps } from './component-props.ts';
 import { portSolidFactory } from './factory.ts';
+import { preserveForwardedAttributes } from './forwarded-attributes.ts';
 import {
   lowerSolidRefreshControl,
   widenSolidScrollViewProps,
@@ -61,8 +65,20 @@ export function solidRun({
   return {
     ...run,
     portFactoryCalls: (root, file, readFile) => {
+      restoreSolidClassStatics(root, file, readFile);
+      alignAngularChildReads(root);
+      widenChildArrayQueries(root);
+      preserveForwardedAttributes(root);
       snapshotGuardedConfig(root);
-      if (run.runtime) deferCloneElementReturns(root, react, run.runtime);
+      if (run.runtime) {
+        const runtime = run.runtime;
+        root.traverse({
+          Function(path) {
+            deferChildElementJsx(path, { runtime });
+          },
+        });
+        deferCloneElementReturns(root, react, runtime);
+      }
       widenSolidScrollViewProps(root);
       lowerDrawnTypeReferences(root, file);
       lowerSolidFetchSignal(root);

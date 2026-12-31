@@ -34,6 +34,145 @@ afterEach(() => {
 });
 
 describe('wave2a static assets and rnmapbox non-react root causes', () => {
+  it('normalizes a possibly nested Solid children array', () => {
+    const ported = portSource(
+      'rnmapbox-solid-child-array',
+      {
+        'index.ts': `import React, { type ReactNode } from 'react';
+export function cloneChildren(children: ReactNode) {
+  if (!children) return null;
+  let foundChildren: (typeof children)[] | null = null;
+  if (!Array.isArray(children)) foundChildren = [children];
+  else foundChildren = children;
+  return React.Children.map(foundChildren.filter(child => !!child), child => child);
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('checks a child type inside a kept class children callback', () => {
+    const ported = portSource(
+      'rnmapbox-solid-kept-child-type',
+      {
+        'index.tsx': `import React from 'react';
+import { View } from 'react-native';
+export class Layer {
+  constructor(private children: React.ReactNode) {}
+  hasView() {
+    let found = false;
+    React.Children.forEach(this.children, child => { if (child?.type === View) found = true; });
+    return found;
+  }
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('renders filtered children after reading them as data', () => {
+    const ported = portSource(
+      'rnmapbox-solid-filtered-children',
+      {
+        'index.tsx': `import React from 'react';
+import { View } from 'react-native';
+function Callout() { return null; }
+export function Annotation(props: { children?: React.ReactNode }) {
+  const children = React.Children.toArray(props.children);
+  const callout = children.find(c => React.isValidElement(c) && c.type === Callout);
+  const content = children.filter(c => c !== callout);
+  return <View><View>{content}</View>{callout}</View>;
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('checks a typed child from a Solid children list', () => {
+    const ported = portSource(
+      'rnmapbox-solid-child-guard',
+      {
+        'index.tsx': `import React, { type ReactNode } from 'react';
+import { View } from 'react-native';
+function Image() { return null; }
+const isImage = (child: ReactNode): child is React.ReactElement<typeof Image> =>
+  React.isValidElement(child) && child.type === Image;
+export function Images(props: { children?: ReactNode }) {
+  const invalid = React.Children.toArray(props.children).find(child => !isImage(child));
+  return <View testID={String(Boolean(invalid))}>{props.children}</View>;
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('forwards class props to a host view without making extra attributes explicit', () => {
+    const ported = portSource(
+      'rnmapbox-solid-spread',
+      {
+        'index.tsx': `import React from 'react';
+import { View, Text, type ViewProps } from 'react-native';
+type Props = ViewProps & { title?: string; extra?: string };
+export class Callout extends React.PureComponent<Props> {
+  get hasChildren() { return React.Children.count(this.props.children) > 0; }
+  custom() { return <View {...this.props}>{this.props.children}</View>; }
+  normal() { return <Text>{this.props.title}{this.props.extra}</Text>; }
+  render() { const content = this.hasChildren ? this.custom() : this.normal(); return <View>{content}</View>; }
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('preserves Solid component statics for consumers', () => {
+    const ported = portSource(
+      'rnmapbox-solid-static',
+      {
+        'index.tsx': `import React from 'react';
+import { View } from 'react-native';
+export class Images extends React.PureComponent {
+  static NATIVE_ASSETS_KEY = 'assets';
+  render() { return <View />; }
+}
+export { key } from './consumer';`,
+        'consumer.ts': `import { Images } from './index';
+export const key: string = Images.NATIVE_ASSETS_KEY;`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
+
+  it('preserves contextual typing for Solid derived values', () => {
+    const ported = portSource(
+      'rnmapbox-solid-derived',
+      {
+        'index.tsx': `import React, { useState } from 'react';
+import { View } from 'react-native';
+type Data = { layers?: string[] };
+type Props = { json: Data | URL };
+export function Style(props: Props) {
+  const [fetched] = useState({});
+  const json: Data = typeof props.json === 'object' ? props.json : fetched;
+  return <View testID={String(json.layers?.length)} />;
+}`,
+      },
+      'solid',
+    );
+    expect(refusalsOf(ported)).toEqual([]);
+    expect(typecheckPort(ported.outDir, 'solid')).toEqual([]);
+  });
   it('preserves an exported class static even when the component does not read it', () => {
     const ported = portSource(
       'rnmapbox-unused-static',
