@@ -1,4 +1,4 @@
-import { NumberArray } from '../../../core/lib/extract/types';
+import type { NumberArray } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 import FilterPrimitive from './FilterPrimitive';
 export interface FeMorphologyProps {
@@ -11,7 +11,7 @@ export default class FeMorphology extends FilterPrimitive<FeMorphologyProps> {
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

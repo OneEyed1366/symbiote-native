@@ -11,7 +11,7 @@ export default class Polygon extends Shape<PolygonProps> {
   static defaultProps = {
     points: ''
   };
-  setNativeProps = (props: PolygonProps & {
+  override setNativeProps = (props: PolygonProps & {
     d?: string;
   }) => {
     const {
@@ -22,7 +22,7 @@ export default class Polygon extends Shape<PolygonProps> {
     }
     this.root && this.root.setNativeProps(props);
   };
-  render() {
+  override render() {
     const {
       props
     } = this;

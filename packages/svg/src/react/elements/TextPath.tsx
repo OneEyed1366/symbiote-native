@@ -22,7 +22,7 @@ export interface TextPathProps extends TextSpecificProps {
 }
 export default class TextPath extends Shape<TextPathProps> {
   static displayName = 'TextPath';
-  setNativeProps = (props: object & {
+  override setNativeProps = (props: object & {
     matrix?: ColumnMajorTransformMatrix;
     style?: [] | unknown;
   } & TransformProps) => {
@@ -33,7 +33,7 @@ export default class TextPath extends Shape<TextPathProps> {
     Object.assign(props, pickNotNil(extractText(props, true)));
     this.root && this.root.setNativeProps(props);
   };
-  render() {
+  override render() {
     const {
       children,
       xlinkHref,

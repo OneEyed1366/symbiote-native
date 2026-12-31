@@ -10,7 +10,7 @@ export default class FeImage extends FilterPrimitive<FeImageProps> {
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

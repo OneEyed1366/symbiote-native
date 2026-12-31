@@ -1,7 +1,7 @@
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 import FilterPrimitive from './FilterPrimitive';
-import { ChannelSelector } from './types';
+import type { ChannelSelector } from './types';
 export interface FeDisplacementMapProps {
   in?: string;
   in2?: string;
@@ -14,7 +14,7 @@ export default class FeDisplacementMap extends FilterPrimitive<FeDisplacementMap
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

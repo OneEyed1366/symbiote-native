@@ -21,7 +21,7 @@ export interface TextProps extends TextSpecificProps {
 }
 export default class Text extends Shape<TextProps> {
   static displayName = 'Text';
-  setNativeProps = (props: TextProps & {
+  override setNativeProps = (props: TextProps & {
     matrix?: ColumnMajorTransformMatrix;
     style?: [] | unknown;
   }) => {
@@ -33,7 +33,7 @@ export default class Text extends Shape<TextProps> {
     Object.assign(prop, pickNotNil(extractText(prop, true)));
     this.root && this.root.setNativeProps(prop);
   };
-  render() {
+  override render() {
     const prop = propsAndStyles(this.props);
     const props = extractProps({
       ...prop,

@@ -13,7 +13,7 @@ export default class FeMerge extends FilterPrimitive<FeMergeProps> {
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeMerge, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeMerge & NativeMethods) | null),
       ...extractFilter(this.props),

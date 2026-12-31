@@ -10,7 +10,7 @@ export default class FeComponentTransfer extends FilterPrimitive<FeComponentTran
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

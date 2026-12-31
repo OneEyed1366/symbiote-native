@@ -14,7 +14,7 @@ export interface SymbolProps {
 }
 export default class Symbol extends Shape<SymbolProps> {
   static displayName = 'Symbol';
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { NumberArray, NumberProp } from '../../../core/lib/extract/types';
+import type { NumberArray,NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 import FilterPrimitive from './FilterPrimitive';
 type FunctionChannel = 'R' | 'G' | 'B' | 'A' | 'UNKNOWN';
@@ -24,7 +24,7 @@ export default class FeComponentTransferFunction extends FilterPrimitive<FeCompo
     exponent: 1,
     offset: 0
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }
@@ -32,20 +32,20 @@ export default class FeComponentTransferFunction extends FilterPrimitive<FeCompo
 export type FeFuncRProps = FeComponentTransferFunctionProps;
 export class FeFuncR extends FeComponentTransferFunction {
   static displayName = 'FeFuncR';
-  channel: FunctionChannel = 'R';
+  override channel: FunctionChannel = 'R';
 }
 export type FeFuncGProps = FeComponentTransferFunctionProps;
 export class FeFuncG extends FeComponentTransferFunction {
   static displayName = 'FeFuncG';
-  channel: FunctionChannel = 'G';
+  override channel: FunctionChannel = 'G';
 }
 export type FeFuncBProps = FeComponentTransferFunctionProps;
 export class FeFuncB extends FeComponentTransferFunction {
   static displayName = 'FeFuncB';
-  channel: FunctionChannel = 'B';
+  override channel: FunctionChannel = 'B';
 }
 export type FeFuncAProps = FeComponentTransferFunctionProps;
 export class FeFuncA extends FeComponentTransferFunction {
   static displayName = 'FeFuncA';
-  channel: FunctionChannel = 'A';
+  override channel: FunctionChannel = 'A';
 }

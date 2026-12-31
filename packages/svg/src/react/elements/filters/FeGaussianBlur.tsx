@@ -4,7 +4,7 @@ import { type NativeMethods } from 'react-native';
 import '../../fabric/FeGaussianBlurNativeComponent';
 const RNSVGFeGaussianBlur = "RNSVGFeGaussianBlur";
 import { extractFeGaussianBlur, extractFilter, extractIn } from '../../lib/extract/extractFilter';
-import { FilterEdgeMode, NumberArray } from '../../../core/lib/extract/types';
+import type { FilterEdgeMode,NumberArray } from '../../../core/lib/extract/types';
 import FilterPrimitive from './FilterPrimitive';
 export interface FeGaussianBlurProps {
   in?: string;
@@ -18,7 +18,7 @@ export default class FeGaussianBlur extends FilterPrimitive<FeGaussianBlurProps>
     stdDeviation: 0,
     edgeMode: 'none'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeGaussianBlur, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeGaussianBlur & NativeMethods) | null),
       ...extractFilter(this.props),

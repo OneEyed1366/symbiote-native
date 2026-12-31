@@ -104,13 +104,13 @@ export function SvgUri(props: UriProps) {
   return <SvgXml xml={xml} override={props} fallback={fallback} />;
 }
 export class SvgFromXml extends Component<XmlProps, XmlState> {
-  state = {
+  override state = {
     ast: null
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.parse(this.props.xml);
   }
-  componentDidUpdate(prevProps: {
+  override componentDidUpdate(prevProps: {
     xml: string | null;
   }) {
     const {
@@ -136,7 +136,7 @@ export class SvgFromXml extends Component<XmlProps, XmlState> {
       });
     }
   }
-  render() {
+  override render() {
     const {
       props,
       state: {
@@ -147,13 +147,13 @@ export class SvgFromXml extends Component<XmlProps, XmlState> {
   }
 }
 export class SvgFromUri extends Component<UriProps, UriState> {
-  state = {
+  override state = {
     xml: null
   };
-  componentDidMount() {
+  override componentDidMount() {
     this.fetch(this.props.uri);
   }
-  componentDidUpdate(prevProps: {
+  override componentDidUpdate(prevProps: {
     uri: string | null;
   }) {
     const {
@@ -172,7 +172,7 @@ export class SvgFromUri extends Component<UriProps, UriState> {
       console.error(e);
     }
   }
-  render() {
+  override render() {
     const {
       props,
       state: {

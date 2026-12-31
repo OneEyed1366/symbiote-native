@@ -20,7 +20,7 @@ export interface TSpanProps extends CommonPathProps, FontProps {
 }
 export default class TSpan extends Shape<TSpanProps> {
   static displayName = 'TSpan';
-  setNativeProps = (props: TSpanProps & {
+  override setNativeProps = (props: TSpanProps & {
     matrix?: ColumnMajorTransformMatrix;
     style?: [] | unknown;
   }) => {
@@ -32,7 +32,7 @@ export default class TSpan extends Shape<TSpanProps> {
     Object.assign(prop, pickNotNil(extractText(prop, false)));
     this.root && this.root.setNativeProps(prop);
   };
-  render() {
+  override render() {
     const prop = propsAndStyles(this.props);
     const props = extractProps({
       ...prop,

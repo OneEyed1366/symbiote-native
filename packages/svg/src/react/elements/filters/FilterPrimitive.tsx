@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { type NativeMethods } from 'react-native';
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 export interface FilterPrimitiveCommonProps {
   x?: NumberProp;
   y?: NumberProp;

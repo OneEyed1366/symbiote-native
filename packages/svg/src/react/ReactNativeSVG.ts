@@ -1,21 +1,21 @@
 import Shape from './elements/Shape';
 import {
-  AstProps,
+  type AstProps,
   camelCase,
-  JsxAST,
-  Middleware,
+  type JsxAST,
+  type Middleware,
   parse,
-  Styles,
+  type Styles,
   SvgAst,
   SvgFromUri,
   SvgFromXml,
   SvgUri,
   SvgXml,
-  UriProps,
-  UriState,
-  XmlAST,
-  XmlProps,
-  XmlState,
+  type UriProps,
+  type UriState,
+  type XmlAST,
+  type XmlProps,
+  type XmlState,
 } from './xml';
 import { fetchText } from './utils/fetchData';
 import {

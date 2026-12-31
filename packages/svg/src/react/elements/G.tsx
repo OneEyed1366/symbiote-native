@@ -14,7 +14,7 @@ export interface GProps extends CommonPathProps, FontProps {
 }
 export default class G<P> extends Shape<GProps & P> {
   static displayName = 'G';
-  setNativeProps = (props: GProps & P & {
+  override setNativeProps = (props: GProps & P & {
     matrix?: number[];
   }) => {
     const matrix = !props.matrix && extractTransform(props);
@@ -23,7 +23,7 @@ export default class G<P> extends Shape<GProps & P> {
     }
     this.root?.setNativeProps(props);
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

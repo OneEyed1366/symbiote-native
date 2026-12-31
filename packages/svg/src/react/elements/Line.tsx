@@ -20,7 +20,7 @@ export default class Line extends Shape<LineProps> {
     x2: 0,
     y2: 0
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

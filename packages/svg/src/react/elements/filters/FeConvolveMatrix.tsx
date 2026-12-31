@@ -1,7 +1,7 @@
-import { BooleanProp, NumberArray, NumberProp } from '../../../core/lib/extract/types';
+import type { BooleanProp,NumberArray,NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 import FilterPrimitive from './FilterPrimitive';
-import { EdgeMode } from './types';
+import type { EdgeMode } from './types';
 export interface FeConvolveMatrixProps {
   in?: string;
   order?: NumberArray;
@@ -19,7 +19,7 @@ export default class FeConvolveMatrix extends FilterPrimitive<FeConvolveMatrixPr
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

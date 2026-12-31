@@ -17,7 +17,7 @@ export default class Stop extends Component<StopProps> {
       parent.forceUpdate();
     }
   };
-  render() {
+  override render() {
     return null;
   }
 }

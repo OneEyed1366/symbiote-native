@@ -11,7 +11,7 @@ export default class Polyline extends Shape<PolylineProps> {
   static defaultProps = {
     points: ''
   };
-  setNativeProps = (props: PolylineProps & {
+  override setNativeProps = (props: PolylineProps & {
     d?: string;
   }) => {
     const {
@@ -22,7 +22,7 @@ export default class Polyline extends Shape<PolylineProps> {
     }
     this.root && this.root.setNativeProps(props);
   };
-  render() {
+  override render() {
     const {
       props
     } = this;

@@ -1,6 +1,6 @@
 import { codegenNativeComponent } from '@symbiote-native/react';
 import type { ViewProps } from './utils';
-import { NumberProp } from '../../core/lib/extract/types';
+import type { NumberProp } from '../../core/lib/extract/types';
 import type { UnsafeMixed } from '../../core/fabric/codegenUtils';
 interface FilterPrimitiveCommonProps {
   x?: UnsafeMixed<NumberProp>;

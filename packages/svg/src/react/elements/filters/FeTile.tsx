@@ -8,7 +8,7 @@ export default class FeTile extends FilterPrimitive<FeTileProps> {
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

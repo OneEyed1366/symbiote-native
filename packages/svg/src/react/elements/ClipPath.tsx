@@ -10,7 +10,7 @@ export interface ClipPathProps {
 }
 export default class ClipPath extends Shape<ClipPathProps> {
   static displayName = 'ClipPath';
-  render() {
+  override render() {
     const {
       props
     } = this;

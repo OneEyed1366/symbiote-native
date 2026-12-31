@@ -24,7 +24,7 @@ export default class LinearGradient extends Shape<LinearGradientProps> {
     x2: '100%',
     y2: '0%'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

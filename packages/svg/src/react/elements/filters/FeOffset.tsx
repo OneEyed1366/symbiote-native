@@ -4,7 +4,7 @@ import { type NativeMethods } from 'react-native';
 import '../../fabric/FeOffsetNativeComponent';
 const RNSVGFeOffset = "RNSVGFeOffset";
 import { extractFilter, extractIn } from '../../lib/extract/extractFilter';
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 import FilterPrimitive from './FilterPrimitive';
 export interface FeOffsetProps {
   in?: string;
@@ -18,7 +18,7 @@ export default class FeOffset extends FilterPrimitive<FeOffsetProps> {
     dx: 0,
     dy: 0
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeOffset, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeOffset & NativeMethods) | null),
       ...this.props,

@@ -3,7 +3,7 @@ import type { CodegenTypes } from 'react-native';
 import type { IColorValue as ColorValue } from '@symbiote-native/react';
 import type { ViewProps } from './utils';
 import type { UnsafeMixed } from '../../core/fabric/codegenUtils';
-import { NumberProp } from '../../core/lib/extract/types';
+import type { NumberProp } from '../../core/lib/extract/types';
 type NativeBackgroundProp = Readonly<{
   type?: string;
   color?: CodegenTypes.Float;

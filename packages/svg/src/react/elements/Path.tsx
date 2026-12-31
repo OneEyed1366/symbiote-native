@@ -11,7 +11,7 @@ export interface PathProps extends CommonPathProps {
 }
 export default class Path extends Shape<PathProps> {
   static displayName = 'Path';
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

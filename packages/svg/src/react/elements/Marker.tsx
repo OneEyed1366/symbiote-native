@@ -30,7 +30,7 @@ export default class Marker extends Shape<MarkerProps> {
     markerHeight: 3,
     markerUnits: 'strokeWidth'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

@@ -29,7 +29,7 @@ export default class SvgImage extends Shape<ImageProps> {
     height: 0,
     preserveAspectRatio: 'xMidYMid meet'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

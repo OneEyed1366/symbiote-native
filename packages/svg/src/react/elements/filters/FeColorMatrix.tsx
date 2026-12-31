@@ -4,7 +4,7 @@ import { type NativeMethods } from 'react-native';
 import '../../fabric/FeColorMatrixNativeComponent';
 const RNSVGFeColorMatrix = "RNSVGFeColorMatrix";
 import { extractFeColorMatrix, extractFilter, extractIn } from '../../lib/extract/extractFilter';
-import { FilterColorMatrixType, NumberArray } from '../../../core/lib/extract/types';
+import type { FilterColorMatrixType,NumberArray } from '../../../core/lib/extract/types';
 import FilterPrimitive from './FilterPrimitive';
 export type FeColorMatrixProps = {
   in?: string;
@@ -18,7 +18,7 @@ export default class FeColorMatrix extends FilterPrimitive<FeColorMatrixProps> {
     type: 'matrix',
     values: ''
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeColorMatrix, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeColorMatrix & NativeMethods) | null),
       ...extractFilter(this.props),

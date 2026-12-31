@@ -1,5 +1,5 @@
 import { Component } from 'react';
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 export interface FePointLightProps {
   x?: NumberProp;
@@ -9,7 +9,7 @@ export interface FePointLightProps {
 export default class FePointLight extends Component<FePointLightProps> {
   static displayName = 'FePointLight';
   static defaultProps = {};
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

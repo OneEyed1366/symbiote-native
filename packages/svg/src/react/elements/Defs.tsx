@@ -5,7 +5,7 @@ import '../fabric/DefsNativeComponent';
 const RNSVGDefs = "RNSVGDefs";
 export default class Defs extends Component<React.PropsWithChildren> {
   static displayName = 'Defs';
-  render() {
+  override render() {
     return createElement(RNSVGDefs, {}, this.props.children);
   }
 }

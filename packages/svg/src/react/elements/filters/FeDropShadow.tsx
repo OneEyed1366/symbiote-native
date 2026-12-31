@@ -1,6 +1,6 @@
 import React from 'react';
 import type { IColorValue as ColorValue } from "@symbiote-native/react";
-import { NumberArray, NumberProp } from '../../../core/lib/extract/types';
+import type { NumberArray,NumberProp } from '../../../core/lib/extract/types';
 import FeFlood from './FeFlood';
 import FeGaussianBlur from './FeGaussianBlur';
 import FeMerge from './FeMerge';
@@ -21,7 +21,7 @@ export default class FeDropShadow extends FilterPrimitive<FeDropShadowProps> {
   static defaultProps = {
     ...this.defaultPrimitiveProps
   };
-  render() {
+  override render() {
     const {
       stdDeviation,
       in: in1 = 'SourceGraphic',

@@ -1,5 +1,5 @@
 import { Component } from 'react';
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 export interface FeDistantLightProps {
   azimuth?: NumberProp;
@@ -8,7 +8,7 @@ export interface FeDistantLightProps {
 export default class FeDistantLight extends Component<FeDistantLightProps> {
   static displayName = 'FeDistantLight';
   static defaultProps = {};
-  render() {
+  override render() {
     warnUnimplementedFilter();
     return null;
   }

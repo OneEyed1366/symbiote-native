@@ -16,7 +16,7 @@ const RNSVGSvgIOS = "RNSVGSvgView";
 import type { Spec } from '../fabric/NativeSvgViewModule';
 import extractOpacity from '../../core/lib/extract/extractOpacity';
 import { extractTransformSvgView } from '../../core/lib/extract/extractTransform';
-import { ViewProps } from '../fabric/utils';
+import type { ViewProps } from '../fabric/utils';
 const styles = StyleSheet.create({
   svg: {
     backgroundColor: 'transparent',
@@ -55,7 +55,7 @@ export default class Svg extends Shape<SvgProps> {
     } = this;
     root && root.measureLayout(relativeToNativeNode, onSuccess, onFail);
   };
-  setNativeProps = (props: SvgProps & {
+  override setNativeProps = (props: SvgProps & {
     bbWidth?: NumberProp;
     bbHeight?: NumberProp;
   }) => {
@@ -72,7 +72,7 @@ export default class Svg extends Shape<SvgProps> {
     const RNSVGSvgViewModule: Spec = require('../fabric/NativeSvgViewModule').default;
     RNSVGSvgViewModule.toDataURL(handle, options, callback);
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       style,
       opacity,

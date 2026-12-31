@@ -20,7 +20,7 @@ export default class Ellipse extends Shape<EllipseProps> {
     rx: 0,
     ry: 0
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

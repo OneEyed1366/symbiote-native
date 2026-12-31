@@ -16,7 +16,7 @@ export default class FeBlend extends FilterPrimitive<FeBlendProps> {
     ...this.defaultPrimitiveProps,
     mode: 'normal'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeBlend, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeBlend & NativeMethods) | null),
       ...extractFilter(this.props),

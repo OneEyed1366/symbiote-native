@@ -6,7 +6,7 @@ export interface FeMergeNodeProps {
 }
 export default class FeMergeNode extends FilterPrimitive<FeMergeNodeProps> {
   static displayName = 'FeMergeNode';
-  setNativeProps = () => {
+  override setNativeProps = () => {
     const {
       parent
     } = this.props;
@@ -14,7 +14,7 @@ export default class FeMergeNode extends FilterPrimitive<FeMergeNodeProps> {
       parent.forceUpdate();
     }
   };
-  render() {
+  override render() {
     return null;
   }
 }

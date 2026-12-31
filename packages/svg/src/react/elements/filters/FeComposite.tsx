@@ -3,7 +3,7 @@ import { type NativeMethods } from 'react-native';
 import '../../fabric/FeCompositeNativeComponent';
 const RNSVGFeComposite = "RNSVGFeComposite";
 import { extractFeComposite, extractFilter } from '../../lib/extract/extractFilter';
-import { NumberProp } from '../../../core/lib/extract/types';
+import type { NumberProp } from '../../../core/lib/extract/types';
 import FilterPrimitive from './FilterPrimitive';
 type FeCompositeOperator = 'over' | 'in' | 'out' | 'atop' | 'xor' | 'arithmetic';
 export interface FeCompositeProps {
@@ -24,7 +24,7 @@ export default class FeComposite extends FilterPrimitive<FeCompositeProps> {
     k3: 0,
     k4: 0
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     return createElement<Record<string, unknown>>(RNSVGFeComposite, {
       ref: (ref: import("@symbiote-native/react").IHostInstance | null) => this.refMethod(ref as (FeComposite & NativeMethods) | null),
       ...extractFilter(this.props),

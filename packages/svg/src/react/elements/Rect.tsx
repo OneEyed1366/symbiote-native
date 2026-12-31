@@ -22,7 +22,7 @@ export default class Rect extends Shape<RectProps> {
     width: 0,
     height: 0
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

@@ -14,14 +14,14 @@ export interface ForeignObjectProps {
   height?: NumberProp;
 }
 export default class ForeignObject extends G<ForeignObjectProps> {
-  static displayName = 'ForeignObject';
+  static override displayName = 'ForeignObject';
   static defaultProps = {
     x: '0%',
     y: '0%',
     width: '100%',
     height: '100%'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

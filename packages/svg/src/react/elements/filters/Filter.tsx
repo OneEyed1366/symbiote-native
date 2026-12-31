@@ -3,7 +3,7 @@ import React from 'react';
 import { type NativeMethods } from 'react-native';
 import '../../fabric/FilterNativeComponent';
 const RNSVGFilter = "RNSVGFilter";
-import { NumberProp, Units } from '../../../core/lib/extract/types';
+import type { NumberProp,Units } from '../../../core/lib/extract/types';
 import Shape from '../Shape';
 export interface FilterProps {
   children?: React.ReactNode;
@@ -25,7 +25,7 @@ export default class Filter extends Shape<FilterProps> {
     filterUnits: 'objectBoundingBox',
     primitiveUnits: 'userSpaceOnUse'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       id,
       x,

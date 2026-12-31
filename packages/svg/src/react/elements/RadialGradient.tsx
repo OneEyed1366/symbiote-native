@@ -26,7 +26,7 @@ export default class RadialGradient extends Shape<RadialGradientProps> {
     cy: '50%',
     r: '50%'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;

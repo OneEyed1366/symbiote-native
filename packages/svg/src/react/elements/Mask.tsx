@@ -30,7 +30,7 @@ export default class Mask extends Shape<MaskProps> {
     width: '100%',
     height: '100%'
   };
-  render(): import("react").ReactElement<Record<string, unknown>> {
+  override render(): import("react").ReactElement<Record<string, unknown>> {
     const {
       props
     } = this;
