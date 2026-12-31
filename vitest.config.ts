@@ -37,6 +37,9 @@ const INCLUDE_ALL = [
   'adapters/*/*.test.{ts,tsx}',
   'packages/**/src/**/*.test.{ts,tsx}',
   ...(process.env.INCLUDE_MIGRATOR_TESTS ? ['apps/react-migrator/src/**/*.test.{ts,tsx}'] : []),
+  ...(process.env.MIGRATOR_ORACLE
+    ? ['apps/react-migrator/.ports/*/oracle/**/*.test.{ts,tsx}']
+    : []),
   // Cross-cutting checks that read several packages' sources and assert a contract between them
   'tests/**/*.test.{ts,tsx}',
 ];

@@ -226,6 +226,16 @@ catalog:
   # Exact pin: `@symbiote-native/navigation` vendors its codegen specs, so a newer consumer install
   # would use native types our snapshot never generated (rule `native-proxy-package-files`)
   react-native-screens: 4.30.0
+  # Exact pins: native-proxy wrapper packages vendor their codegen specs from these packages
+  '@react-native-community/datetimepicker': 9.3.0
+  '@react-native-picker/picker': 2.11.5
+  '@react-native-vector-icons/common': 14.0.0
+  '@react-native-vector-icons/get-image': 14.0.0
+  lottie-react-native: 7.5.1
+  react-native-pager-view: 10.0.3
+  react-native-svg: 15.16.1
+  react-native-webview: 14.0.1
+  escape-string-regexp: ^4.0.0
   # Exact pins: `apps/react-migrator` asserts hook counts and an upstream render against them
   react-native-safe-area-context: 5.11.1
   react-native-gesture-handler: 3.5.0

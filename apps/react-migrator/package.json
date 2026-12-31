@@ -18,7 +18,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "INCLUDE_MIGRATOR_TESTS=1 pnpm -C ../.. exec vitest run apps/react-migrator/",
+    "test": "sh -c 'INCLUDE_MIGRATOR_TESTS=1 pnpm -C ../.. exec vitest run \"${@:-apps/react-migrator/}\"' --",
     "lint": "eslint \"**/*.{ts,tsx}\" package.json --no-error-on-unmatched-pattern",
     "typecheck": "tsc --build . fixtures",
     "classify-hooks": "node src/classify-hooks.ts",
