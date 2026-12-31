@@ -20,6 +20,7 @@ import {
   createNeutralEvtParams,
 } from '../core/eventCreators';
 import { processColor } from '@symbiote-native/vue';
+import { handlePickerResponse } from '../core/picker-response';
 import { warnIfOnChangeIsUsed } from '../core/utils';
 function open(props: AndroidNativeProps) {
   const {
@@ -71,8 +72,9 @@ function open(props: AndroidNativeProps) {
         display === ANDROID_DISPLAY.spinner
           ? ANDROID_DISPLAY.spinner
           : ANDROID_DISPLAY.default;
+      const openPicker = getOpenPicker(mode, design);
       const _response = await openPicker({
-        value: valueTimestamp,
+        value: originalValue.getTime(),
         display: displayOverride,
         is24Hour,
         minimumDate,
