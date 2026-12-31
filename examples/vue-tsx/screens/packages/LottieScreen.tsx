@@ -1,6 +1,6 @@
 import { defineComponent, ref } from 'vue';
 import { registerComponent } from '@symbiote-native/engine';
-import Lottie from '../../scratch/generated/lottie';
+import Lottie from '@symbiote-native/lottie/vue';
 import { ActionButton } from '../../components/ActionButton';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';

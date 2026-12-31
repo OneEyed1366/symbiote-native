@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { registerComponent } from '@symbiote-native/engine';
-import PagerView, { type PagerViewRef } from '../scratch/generated/pager-view';
+import PagerView, { type PagerViewRef } from '@symbiote-native/pager-view/react';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

@@ -9,7 +9,7 @@ registerComponent('RNCPicker', {
 <script setup lang="ts">
 import { LINE_COLOR } from '../navigation-lines';
 import { computed, ref } from 'vue';
-import { Picker, PickerItem } from '../scratch/generated/picker';
+import { Picker, PickerItem } from '@symbiote-native/picker/vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';
 import { ROUTE_NAME } from '../routes';

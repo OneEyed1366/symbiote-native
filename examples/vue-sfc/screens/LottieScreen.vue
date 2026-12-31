@@ -12,8 +12,8 @@ registerComponent('LottieAnimationView', {
 
 <script setup lang="ts">
 import { ref, shallowRef } from 'vue';
-import Lottie from '../scratch/generated/lottie';
-import type { ILottieViewHandle } from '../scratch/generated/lottie/LottieView';
+import Lottie from '@symbiote-native/lottie/vue';
+import type { ILottieViewHandle } from '@symbiote-native/lottie/vue';
 import ActionButton from '../components/ActionButton.vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';

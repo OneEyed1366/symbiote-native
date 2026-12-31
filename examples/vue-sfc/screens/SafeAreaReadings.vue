@@ -4,7 +4,7 @@ import {
   SafeAreaListener,
   type Metrics,
   type SafeAreaListenerProps,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/vue';
 import { ROUTE_NAME } from '../routes';
 import PackagePanel from './PackagePanel.vue';
 import SafeAreaDetails from './SafeAreaDetails.vue';

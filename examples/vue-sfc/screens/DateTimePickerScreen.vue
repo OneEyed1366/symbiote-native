@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Platform } from '@symbiote-native/vue';
-import Picker from '../scratch/generated/datetimepicker';
+import Picker from '@symbiote-native/datetimepicker/vue';
 import ActionButton from '../components/ActionButton.vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';

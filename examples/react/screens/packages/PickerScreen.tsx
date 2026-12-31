@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { registerComponent } from '@symbiote-native/engine';
-import { Picker } from '../../scratch/generated/picker';
+import { Picker } from '@symbiote-native/picker/react';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';
 import { PackageCardHeader, renderPackagePanel } from './PackagePanel';

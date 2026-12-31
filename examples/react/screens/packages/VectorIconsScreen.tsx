@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createIconSet } from '../../scratch/generated/icons';
+import { createIconSet } from '@symbiote-native/vector-icons/react';
 import { ActionButton } from '../../components/ActionButton';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';

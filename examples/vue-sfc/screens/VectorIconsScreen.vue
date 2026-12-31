@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { createIconSet } from '../scratch/generated/icons';
+import { createIconSet } from '@symbiote-native/vector-icons/vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';
 import ActionButton from '../components/ActionButton.vue';

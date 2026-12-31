@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { WebViewMessageEvent } from '../../scratch/generated/webview/WebViewTypes';
+import type { WebViewMessageEvent } from '@symbiote-native/webview/react';
 import { registerComponent } from '@symbiote-native/engine';
 import { StyleSheet } from '@symbiote-native/react';
-import WebView from '../../scratch/generated/webview';
+import WebView from '@symbiote-native/webview/react';
 import { ActionButton } from '../../components/ActionButton';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';

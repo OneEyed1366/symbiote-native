@@ -2,7 +2,7 @@ import { defineComponent, onMounted, onUnmounted, ref } from 'vue';
 import { registerComponent } from '@symbiote-native/engine';
 import PagerView, {
   type PagerViewMethods,
-} from '../scratch/generated/pager-view';
+} from '@symbiote-native/pager-view/vue';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

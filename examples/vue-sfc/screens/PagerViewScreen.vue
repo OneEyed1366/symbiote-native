@@ -16,7 +16,7 @@ registerComponent('RNCViewPager', {
 import { ref, shallowRef } from 'vue';
 import PagerView, {
   type PagerViewMethods,
-} from '../scratch/generated/pager-view';
+} from '@symbiote-native/pager-view/vue';
 import ActionButton from '../components/ActionButton.vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';

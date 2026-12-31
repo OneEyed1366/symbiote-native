@@ -9,7 +9,7 @@ import {
   type EdgeInsets,
   type Metrics,
   type Rect,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/vue';
 import PackageCardHeader from './PackageCardHeader.vue';
 defineProps<{ count: number; latest?: Metrics }>();
 function formatInsets(value: EdgeInsets) {

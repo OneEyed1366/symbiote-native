@@ -1,6 +1,6 @@
 import { defineComponent, h, ref } from 'vue';
 import { registerComponent } from '@symbiote-native/engine';
-import { Picker, PickerItem } from '../../scratch/generated/picker';
+import { Picker, PickerItem } from '@symbiote-native/picker/vue';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';
 import { PackageCardHeader, renderPackagePanel } from './PackagePanel';

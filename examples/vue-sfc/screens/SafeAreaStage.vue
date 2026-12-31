@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import {
   SafeAreaView,
   type Edge,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/vue';
 import ActionButton from '../components/ActionButton.vue';
 import { LINE_COLOR } from '../navigation-lines';
 import PackageCardHeader from './PackageCardHeader.vue';

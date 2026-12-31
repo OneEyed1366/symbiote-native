@@ -1,6 +1,6 @@
 import { defineComponent, ref } from 'vue';
 import { Platform } from '@symbiote-native/vue';
-import Picker from '../scratch/generated/datetimepicker';
+import Picker from '@symbiote-native/datetimepicker/vue';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

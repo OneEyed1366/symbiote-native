@@ -2,7 +2,7 @@
 import {
   SafeAreaProvider,
   initialWindowMetrics,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/vue';
 import SafeAreaReadings from './SafeAreaReadings.vue';
 </script>
 

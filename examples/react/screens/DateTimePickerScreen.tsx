@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform } from '@symbiote-native/react';
-import Picker from '../scratch/generated/datetimepicker';
+import Picker from '@symbiote-native/datetimepicker/react';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

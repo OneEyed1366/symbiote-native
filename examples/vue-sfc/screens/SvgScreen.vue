@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Svg, Circle, Line } from '../scratch/generated/svg';
+import { Svg, Circle, Line } from '@symbiote-native/svg/vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

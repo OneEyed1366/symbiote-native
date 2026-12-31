@@ -19,8 +19,8 @@ registerComponent('RNCWebView', {
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import WebView from '../scratch/generated/webview';
-import type { WebViewMessageEvent } from '../scratch/generated/webview/WebViewTypes';
+import WebView from '@symbiote-native/webview/vue';
+import type { WebViewMessageEvent } from '@symbiote-native/webview/vue';
 import ActionButton from '../components/ActionButton.vue';
 import PackagePanel from './PackagePanel.vue';
 import PackageCardHeader from './PackageCardHeader.vue';
