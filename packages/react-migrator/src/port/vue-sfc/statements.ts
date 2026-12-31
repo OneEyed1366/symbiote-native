@@ -50,6 +50,7 @@ import { prepareComponent, isVueHelperInput } from './vue-setup.ts';
 import type { ITsxComponentInput } from '../vue-tsx/component.ts';
 import { BRIDGE_METHOD } from './hooks.ts';
 import { rememberDroppedRef } from './handle-type.ts';
+import { widenVueChildArrayQueries } from './child-array-types.ts';
 import { typeMembers } from './sfc-imports.ts';
 import {
   dropComponentStatic,
@@ -385,6 +386,7 @@ function finishStatement(
   const notes = dropFrameworkMembers(declaration, run);
   lowerChildReads(statement, run);
   retypeReactElements(run, statement);
+  widenVueChildArrayQueries(statement);
   retypeNativeHostRefs(statement, run, factorySource);
   refuseLeftoverReact(statement, run);
   return notes;

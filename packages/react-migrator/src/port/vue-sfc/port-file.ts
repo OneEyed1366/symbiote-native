@@ -41,6 +41,8 @@ import { lowerContextUses } from './react-use.ts';
 import { TS_EXTENSION, portSites } from './sites.ts';
 import type { IFileScope, ISfcOutput } from './sites.ts';
 import { fileExports } from './file-exports.ts';
+import { restoreVueClassStatics } from './class-statics.ts';
+import { preserveForwardedAttributes } from '../solid/forwarded-attributes.ts';
 import {
   TYPE_ONLY,
   alignStaticImports,
@@ -253,6 +255,8 @@ function placeComponents(scope: IFileScope): {
       print,
     });
     exposeLocalClasses(scope);
+    restoreVueClassStatics(scope);
+    if (state.target === 'vue-tsx') preserveForwardedAttributes(run.program);
     return { sfcs: [], isTsx };
   }
   const sfcs = portSites(scope);
@@ -266,6 +270,7 @@ function placeComponents(scope: IFileScope): {
   }
   for (const later of takeLaterExports(run, exportedSfcs))
     reExportSfc(scope, later);
+  restoreVueClassStatics(scope);
   return { sfcs, isTsx: false };
 }
 

@@ -4,6 +4,7 @@ import type {
   BlockStatement,
   Function as IFunction,
   Program,
+  Statement,
   TSType,
   TSTypeParameter,
 } from '@babel/types';
@@ -112,6 +113,55 @@ function componentGenerics(
   };
 }
 
+function preserveGenericFunction(
+  source: Statement,
+  output: Statement,
+  carry: ITypeCarrier | undefined,
+  context: { typeNames: Set<string>; program: NodePath<Program> },
+): void {
+  if (
+    !carry ||
+    !t.isFunctionDeclaration(source) ||
+    !t.isFunctionDeclaration(output)
+  )
+    return;
+  const params = t.isTSTypeParameterDeclaration(source.typeParameters)
+    ? source.typeParameters.params
+    : [];
+  const localNames = new Set(params.map(param => param.name));
+  const names: string[] = [];
+  for (const part of [
+    source.typeParameters,
+    source.returnType,
+    ...source.params,
+  ]) {
+    if (!part) continue;
+    t.traverseFast(part, node => {
+      if (!t.isTSTypeReference(node)) return;
+      let root = node.typeName;
+      while (t.isTSQualifiedName(root)) root = root.left;
+      if (t.isIdentifier(root) && !localNames.has(root.name))
+        names.push(root.name);
+    });
+  }
+  const { body } = context.program.node;
+  const hasForeign = body.some(
+    statement =>
+      t.isImportDeclaration(statement) &&
+      statement.specifiers.some(specifier =>
+        names.includes(specifier.local.name),
+      ) &&
+      !statement.source.value.startsWith('.'),
+  );
+  if (!params.length && !hasForeign) return;
+  if (!carry(names)) {
+    if (!hasForeign) return;
+    for (const name of names) context.typeNames.add(name);
+  }
+  output.typeParameters = source.typeParameters;
+  output.returnType = source.returnType;
+  output.params = source.params;
+}
 // The script half: the props line and the body, both under the types the port can carry
 export function printSfcSetup(
   input: {
@@ -148,7 +198,12 @@ export function printSfcSetup(
   );
   const statements = body.node.body.map(each => {
     markLocalTypeQueries(each, keptPropNames);
-    return printModule(stripStatementTypes(each, carry));
+    const stripped = stripStatementTypes(each, carry);
+    preserveGenericFunction(each, stripped, carry, {
+      typeNames,
+      program: input.program,
+    });
+    return printModule(stripped);
   });
   const typing = {
     declared: propsTypeOf(input.fn),

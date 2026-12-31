@@ -370,6 +370,14 @@ export function typeCarrier(
   };
 }
 
+function hasLocalEnum(program: NodePath<Program>, name: string): boolean {
+  return program.node.body.some(statement => {
+    const declaration = t.isExportNamedDeclaration(statement)
+      ? statement.declaration
+      : statement;
+    return t.isTSEnumDeclaration(declaration) && declaration.id.name === name;
+  });
+}
 // The types a script kept, each brought in by a line that loads nothing at run time
 function typeImports(scope: ISfcScope, values: ReadonlySet<string>) {
   const lines: string[] = [];
@@ -390,7 +398,12 @@ function typeImports(scope: ISfcScope, values: ReadonlySet<string>) {
       lines.push(
         namedImport(name, imported, source).replace(/^import /, 'import type '),
       );
-    } else if (typeDeclarationOf(scope.program, name)) declaredHere.push(name);
+    } else if (
+      typeDeclarationOf(scope.program, name) ||
+      hasLocalEnum(scope.program, name)
+    ) {
+      declaredHere.push(name);
+    }
   }
   if (declaredHere.length > 0) {
     lines.push(

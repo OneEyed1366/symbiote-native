@@ -1,17 +1,40 @@
 // React hooks as Vue's reactivity: a state is one `shallowRef` written through `.value`
 import type { Expression } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
-import { apiCall, importedType } from '../codegen.ts';
+import { KEEP_RETURN_TYPE, apiCall, importedType } from '../codegen.ts';
 import { VUE_API, VUE_RUNTIME } from './hooks.ts';
 import type { IReactivity, IVueApi } from './hooks.ts';
 import { withoutRefType } from './indexed-props.ts';
+import { namesIn } from './memo-deps.ts';
 
 const VALUE = 'value';
 
 // What derives from a state is a `computed`
 export function vueReactivity(apis: Set<IVueApi>): IReactivity {
-  const computedOf = (getter: Expression): Expression =>
-    apiCall<IVueApi>(apis, VUE_API.computed, [getter]);
+  const computedOf = (getter: Expression): Expression => {
+    if (
+      t.isArrowFunctionExpression(getter) &&
+      t.isTSTypeAnnotation(getter.returnType)
+    ) {
+      if (t.isConditionalExpression(getter.body)) {
+        const names = namesIn(getter.body);
+        let name = '_derivedValue';
+        while (names.has(name)) name += '_';
+        const value = t.identifier(name);
+        getter.body = t.blockStatement([
+          t.variableDeclaration('const', [
+            t.variableDeclarator(value, getter.body),
+          ]),
+          t.returnStatement(t.cloneNode(value)),
+        ]);
+      }
+      getter.returnType.extra = {
+        ...getter.returnType.extra,
+        [KEEP_RETURN_TYPE]: true,
+      };
+    }
+    return apiCall<IVueApi>(apis, VUE_API.computed, [getter]);
+  };
   const read = (holder: Expression): Expression =>
     t.memberExpression(holder, t.identifier(VALUE));
   return {
