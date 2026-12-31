@@ -4,21 +4,21 @@ import type {
   Insets,
   TransformsStyle,
 } from 'react-native';
+import type { IResponderProps as GestureResponderHandlers } from '@symbiote-native/components';
 import type {
   IColorValue as ColorValue,
-  IResponderProps as GestureResponderHandlers,
   ISymbioteEvent as LayoutChangeEvent,
 } from '@symbiote-native/engine';
-export type NumberProp = string | number;
-export type NumberArray = NumberProp[] | NumberProp;
-export type BooleanProp = boolean | 'true' | 'false';
-export type FillRule = 'evenodd' | 'nonzero';
-export type Units = 'userSpaceOnUse' | 'objectBoundingBox';
-export type TextAnchor = 'start' | 'middle' | 'end';
-export type FontStyle = 'normal' | 'italic' | 'oblique';
-export type FontVariant = 'normal' | 'small-caps';
-export type FontWeight =
-  | NumberProp
+export type INumberProp = string | number;
+export type INumberArray = INumberProp[] | INumberProp;
+export type IBooleanProp = boolean | 'true' | 'false';
+export type IFillRule = 'evenodd' | 'nonzero';
+export type IUnits = 'userSpaceOnUse' | 'objectBoundingBox';
+export type ITextAnchor = 'start' | 'middle' | 'end';
+export type IFontStyle = 'normal' | 'italic' | 'oblique';
+export type IFontVariant = 'normal' | 'small-caps';
+export type IFontWeight =
+  | INumberProp
   | 'normal'
   | 'bold'
   | 'bolder'
@@ -32,7 +32,7 @@ export type FontWeight =
   | '700'
   | '800'
   | '900';
-export type FontStretch =
+export type IFontStretch =
   | 'normal'
   | 'wider'
   | 'narrower'
@@ -44,10 +44,10 @@ export type FontStretch =
   | 'expanded'
   | 'extra-expanded'
   | 'ultra-expanded';
-export type TextDecoration =
+export type ITextDecoration =
   'none' | 'underline' | 'overline' | 'line-through' | 'blink';
-export type FontVariantLigatures = 'normal' | 'none';
-export type AlignmentBaseline =
+export type IFontVariantLigatures = 'normal' | 'none';
+export type IAlignmentBaseline =
   | 'baseline'
   | 'text-bottom'
   | 'alphabetic'
@@ -64,18 +64,18 @@ export type AlignmentBaseline =
   | 'before-edge'
   | 'after-edge'
   | 'hanging';
-export type BaselineShift =
-  'sub' | 'super' | 'baseline' | ReadonlyArray<NumberProp> | NumberProp;
-export type LengthAdjust = 'spacing' | 'spacingAndGlyphs';
-export type TextPathMethod = 'align' | 'stretch';
-export type TextPathSpacing = 'auto' | 'exact';
-export type TextPathMidLine = 'sharp' | 'smooth';
-export type Linecap = 'butt' | 'square' | 'round';
-export type Linejoin = 'miter' | 'bevel' | 'round';
-export type FilterEdgeMode = 'duplicate' | 'wrap' | 'none';
-export type FilterColorMatrixType =
+export type IBaselineShift =
+  'sub' | 'super' | 'baseline' | ReadonlyArray<INumberProp> | INumberProp;
+export type ILengthAdjust = 'spacing' | 'spacingAndGlyphs';
+export type ITextPathMethod = 'align' | 'stretch';
+export type ITextPathSpacing = 'auto' | 'exact';
+export type ITextPathMidLine = 'sharp' | 'smooth';
+export type ILinecap = 'butt' | 'square' | 'round';
+export type ILinejoin = 'miter' | 'bevel' | 'round';
+export type IFilterEdgeMode = 'duplicate' | 'wrap' | 'none';
+export type IFilterColorMatrixType =
   'matrix' | 'saturate' | 'hueRotate' | 'luminanceToAlpha';
-export interface TouchableProps {
+export type ITouchableProps = {
   disabled?: boolean;
   touchSoundDisabled?: boolean;
   onPress?: (event: GestureResponderEvent) => void;
@@ -85,23 +85,23 @@ export interface TouchableProps {
   delayPressIn?: number;
   delayPressOut?: number;
   delayLongPress?: number;
-}
-export interface ResponderProps extends GestureResponderHandlers {
+};
+export type IResponderProps = GestureResponderHandlers & {
   pointerEvents?: 'box-none' | 'none' | 'box-only' | 'auto';
-}
-export interface FillProps {
+};
+export type IFillProps = {
   fill?: ColorValue;
-  fillOpacity?: NumberProp;
-  fillRule?: FillRule;
-}
-export interface ColorProps {
+  fillOpacity?: INumberProp;
+  fillRule?: IFillRule;
+};
+export type IColorProps = {
   color?: ColorValue;
-}
-export interface ClipProps {
-  clipRule?: FillRule;
+};
+export type IClipProps = {
+  clipRule?: IFillRule;
   clipPath?: string;
-}
-export interface VectorEffectProps {
+};
+export type IVectorEffectProps = {
   vectorEffect?:
     | 'none'
     | 'non-scaling-stroke'
@@ -109,48 +109,48 @@ export interface VectorEffectProps {
     | 'default'
     | 'inherit'
     | 'uri';
-}
-export interface DefinitionProps {
+};
+export type IDefinitionProps = {
   id?: string;
-}
-export interface StrokeProps {
+};
+export type IStrokeProps = {
   stroke?: ColorValue;
-  strokeWidth?: NumberProp;
-  strokeOpacity?: NumberProp;
-  strokeDasharray?: ReadonlyArray<NumberProp> | NumberProp;
-  strokeDashoffset?: NumberProp;
-  strokeLinecap?: Linecap;
-  strokeLinejoin?: Linejoin;
-  strokeMiterlimit?: NumberProp;
-  vectorEffect?: VectorEffect;
-}
-export type VectorEffect =
+  strokeWidth?: INumberProp;
+  strokeOpacity?: INumberProp;
+  strokeDasharray?: ReadonlyArray<INumberProp> | INumberProp;
+  strokeDashoffset?: INumberProp;
+  strokeLinecap?: ILinecap;
+  strokeLinejoin?: ILinejoin;
+  strokeMiterlimit?: INumberProp;
+  vectorEffect?: IVectorEffect;
+};
+export type IVectorEffect =
   | 'none'
   | 'non-scaling-stroke'
   | 'nonScalingStroke'
   | 'default'
   | 'inherit'
   | 'uri';
-export interface FontObject {
-  fontStyle?: FontStyle;
-  fontVariant?: FontVariant;
-  fontWeight?: FontWeight;
-  fontStretch?: FontStretch;
-  fontSize?: NumberProp;
+export type IFontObject = {
+  fontStyle?: IFontStyle;
+  fontVariant?: IFontVariant;
+  fontWeight?: IFontWeight;
+  fontStretch?: IFontStretch;
+  fontSize?: INumberProp;
   fontFamily?: string;
-  textAnchor?: TextAnchor;
-  textDecoration?: TextDecoration;
-  letterSpacing?: NumberProp;
-  wordSpacing?: NumberProp;
-  kerning?: NumberProp;
+  textAnchor?: ITextAnchor;
+  textDecoration?: ITextDecoration;
+  letterSpacing?: INumberProp;
+  wordSpacing?: INumberProp;
+  kerning?: INumberProp;
   fontFeatureSettings?: string;
-  fontVariantLigatures?: FontVariantLigatures;
+  fontVariantLigatures?: IFontVariantLigatures;
   fontVariationSettings?: string;
-}
-export interface FontProps extends FontObject {
-  font?: FontObject;
-}
-export type ColumnMajorTransformMatrix = [
+};
+export type IFontProps = IFontObject & {
+  font?: IFontObject;
+};
+export type IColumnMajorTransformMatrix = [
   number,
   number,
   number,
@@ -158,26 +158,26 @@ export type ColumnMajorTransformMatrix = [
   number,
   number,
 ];
-export interface TransformProps {
-  translate?: NumberArray;
-  translateX?: NumberProp;
-  translateY?: NumberProp;
-  origin?: NumberArray;
-  originX?: NumberProp;
-  originY?: NumberProp;
-  scale?: NumberArray;
-  scaleX?: NumberProp;
-  scaleY?: NumberProp;
-  skew?: NumberArray;
-  skewX?: NumberProp;
-  skewY?: NumberProp;
-  rotation?: NumberProp;
-  x?: NumberArray;
-  y?: NumberArray;
+export type ITransformProps = {
+  translate?: INumberArray;
+  translateX?: INumberProp;
+  translateY?: INumberProp;
+  origin?: INumberArray;
+  originX?: INumberProp;
+  originY?: INumberProp;
+  scale?: INumberArray;
+  scaleX?: INumberProp;
+  scaleY?: INumberProp;
+  skew?: INumberArray;
+  skewX?: INumberProp;
+  skewY?: INumberProp;
+  rotation?: INumberProp;
+  x?: INumberArray;
+  y?: INumberArray;
   transform?:
-    ColumnMajorTransformMatrix | string | TransformsStyle['transform'];
-}
-export interface TransformedProps {
+    IColumnMajorTransformMatrix | string | TransformsStyle['transform'];
+};
+export type ITransformedProps = {
   rotation: number;
   originX: number;
   originY: number;
@@ -187,21 +187,21 @@ export interface TransformedProps {
   skewY: number;
   x: number;
   y: number;
-}
-export type MaskType = 'alpha' | 'luminance';
-export interface CommonMaskProps {
+};
+export type IMaskType = 'alpha' | 'luminance';
+export type ICommonMaskProps = {
   mask?: string;
-}
-export interface CommonFilterProps {
+};
+export type ICommonFilterProps = {
   filter?: string;
-}
-export interface CommonMarkerProps {
+};
+export type ICommonMarkerProps = {
   marker?: string;
   markerStart?: string;
   markerMid?: string;
   markerEnd?: string;
-}
-type OnSvgLayoutEvent = Readonly<{
+};
+type IOnSvgLayoutEvent = Readonly<{
   layout: {
     x: CodegenTypes.Int32;
     y: CodegenTypes.Int32;
@@ -209,34 +209,19 @@ type OnSvgLayoutEvent = Readonly<{
     height: CodegenTypes.Int32;
   };
 }>;
-export interface NativeProps {
+export type INativeProps = {
   onLayout?: (event: LayoutChangeEvent) => void;
-}
-export interface AccessibilityProps {
+};
+export type IAccessibilityProps = {
   accessibilityLabel?: string;
   accessible?: boolean;
   testID?: string;
-}
-export interface CommonPathProps
-  extends
-    ColorProps,
-    FillProps,
-    StrokeProps,
-    ClipProps,
-    TransformProps,
-    VectorEffectProps,
-    ResponderProps,
-    TouchableProps,
-    DefinitionProps,
-    CommonMarkerProps,
-    CommonMaskProps,
-    CommonFilterProps,
-    NativeProps,
-    AccessibilityProps {}
-export interface HitSlop {
+};
+export type ICommonPathProps = IColorProps & IFillProps & IStrokeProps & IClipProps & ITransformProps & IVectorEffectProps & IResponderProps & ITouchableProps & IDefinitionProps & ICommonMarkerProps & ICommonMaskProps & ICommonFilterProps & INativeProps & IAccessibilityProps;
+export type IHitSlop = {
   hitSlop?: Insets | number | undefined;
-}
-export type ResponderInstanceProps = {
+};
+export type IResponderInstanceProps = {
   touchableHandleResponderMove?: (e: GestureResponderEvent) => void;
   touchableHandleResponderGrant?: (e: GestureResponderEvent) => void;
   touchableHandleResponderRelease?: (e: GestureResponderEvent) => void;
@@ -248,13 +233,13 @@ export type ResponderInstanceProps = {
     e: GestureResponderEvent,
   ) => boolean;
 };
-export type extractedProps = {
+export type IExtractedProps = {
   name?: string;
   mask?: string;
   opacity?: number;
   matrix?: number[];
   propList?: string[];
-  onSvgLayout?: CodegenTypes.DirectEventHandler<OnSvgLayoutEvent>;
+  onSvgLayout?: CodegenTypes.DirectEventHandler<IOnSvgLayoutEvent>;
   markerStart?: string;
   markerMid?: string;
   markerEnd?: string;
@@ -266,14 +251,18 @@ export type extractedProps = {
   accessible?: boolean;
   [touchableProperty: string]: unknown;
 };
-export interface TextSpecificProps extends CommonPathProps, FontProps {
-  alignmentBaseline?: AlignmentBaseline;
-  baselineShift?: BaselineShift;
-  verticalAlign?: NumberProp;
-  lengthAdjust?: LengthAdjust;
-  textLength?: NumberProp;
+export type ITextSpecificProps = ICommonPathProps & IFontProps & {
+  alignmentBaseline?: IAlignmentBaseline;
+  baselineShift?: IBaselineShift;
+  verticalAlign?: INumberProp;
+  lengthAdjust?: ILengthAdjust;
+  textLength?: INumberProp;
   fontData?: null | {
     [name: string]: unknown;
   };
   fontFeatureSettings?: string;
-}
+};
+
+export type { INumberProp as NumberProp, INumberArray as NumberArray, IBooleanProp as BooleanProp, IFillRule as FillRule, IUnits as Units, ITextAnchor as TextAnchor, IFontStyle as FontStyle, IFontVariant as FontVariant };
+
+export type { IFontWeight as FontWeight, IFontStretch as FontStretch, ITextDecoration as TextDecoration, IFontVariantLigatures as FontVariantLigatures, IAlignmentBaseline as AlignmentBaseline, IBaselineShift as BaselineShift, ILengthAdjust as LengthAdjust, ITextPathMethod as TextPathMethod, ITextPathSpacing as TextPathSpacing, ITextPathMidLine as TextPathMidLine, ILinecap as Linecap, ILinejoin as Linejoin, IFilterEdgeMode as FilterEdgeMode, IFilterColorMatrixType as FilterColorMatrixType, ITouchableProps as TouchableProps, IResponderProps as ResponderProps, IFillProps as FillProps, IColorProps as ColorProps, IClipProps as ClipProps, IVectorEffectProps as VectorEffectProps, IDefinitionProps as DefinitionProps, IStrokeProps as StrokeProps, IVectorEffect as VectorEffect, IFontObject as FontObject, IFontProps as FontProps, IColumnMajorTransformMatrix as ColumnMajorTransformMatrix, ITransformProps as TransformProps, ITransformedProps as TransformedProps, IMaskType as MaskType, ICommonMaskProps as CommonMaskProps, ICommonFilterProps as CommonFilterProps, ICommonMarkerProps as CommonMarkerProps, INativeProps as NativeProps, IAccessibilityProps as AccessibilityProps, ICommonPathProps as CommonPathProps, IHitSlop as HitSlop, IResponderInstanceProps as ResponderInstanceProps, IExtractedProps as extractedProps, ITextSpecificProps as TextSpecificProps };

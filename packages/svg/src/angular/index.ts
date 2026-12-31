@@ -1,3 +1,5 @@
+export { drawData } from './ported-component';
+
 export {
   inlineStyles,
   loadLocalRawResource,
