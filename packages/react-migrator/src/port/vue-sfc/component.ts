@@ -30,7 +30,7 @@ import {
 } from './hooks.ts';
 
 import { typeHostRefs } from './host-refs.ts';
-import { ambientStatementOf } from './sfc-imports.ts';
+import { ambientStatementOf, namedTypes } from './sfc-imports.ts';
 import { nodePropsOf } from './node-props.ts';
 import type { IHandleTarget } from './imperative-handle.ts';
 import type { IHookRules, IReactivity, IVueApi } from './hooks.ts';
@@ -383,6 +383,9 @@ export function portComponent(
   const argument = returned.get('argument');
   if (!argument.isExpression()) return refuse('component returns nothing');
   collectProgramNames(argument, input.program, programNames);
+  const templateTypes = namedTypes(
+    t.program([t.expressionStatement(argument.node)]),
+  );
   disableInheritedAttrs(body, host, argument.node, dialect.restAttrs);
   const isNullReturn = argument.isNullLiteral();
   const template = isNullReturn
@@ -395,6 +398,10 @@ export function portComponent(
     programNames,
     slotName: usedSlot(),
   });
+  const templateWords = new Set(template.match(/[\w$]+/g));
+  for (const name of templateTypes) {
+    if (templateWords.has(name)) script.typeNames.add(name);
+  }
   return { ...script, template, programNames, notes: dialect.notes(props) };
 }
 

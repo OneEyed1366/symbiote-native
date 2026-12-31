@@ -289,7 +289,9 @@ export function svelteSfcDialect(): ISfcDialect {
     wrap: lines => {
       const extra =
         needs.childrenReader !== null && needs.hasPendingRegistrySlot
-          ? [`{@render ${needs.childrenReader}?.()}`]
+          ? [
+              `{#if typeof ${needs.childrenReader} === 'function'}{@render ${needs.childrenReader}()}{/if}`,
+            ]
           : [];
       return `${[...needs.snippets, ...lines.map(line => line.slice(INDENT.length)), ...extra].join('\n')}\n`;
     },

@@ -66,6 +66,21 @@ describe('Animated component bridge', () => {
     expect(appView().payload.opacity).toBe(0.5);
   });
 
+  it('accepts event props both as callbacks and animated values', () => {
+    type IDetectorProps = { onGesture?: (event: { state: number }) => void };
+    function Detector(_props: IDetectorProps): ReactElement {
+      return <view />;
+    }
+
+    const AnimatedDetector = Animated.createAnimatedComponent(Detector);
+    const detector: ComponentType<IDetectorProps> = AnimatedDetector;
+    const animatedEvent = (
+      <AnimatedDetector onGesture={new Animated.Value(0)} />
+    );
+    expect(detector).toBe(AnimatedDetector);
+    expect(animatedEvent.props.onGesture).toBeInstanceOf(Animated.Value);
+  });
+
   it('preserves the wrapped component prop type', () => {
     type ISampleProps = {
       label: string;

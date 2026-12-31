@@ -2,7 +2,7 @@
 // `Animated.View` and `createAnimatedComponent` exist for code that holds a component reference
 // (a primitive tag is still `<view style={{ opacity: v }}>`, resolved by engine host-binding)
 
-import type { Component, ComponentProps } from 'svelte';
+import type { Component } from 'svelte';
 import {
   type AnimatedNode,
   AnimatedDrivers,
@@ -18,9 +18,12 @@ export type IWithAnimatedProps<P> = {
 };
 
 // Host nodes resolve animated leaves through engine host-binding, so the wrap is identity
-export const createAnimatedComponent = <C extends Component>(
-  component: C,
-): Component<IWithAnimatedProps<ComponentProps<C>>> => component;
+export function createAnimatedComponent<P extends object, E extends object>(
+  component: Component<P, E>,
+): Component<IWithAnimatedProps<P>>;
+export function createAnimatedComponent(component: unknown): unknown {
+  return component;
+}
 
 // `isDisableAnimations` swaps the driver half for `AnimatedMock`, keeping components live
 const drivers = Platform.isDisableAnimations ? AnimatedMock : AnimatedDrivers;

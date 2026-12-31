@@ -9,7 +9,9 @@ import type { Component } from '@vue/runtime-core';
 import { afterEach, expect, it } from 'vitest';
 import { mount, unmount } from '@symbiote-native/vue';
 import { installRecordingFabric } from '@symbiote-native/test-utils';
+import { typecheckPort } from '../oracle/typecheck';
 import { portSource, statusOf } from './rules-harness';
+import { PORT_TARGET } from './targets';
 
 const button = (body: string, extra = '') => `
   import * as React from 'react';
@@ -72,12 +74,22 @@ it.each([0, 1])(
   },
 );
 
+it('keeps constructor state on a class with a ref', () => {
+  const source = `
+    import * as React from 'react';
+    import { View } from 'react-native';
+    export class Button extends React.Component<{}, { pressed: boolean }> {
+      private boxRef = React.createRef<View>();
+      constructor(props: {}) { super(props); this.state = { pressed: true }; }
+      render() { return <View ref={this.boxRef} accessibilityLabel={String(this.state.pressed)} />; }
+    }
+  `;
+  const port = portSource('button-constructor-state', { 'index.tsx': source });
+  expect(statusOf(port, 'Button')).toBe('ported');
+  expect(typecheckPort(port.outDir, PORT_TARGET.vueSfc)).toEqual([]);
+});
+
 it.each([
-  [
-    'state',
-    'this.state = { pressed: true };',
-    'private boxRef = React.createRef<View>();',
-  ],
   ['undeclared', 'this.other = true;'],
   ['computed', "this['pressed'] = true;"],
   ['branch', 'if (props.label) this.pressed = true;'],

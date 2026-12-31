@@ -4,7 +4,7 @@
 // JS-driven). Both halves meet here in one `Animated` object so the
 // familiar surface (`Animated.timing(new Animated.Value(0), …).start()`) works.
 
-import { type ComponentProps, type ComponentType } from 'react';
+import { type ComponentProps, type FunctionComponent } from 'react';
 import {
   AnimatedDrivers,
   AnimatedMock,
@@ -43,10 +43,10 @@ const AnimatedImage = createAnimatedComponent('image');
 // The two below REMAIN because the list family is tier 3: a render prop decides their output shape
 // in JS, so there is no tag for `<Animated.X>` to be an alias of. Both stay LAZY, mirroring RN's
 // own `get FlatList() { return require(...) }`.
-type IAnimatedFlatList = ComponentType<
+type IAnimatedFlatList = FunctionComponent<
   IWithAnimatedProps<ComponentProps<typeof FlatList>>
 >;
-type IAnimatedSectionList = ComponentType<
+type IAnimatedSectionList = FunctionComponent<
   IWithAnimatedProps<ComponentProps<typeof SectionList>>
 >;
 

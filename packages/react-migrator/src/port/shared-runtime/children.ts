@@ -230,7 +230,7 @@ function onlyType(
 export const Children = {
   onlyType,
   map: mapChildren,
-  forEach: <TChild = unknown>(
+  forEach: <TChild = { type?: unknown } | null>(
     children: unknown,
     read: IRead<TChild, void>,
   ): void => {

@@ -20,6 +20,7 @@ import {
   useEffect,
   useRef,
   type ComponentType,
+  type FunctionComponent,
   type ReactElement,
   type Ref,
 } from 'react';
@@ -81,7 +82,7 @@ function baseNameOf<P extends IAnimatableProps>(
 
 export function createAnimatedComponent<
   P extends IAnimatableProps = IAnimatedComponentProps,
->(Component: IAnimatableBase<P>): ComponentType<IWithAnimatedProps<P>> {
+>(Component: IAnimatableBase<P>): FunctionComponent<IWithAnimatedProps<P>> {
   function AnimatedComponent(props: IWithAnimatedProps<P>): ReactElement {
     const rest: Record<string, unknown> = { ...props };
     const passthrough = rest.passthroughAnimatedPropExplicitValues;

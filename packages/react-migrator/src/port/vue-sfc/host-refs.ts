@@ -334,7 +334,9 @@ export function carryLocalRef(
   if (carried.has(path.node)) return true;
   const found = localRefTarget(path, localRefs, tagOf);
   if (found === null) return false;
-  const isHost = isHostTag(found.tag) || isWrapperTag(path.scope, found.tag);
+  const isHost =
+    isHostTag(found.tag) ||
+    ('adapter' in target && isWrapperTag(path.scope, found.tag));
   const isHandleChild =
     'adapter' in target &&
     found.tag.kind === TAG_KIND.component &&

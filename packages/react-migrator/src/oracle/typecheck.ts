@@ -120,7 +120,10 @@ function compilerOptions(
 export function addedErrors(copy: string[], upstream: string[]): string[] {
   // A port writes the `.ts` file of upstream as `.tsx`, or as `.runes.svelte.ts` for a rune
   const keyOf = (error: string): string =>
-    error.replace(/^(.*?)(?:\.runes\.svelte)?\.tsx?:/, '$1:');
+    error.replace(
+      /^(.*?)(?:\.runes\.svelte\.ts|\.tsx?|\.svelte|\.vue):/,
+      '$1:',
+    );
   const unmatched = upstream.map(keyOf);
   return copy.filter(error => {
     const at = unmatched.indexOf(keyOf(error));

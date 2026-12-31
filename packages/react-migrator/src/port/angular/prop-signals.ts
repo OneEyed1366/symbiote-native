@@ -284,7 +284,7 @@ export function settleBodyReads(
   }
 }
 
-function signalParamName(param: Node): string | null {
+export function signalParamName(param: Node): string | null {
   if (!t.isIdentifier(param) || !t.isTSTypeAnnotation(param.typeAnnotation)) {
     return null;
   }

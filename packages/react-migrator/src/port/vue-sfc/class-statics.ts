@@ -2,6 +2,7 @@ import type { NodePath } from '@babel/traverse';
 import type { ObjectProperty, Program } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { restoreSolidClassStatics } from '../solid/class-statics.ts';
+import { PORT_TARGET } from '../targets.ts';
 import { sfcFileName } from './sfc-imports.ts';
 import type { IFileScope } from './sites.ts';
 
@@ -136,8 +137,10 @@ function attachStatics(scope: IFileScope, name: string): void {
 
 export function restoreVueClassStatics(scope: IFileScope): void {
   const { run, state } = scope;
-  if (state.target !== 'vue-sfc' && state.target !== 'vue-tsx') return;
-  if (state.target === 'vue-sfc') {
+  const isSfc =
+    state.target === PORT_TARGET.vueSfc || state.target === PORT_TARGET.svelte;
+  if (!isSfc && state.target !== PORT_TARGET.vueTsx) return;
+  if (isSfc) {
     run.program.scope.crawl();
     const locals = Object.keys(run.program.scope.bindings);
     for (const site of run.components) {

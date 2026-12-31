@@ -3,6 +3,7 @@ import { babelTypes as t } from '../../source-graph.ts';
 import { apiCall, importedType } from '../codegen.ts';
 import { frameworkImportLines } from '../module-imports.ts';
 import { copiedStateCall, pairReactivity } from '../pair-reactivity.ts';
+import { preserveDerivedContext } from '../svelte/derived-context.ts';
 import { GUARDED_GETTER } from '../vue-sfc/early-returns.ts';
 import type { IPortRuntime, IReactivity } from '../vue-sfc/hooks.ts';
 
@@ -45,16 +46,7 @@ export function solidReactivity(
       // `createMemo` runs at once, so a value behind a guard stays a plain function
       derive: getter => {
         if (getter.extra?.[GUARDED_GETTER] === true) return getter;
-        if (
-          t.isArrowFunctionExpression(getter) &&
-          t.isTSTypeAnnotation(getter.returnType) &&
-          t.isExpression(getter.body)
-        ) {
-          getter.body = t.tsSatisfiesExpression(
-            getter.body,
-            t.cloneNode(getter.returnType.typeAnnotation, true),
-          );
-        }
+        preserveDerivedContext(getter);
         return apiCall<ISolidApi>(apis, SOLID_API.createMemo, [getter]);
       },
       derivedTypeName: () => {

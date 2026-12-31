@@ -3,6 +3,7 @@ import type { Expression, ObjectExpression, TSType } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { drawnElementType, importedType } from '../codegen.ts';
 import { frameworkImportLines } from '../module-imports.ts';
+import { preserveDerivedContext } from './derived-context.ts';
 import type { IReactivity } from '../vue-sfc/hooks.ts';
 
 export const SVELTE_MODULE = 'svelte';
@@ -101,6 +102,8 @@ export function svelteReactivity(
     childType: () =>
       t.tsUnionType([
         snippetType(),
+        drawnElementType(),
+        t.tsArrayType(t.tsUnionType([snippetType(), drawnElementType()])),
         t.tsUndefinedKeyword(),
         t.tsStringKeyword(),
         t.tsNullKeyword(),
@@ -126,6 +129,7 @@ export function svelteReactivity(
     },
     derive: getter => {
       onRune();
+      preserveDerivedContext(getter, true);
       return t.callExpression(rune(DERIVED_RUNE, DERIVED_BY), [getter]);
     },
     box: boxOf,

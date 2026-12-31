@@ -5,7 +5,7 @@ import { KEEP_RETURN_TYPE, apiCall, importedType } from '../codegen.ts';
 import { VUE_API, VUE_RUNTIME } from './hooks.ts';
 import type { IReactivity, IVueApi } from './hooks.ts';
 import { withoutRefType } from './indexed-props.ts';
-import { namesIn } from './memo-deps.ts';
+import { blockDerivedConditional } from '../derived-conditional.ts';
 
 const VALUE = 'value';
 
@@ -16,18 +16,7 @@ export function vueReactivity(apis: Set<IVueApi>): IReactivity {
       t.isArrowFunctionExpression(getter) &&
       t.isTSTypeAnnotation(getter.returnType)
     ) {
-      if (t.isConditionalExpression(getter.body)) {
-        const names = namesIn(getter.body);
-        let name = '_derivedValue';
-        while (names.has(name)) name += '_';
-        const value = t.identifier(name);
-        getter.body = t.blockStatement([
-          t.variableDeclaration('const', [
-            t.variableDeclarator(value, getter.body),
-          ]),
-          t.returnStatement(t.cloneNode(value)),
-        ]);
-      }
+      blockDerivedConditional(getter);
       getter.returnType.extra = {
         ...getter.returnType.extra,
         [KEEP_RETURN_TYPE]: true,

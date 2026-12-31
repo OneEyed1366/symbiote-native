@@ -31,9 +31,8 @@ describe.each([PORT_TARGET.vueTsx, PORT_TARGET.vueSfc])(
         {
           'index.tsx': `import React from 'react';
 import { View } from 'react-native';
-const assets = 'assets';
 export class Images extends React.PureComponent {
-  static NATIVE_ASSETS_KEY = assets;
+  static NATIVE_ASSETS_KEY = 'assets';
   render() { return <View />; }
 }
 export { key } from './consumer';`,

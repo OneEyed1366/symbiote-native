@@ -8,6 +8,7 @@ import type {
   Statement,
 } from '@babel/types';
 import { babelTypes as t, type IReadFile } from '../../source-graph.ts';
+import { TYPE_ONLY } from '../react-shapes.ts';
 import { namesIn } from '../vue-sfc/memo-deps.ts';
 
 function classOf(statement: Statement): ClassDeclaration | null {
@@ -89,7 +90,6 @@ function restoreClass(
   fields: ClassProperty[],
 ): void {
   if (!cls.id) return;
-  const typedFields = fields.map(field => restoreContext(cls, field));
   const fieldNames = new Set<string>();
   for (const field of fields) {
     if (!t.isIdentifier(field.key) || contextProvider(field)) continue;
@@ -119,6 +119,7 @@ function restoreClass(
     }
   }
   const self = t.identifier('this');
+  const typedFields = fields.map(field => restoreContext(cls, field));
   const members = typedFields.flatMap(field => {
     if (
       !t.isIdentifier(field.key) ||
@@ -134,6 +135,40 @@ function restoreClass(
   });
   self.typeAnnotation = t.tsTypeAnnotation(t.tsTypeLiteral(members));
   setup.params.unshift(self);
+}
+
+// Keep context imports separate so restoring field-only types stays independent
+function promoteContextImports(
+  program: NodePath<Program>,
+  providers: Set<string>,
+): void {
+  const additions: Statement[] = [];
+  const emptied = new Set<Statement>();
+  for (const statement of program.node.body) {
+    if (!t.isImportDeclaration(statement)) continue;
+    const promoted = statement.specifiers.filter(
+      specifier =>
+        providers.has(specifier.local.name) &&
+        (statement.importKind === TYPE_ONLY ||
+          (t.isImportSpecifier(specifier) &&
+            specifier.importKind === TYPE_ONLY)),
+    );
+    if (promoted.length === 0) continue;
+    statement.specifiers = statement.specifiers.filter(
+      specifier => !promoted.includes(specifier),
+    );
+    if (statement.specifiers.length === 0) emptied.add(statement);
+    for (const specifier of promoted) {
+      if (t.isImportSpecifier(specifier)) specifier.importKind = null;
+    }
+    additions.push(
+      t.importDeclaration(promoted, t.cloneNode(statement.source)),
+    );
+  }
+  program.node.body = program.node.body.filter(
+    statement => !emptied.has(statement),
+  );
+  program.node.body.unshift(...additions);
 }
 
 function restoreFieldImports(
@@ -153,6 +188,13 @@ function restoreFieldImports(
         : [],
     ),
   );
+  const providers = new Set(
+    fields.flatMap(field => {
+      const provider = contextProvider(field);
+      return provider ? [provider.name] : [];
+    }),
+  );
+  promoteContextImports(program, providers);
   for (const statement of upstream.body) {
     if (!t.isImportDeclaration(statement)) continue;
     const missing = statement.specifiers.filter(
@@ -160,17 +202,22 @@ function restoreFieldImports(
         names.has(specifier.local.name) && !present.has(specifier.local.name),
     );
     if (!missing.length) continue;
-    const specifiers = missing.map(specifier => {
-      const copy = t.cloneNode(specifier, true);
-      if (t.isImportSpecifier(copy)) copy.importKind = null;
-      return copy;
-    });
-    const restored = t.importDeclaration(
-      specifiers,
-      t.cloneNode(statement.source),
-    );
-    restored.importKind = 'type';
-    program.node.body.unshift(restored);
+    for (const isValue of [true, false]) {
+      const specifiers = missing
+        .filter(specifier => providers.has(specifier.local.name) === isValue)
+        .map(specifier => {
+          const copy = t.cloneNode(specifier, true);
+          if (t.isImportSpecifier(copy)) copy.importKind = null;
+          return copy;
+        });
+      if (specifiers.length === 0) continue;
+      const restored = t.importDeclaration(
+        specifiers,
+        t.cloneNode(statement.source),
+      );
+      restored.importKind = isValue ? 'value' : 'type';
+      program.node.body.unshift(restored);
+    }
     for (const specifier of missing) present.add(specifier.local.name);
   }
 }

@@ -67,6 +67,20 @@ describe('the errors a copy adds to those of upstream', () => {
     ).toEqual([]);
   });
 
+  it('matches component extensions only when the full filename matches', () => {
+    const upstream = ["components/Style.tsx: Type 'URL' is not assignable."];
+    const svelte = "components/Style.svelte: Type 'URL' is not assignable.";
+    const vue = "components/Style.vue: Type 'URL' is not assignable.";
+    const different = "other/Style.svelte: Type 'URL' is not assignable.";
+    const differentStem = "components/Other.vue: Type 'URL' is not assignable.";
+    expect(
+      addedErrors(
+        [svelte, vue, different, differentStem],
+        [...upstream, ...upstream],
+      ),
+    ).toEqual([different, differentStem]);
+  });
+
   it('count each error, so a second one like it is the copy`s own', () => {
     expect(addedErrors([SHARED, SHARED], [SHARED])).toEqual([SHARED]);
   });

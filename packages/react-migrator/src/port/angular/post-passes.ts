@@ -6,6 +6,7 @@ import { restoreClassStatics } from './class-statics.ts';
 import { alignAngularChildReads } from './child-foreach.ts';
 import { alignAngularChildPredicates } from './child-predicate.ts';
 import { typeForwardedEvents } from './forwarded-event-types.ts';
+import { restoreGuardedHookSnapshots } from './guarded-hook-scope.ts';
 import { widenAngularPlatformSelect } from './platform-select.ts';
 import { snapshotSignalParamReads } from './prop-signals.ts';
 import { alignAngularPrototypeProps } from './prototype-props.ts';
@@ -32,6 +33,7 @@ export function runAngularPostPasses(
   widenAngularPlatformSelect(program);
   widenAngularScrollViewProps(program);
   alignTouchableHighlightColor(program);
+  restoreGuardedHookSnapshots(program);
   snapshotSignalParamReads(program);
   typeForwardedEvents(program);
   restoreAngularRefMembers(program, file, readFile);

@@ -282,13 +282,25 @@ function refuseStrayHooks(
 // A custom hook that reads a parameter over time is handed a getter of the argument
 function boxCustomHookArguments(
   body: NodePath<BlockStatement>,
-  sources: IRefSource[],
+  {
+    sources,
+    memos,
+  }: { sources: IRefSource[]; memos: Map<IRefSource, Statement[]> },
   bare: NodePath<CallExpression>[],
   rules: IHookRules,
 ): void {
+  // The detached template can still read these members even when the script does not
+  const memberDeclarations = [...memos.values()].flatMap(statements =>
+    statements.flatMap(statement =>
+      t.isVariableDeclaration(statement) ? statement.declarations : [],
+    ),
+  );
   const inlining = {
     inlined: new Set<NodePath>(),
-    kept: new Set(sources.map(s => s.declarator.node)),
+    kept: new Set([
+      ...sources.map(s => s.declarator.node),
+      ...memberDeclarations,
+    ]),
   };
   for (const call of [...sources.map(s => s.declarator.get('init')), ...bare]) {
     if (call.isCallExpression() && customHookName(call.node, rules) !== null) {
@@ -447,6 +459,6 @@ export function rewriteComponentHooks(
   applySourceUpdates(body, sources, memos, rules);
   body.scope.crawl();
   if (rules.vueApis.has(VUE_API.h)) adaptSpreadRefInVueH(body, VUE_API.h);
-  boxCustomHookArguments(body, sources, bare, rules);
+  boxCustomHookArguments(body, { sources, memos }, bare, rules);
   return reads;
 }
