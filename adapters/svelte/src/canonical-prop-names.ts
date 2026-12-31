@@ -102,6 +102,7 @@ export const CANONICAL_PROP_NAMES = [
   'disableFullscreenUI',
   'disableIntervalMomentum',
   'disableKeyboardShortcuts',
+  'disableScrollViewPanResponder',
   'disableVirtualization',
   'disabled',
   'dynamicTypeRamp',

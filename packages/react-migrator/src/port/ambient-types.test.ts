@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 // Ambient `.d.ts` files are imported by nothing, and a port type-checks only with them beside it
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import { expect, it, vi } from 'vitest';
 import { createAttachmentKey } from 'svelte/attachments';
 import { mount, unmount } from '@symbiote-native/svelte/native-view-bridge';

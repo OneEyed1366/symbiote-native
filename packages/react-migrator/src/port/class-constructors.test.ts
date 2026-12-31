@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import {
   defineComponent,
   h,

@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import { h, nextTick, shallowRef, type Component } from '@vue/runtime-core';
 import type { ISymbioteNode } from '@symbiote-native/engine';
 import { claimAnimatedStyleHandles } from '../../../reanimated/src/core/handle-binding';

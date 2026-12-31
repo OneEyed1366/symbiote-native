@@ -1,12 +1,5 @@
-// The element directives, on both halves that matter: what ngtsc ACCEPTS, and what the engine
-// actually COMMITS. Neither is sufficient alone — vitest mounts through JIT, which does not
-// enforce `schemas` or element checks at all (a bare `<view>` mounts clean with no imports and no
-// schema), so a runtime-only suite stays green for a template no app can build.
-//
-// The AOT half derives its per-tag matrix from `COMPONENT_DESCRIPTORS`, so a future primitive
-// joins this audit by existing rather than by someone remembering — and a compile-clean
-// `<tag [testID]>` is exactly what proves BOTH that a directive exists for the tag and that its
-// selector is spelled right, since a tag no directive matches is NG8001.
+// JIT mounts do not enforce schemas or element checks, so AOT compilation must check them
+// An unmatched tag produces NG8001, even if a JIT mount succeeds
 import '@angular/compiler';
 import { Component, type Type } from '@angular/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -109,9 +102,8 @@ const CASES: Record<string, ICase> = {
     source: fixture('T', `<view [testID]="42"></view>`),
     expect: 'not assignable',
   },
-  // THE HYPHENATED SPELLING IS THE SAME TAG: the renderer maps `symbiote-view` onto `view`
-  // (`PRIMITIVE_SELECTOR_ALIAS`), so both commit the identical node — the directive must match both
-  // spellings, or the hyphenated form silently falls back to the schema route with no diagnostic.
+  // `PRIMITIVE_SELECTOR_ALIAS` maps `symbiote-view` onto `view`
+  // Both spellings need a directive or the hyphenated form falls back to the schema
   T2_hyphenated_spelling_is_the_same_tag: {
     source: fixture('T2', `<symbiote-view [testID]="42"></symbiote-view>`),
     expect: 'not assignable',
@@ -144,10 +136,8 @@ const CASES: Record<string, ICase> = {
     source: fixture('X', `<text-input [maxLength]="value"></text-input>`),
     expect: 'not assignable',
   },
-  // The `[(value)]` sugar the adapter documents, and the one case that forced an `@Output` into a
-  // file whose header says events are not declared: the sugar desugars to `[value]` + `(valueChange)`
-  // and ngtsc requires both halves on the SAME target, so a declared input beside an unclaimed event
-  // is NG8007. Only a real ngc run reports it — tsc is clean and a JIT mount happily binds it.
+  // `[(value)]` requires `[value]` and `(valueChange)` on the same target or ngtsc emits NG8007
+  // JIT mounting and tsc do not catch this
   Y_two_way_value: {
     source: fixture(
       'Y',
@@ -214,7 +204,7 @@ beforeAll(() => {
       .get(name)
       ?.push(ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
   }
-});
+}, 60_000);
 
 afterAll(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 

@@ -1,3 +1,4 @@
+import '../../slow-compile.fixture';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../../oracle/typecheck.ts';
 import { portSource } from '../rules-harness.ts';

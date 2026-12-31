@@ -1,3 +1,4 @@
+import '../../slow-compile.fixture';
 import { expect, it, vi } from 'vitest';
 import { h, nextTick, shallowRef } from '@vue/runtime-core';
 import { mount, unmount, type IHostInstance } from '@symbiote-native/vue';

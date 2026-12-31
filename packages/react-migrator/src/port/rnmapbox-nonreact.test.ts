@@ -338,7 +338,7 @@ export class MapView extends React.Component<Props> {
       ).toBe('ported');
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
-  }, 30_000);
+  });
 
   it('ports a context provider inside a kept class', () => {
     const source = `
@@ -370,7 +370,7 @@ export class MapView extends React.Component {
     expect(
       angular.entries.find(entry => entry.name === 'MapView')?.reason,
     ).toBe('a kept class names no props type to list inputs from');
-  }, 30_000);
+  });
 
   it('provides a kept class context to a mounted descendant', async () => {
     const source = `
@@ -1430,7 +1430,7 @@ export default MapView;
       expect(refusalsOf(ported), target).toEqual([]);
       expect(typecheckPort(ported.outDir, target), target).toEqual([]);
     }
-  }, 30_000);
+  });
 
   it('ports a mixin class with declared state initialized in its constructor', () => {
     const files = {

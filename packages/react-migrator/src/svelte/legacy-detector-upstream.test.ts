@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createRequire, Module } from 'node:module';

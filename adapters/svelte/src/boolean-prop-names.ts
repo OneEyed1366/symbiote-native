@@ -42,6 +42,7 @@ const BOOLEAN_NAMES = [
   'disableFullscreenUI',
   'disableIntervalMomentum',
   'disableKeyboardShortcuts',
+  'disableScrollViewPanResponder',
   'disableVirtualization',
   'disabled',
   'editable',

@@ -1,3 +1,4 @@
+import '../../slow-compile.fixture';
 import { parse } from '@babel/parser';
 import { expect, it } from 'vitest';
 import { traverse } from '../../babel-runtime.ts';

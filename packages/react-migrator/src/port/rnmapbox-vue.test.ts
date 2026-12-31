@@ -1,3 +1,4 @@
+import '../slow-compile.fixture';
 import { describe, expect, it } from 'vitest';
 import { dirname, join } from 'node:path';
 import { addedErrors, typecheckPort } from '../oracle/typecheck';

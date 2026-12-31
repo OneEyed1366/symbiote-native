@@ -14,6 +14,7 @@ const {
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SCANNED_DIRS = ['examples', 'packages', 'adapters'];
 const SKIPPED_DIRS = new Set([
+  '.ports',
   'node_modules',
   'ios',
   'android',

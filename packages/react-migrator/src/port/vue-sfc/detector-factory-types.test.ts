@@ -1,3 +1,4 @@
+import '../../slow-compile.fixture';
 import { Module } from 'node:module';
 import { expect, it, vi } from 'vitest';
 import { h, nextTick, shallowRef } from '@vue/runtime-core';
@@ -232,5 +233,4 @@ it.each([PORT_TARGET.vueSfc, PORT_TARGET.vueTsx])(
       Reflect.set(Module, '_load', originalLoad);
     }
   },
-  15_000,
 );
