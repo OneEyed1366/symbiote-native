@@ -13,14 +13,14 @@ export interface ForeignObjectProps {
   height?: NumberProp;
 }
 export class ForeignObjectElement extends GElement<ForeignObjectProps> {
-  static displayName = 'ForeignObject';
-  static defaultProps = {
+  static override displayName = 'ForeignObject';
+  static override defaultProps = {
     x: '0%',
     y: '0%',
     width: '100%',
     height: '100%',
   };
-  render() {
+  override render() {
     const { props } = this;
     const { x, y, width, height, children } = props;
     const foreignObjectProps = {

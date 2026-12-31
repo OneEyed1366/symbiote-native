@@ -8,7 +8,7 @@ export interface FeImageProps {
 }
 export class FeImageElement extends FilterPrimitive<FeImageProps> {
   static displayName = 'FeImage';
-  static defaultProps = {
+  static override defaultProps = {
     ...this.defaultPrimitiveProps,
   };
   render() {

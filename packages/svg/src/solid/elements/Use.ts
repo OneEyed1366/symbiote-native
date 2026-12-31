@@ -18,7 +18,7 @@ export interface UseProps extends CommonPathProps {
 }
 export class UseElement extends Shape<UseProps> {
   static displayName = 'Use';
-  static defaultProps = {
+  static override defaultProps = {
     x: 0,
     y: 0,
     width: 0,

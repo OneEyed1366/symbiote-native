@@ -29,7 +29,7 @@ export interface TextPathProps extends TextSpecificProps {
 }
 export class TextPathElement extends Shape<TextPathProps> {
   static displayName = 'TextPath';
-  setNativeProps = (
+  override setNativeProps = (
     props: object & {
       matrix?: ColumnMajorTransformMatrix;
       style?: [] | unknown;

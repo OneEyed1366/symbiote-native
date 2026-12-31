@@ -21,7 +21,7 @@ export interface MarkerProps {
 }
 export class MarkerElement extends Shape<MarkerProps> {
   static displayName = 'Marker';
-  static defaultProps = {
+  static override defaultProps = {
     refX: 0,
     refY: 0,
     orient: '0',

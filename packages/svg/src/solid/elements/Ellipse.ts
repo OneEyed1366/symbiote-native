@@ -13,7 +13,7 @@ export interface EllipseProps extends CommonPathProps {
 }
 export class EllipseElement extends Shape<EllipseProps> {
   static displayName = 'Ellipse';
-  static defaultProps = {
+  static override defaultProps = {
     cx: 0,
     cy: 0,
     rx: 0,

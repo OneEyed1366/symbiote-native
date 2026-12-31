@@ -28,7 +28,7 @@ export interface MaskProps extends CommonPathProps {
 }
 export class MaskElement extends Shape<MaskProps> {
   static displayName = 'Mask';
-  static defaultProps = {
+  static override defaultProps = {
     x: '0%',
     y: '0%',
     width: '100%',

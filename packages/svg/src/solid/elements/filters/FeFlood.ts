@@ -12,7 +12,7 @@ export interface FeFloodProps {
 }
 export class FeFloodElement extends FilterPrimitive<FeFloodProps> {
   static displayName = 'FeFlood';
-  static defaultProps: ConstructorParameters<typeof FeFloodElement>[0] = {
+  static override defaultProps: ConstructorParameters<typeof FeFloodElement>[0] = {
     ...this.defaultPrimitiveProps,
     floodColor: 'black',
     floodOpacity: 1,
