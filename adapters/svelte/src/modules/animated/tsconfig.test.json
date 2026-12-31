@@ -5,7 +5,7 @@
     "composite": false,
     "rootDir": "../../..",
     "types": ["node"],
-    "typeRoots": ["../../../../../packages/react-migrator/node_modules/@types"],
+    "typeRoots": ["../../../../../apps/react-migrator/node_modules/@types"],
     "lib": ["ES2022", "DOM"]
   },
   "include": ["./create-animated-component.test.ts"],

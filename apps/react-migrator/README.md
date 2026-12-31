@@ -57,7 +57,7 @@ const report = classifyPackageHooks('node_modules/react-native-safe-area-context
 report.totals.public; // { context: 2, composite: 1 }
 ```
 
-Inside this repo: `pnpm -C packages/react-migrator classify-hooks <package-src-dir>`.
+Inside this repo: `pnpm -C apps/react-migrator classify-hooks <package-src-dir>`.
 
 ## API
 
@@ -77,7 +77,7 @@ function classifyPackageHooks(root: string): IHookReport;
 ## Test it
 
 ```bash
-pnpm -C packages/react-migrator test
+pnpm -C apps/react-migrator test
 ```
 
 - `classify-hooks.test.ts`: totals over the real safe-area-context and keyboard-controller sources

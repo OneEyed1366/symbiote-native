@@ -16,7 +16,7 @@ it.each(['ios', 'android'] as const)(
     );
     const out = join(
       process.cwd(),
-      'packages/react-migrator/.ports/rules/solid-gesture-refresh',
+      'apps/react-migrator/.ports/rules/solid-gesture-refresh',
       platform,
     );
     portPackage(upstream, out, PORT_TARGET.solid);

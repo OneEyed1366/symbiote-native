@@ -255,8 +255,6 @@ jobs:
 
       # `--ignore-scripts`: see the Lint job
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      # `react-migrator` reads `adapters/angular/build/angular/element-base.js`
-      - run: pnpm --filter @symbiote-native/angular run ng:build
       - run: pnpm --filter @symbiote-native/reanimated run ng:build
 
       - id: scope
@@ -271,7 +269,7 @@ jobs:
       # `tests/` and the node tests belong to no project, so they run whatever is affected
       - if: steps.scope.outputs.narrowed == 'true'
         run: |
-          pnpm exec nx affected -t test --base="$BASE"
+          pnpm exec nx affected -t test --base="$BASE" --exclude=@symbiote-native/react-migrator
           pnpm exec vitest run tests/
           pnpm run test:node
 

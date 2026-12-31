@@ -76,7 +76,7 @@
     { "path": "packages/screen-capture" },
     { "path": "packages/speech" },
     { "path": "packages/video-thumbnails" },
-    { "path": "packages/react-migrator" },
-    { "path": "packages/react-migrator/fixtures" }
+    { "path": "apps/react-migrator" },
+    { "path": "apps/react-migrator/fixtures" }
   ]
 }

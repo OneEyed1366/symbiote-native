@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { VUE_ENTRY, VUE_RUNTIME } from './vitest.reanimated';
 
-const MIGRATOR_PORT = /\/packages\/react-migrator\/\.ports\//;
+const MIGRATOR_PORT = /\/apps\/react-migrator\/\.ports\//;
 // A module made here for a port, which asks for the runtime as the port does
 const PORT_MODULE = /for-react-migrator-ports$/;
 // In an oracle run a library upstream imports (`expo-application`) and a package of ours that a
@@ -32,7 +32,7 @@ const portImport = (specifier: string, target: string) => ({
 
 const EXPO_CORE_STAND_IN = resolve(
   import.meta.dirname,
-  'packages/react-migrator/src/oracle/expo-core.stand-in.ts',
+  'apps/react-migrator/src/oracle/expo-core.stand-in.ts',
 );
 const EXPO_LIBRARY_SRC = resolve(
   createRequire(
@@ -49,7 +49,7 @@ const EXPO_SHARED_OBJECT_HOOK = resolve(
 // `useEvent` only `expo` has, so a port is given the migrator's own copy of it
 const EXPO_EVENT_HOOK = resolve(
   import.meta.dirname,
-  'packages/react-migrator/src/port/stand-ins/useEvent.ts',
+  'apps/react-migrator/src/port/stand-ins/useEvent.ts',
 );
 
 // A module a port imports that no package here can be loaded for, made of the lines given

@@ -1,5 +1,4 @@
 ---
-'@symbiote-native/react-migrator': patch
 '@symbiote-native/engine': patch
 '@symbiote-native/react': patch
 '@symbiote-native/solid': patch

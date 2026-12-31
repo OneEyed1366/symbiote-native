@@ -68,7 +68,7 @@ function installNativeModuleMocks() {
 it('attaches and drops the legacy refresh gesture handler on legacy scroll hosts', async () => {
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/solid-legacy-refresh-upstream',
+    'apps/react-migrator/.ports/rules/solid-legacy-refresh-upstream',
   );
   const require = createRequire(import.meta.url);
   const upstream = join(

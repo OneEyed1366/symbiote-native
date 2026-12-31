@@ -226,7 +226,7 @@ catalog:
   # Exact pin: `@symbiote-native/navigation` vendors its codegen specs, so a newer consumer install
   # would use native types our snapshot never generated (rule `native-proxy-package-files`)
   react-native-screens: 4.30.0
-  # Exact pins: `packages/react-migrator` asserts hook counts and an upstream render against them
+  # Exact pins: `apps/react-migrator` asserts hook counts and an upstream render against them
   react-native-safe-area-context: 5.11.1
   react-native-gesture-handler: 3.5.0
   react-native-keyboard-controller: 1.24.0
@@ -431,7 +431,7 @@ catalog:
   # What `vue-tsc` is built on, for the migrator's type check of a generated `.vue` file
   '@vue/language-core': 3.3.14
   '@volar/typescript': 2.4.30
-  # Exact pin: a beta whose compile output `packages/react-migrator` reads helper by helper
+  # Exact pin: a beta whose compile output `apps/react-migrator` reads helper by helper
   '@vidact/compiler': 0.2.0-beta.11
   # The pair that lets Vitest read react-native's own Flow source (vitest.config.ts). The parser
   # swap is NOT optional: @babel/preset-flow is behind Flow's syntax and dies on the conditional

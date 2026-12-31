@@ -1,4 +1,4 @@
-// node packages/react-migrator/scripts/port-example.mjs vue-tsx picker
+// node apps/react-migrator/scripts/port-example.mjs vue-tsx picker
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';

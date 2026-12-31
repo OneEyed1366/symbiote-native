@@ -36,6 +36,7 @@ const INCLUDE_ALL = [
   // A Metro transformer is a hand-authored package-root .cjs, so its test sits at the same level
   'adapters/*/*.test.{ts,tsx}',
   'packages/**/src/**/*.test.{ts,tsx}',
+  ...(process.env.INCLUDE_MIGRATOR_TESTS ? ['apps/react-migrator/src/**/*.test.{ts,tsx}'] : []),
   // Cross-cutting checks that read several packages' sources and assert a contract between them
   'tests/**/*.test.{ts,tsx}',
 ];
@@ -58,6 +59,9 @@ const EXCLUDE_ALL = [
   '**/node_modules/**',
   '**/build/**',
   '**/e2e/**',
+  ...(process.env.INCLUDE_MIGRATOR_TESTS || process.env.MIGRATOR_ORACLE
+    ? []
+    : ['apps/react-migrator/**']),
   ...ORACLE_SCRATCH,
 ];
 
@@ -69,8 +73,8 @@ const SVELTE_TESTS = [
 ];
 // The migrator imports the `.svelte` files it wrote, so they compile on import, not by a harness
 const MIGRATOR_SVELTE_TESTS = [
-  'packages/react-migrator/src/svelte/**/*.test.ts',
-  'packages/react-migrator/.ports/*/oracle/svelte/**/*.test.ts',
+  'apps/react-migrator/src/svelte/**/*.test.ts',
+  'apps/react-migrator/.ports/*/oracle/svelte/**/*.test.ts',
 ];
 
 // Everything that compiles Solid JSX, which tsc leaves as `preserve` for the app's Metro to compile
@@ -78,8 +82,9 @@ const MIGRATOR_SVELTE_TESTS = [
 const SOLID_TESTS = [
   'adapters/solid/**/*.test.{ts,tsx}',
   'packages/**/src/solid/**/*.test.{ts,tsx}',
+  'apps/react-migrator/src/solid/**/*.test.{ts,tsx}',
   // The migrator's one scenario for all targets sits under `src/core`, and mounts Solid there too
-  'packages/react-migrator/.ports/*/oracle/solid/**/*.test.ts',
+  'apps/react-migrator/.ports/*/oracle/solid/**/*.test.ts',
 ];
 
 // Without `dev: false` two solid-js builds load and signals never reach the renderer's effects
@@ -273,7 +278,7 @@ const REACT_NATIVE_PLATFORM = {
 };
 
 // A Vue SFC the react-migrator wrote goes through the compile Metro runs, as an app would load it
-const MIGRATOR_PORT_SFC = /\/packages\/react-migrator\/\.ports\/.*\.vue$/;
+const MIGRATOR_PORT_SFC = /\/apps\/react-migrator\/\.ports\/.*\.vue$/;
 const MIGRATOR_VUE_SFC = {
   name: 'vue-sfc-for-react-migrator-ports',
   enforce: 'pre' as const,
@@ -287,7 +292,7 @@ const MIGRATOR_VUE_SFC = {
 
 // A Vue TSX module it wrote gets the JSX pair a vue-tsx app's babel.config.js lists
 const MIGRATOR_PORT_TSX =
-  /\/packages\/react-migrator\/\.ports\/.*\/vue-tsx\/.*\.tsx$/;
+  /\/apps\/react-migrator\/\.ports\/.*\/vue-tsx\/.*\.tsx$/;
 const MIGRATOR_VUE_TSX = babelStep({
   name: 'vue-jsx-for-react-migrator-ports',
   enforce: 'pre',
@@ -459,6 +464,7 @@ export default defineConfig({
           exclude: [
             ...EXCLUDE_ALL,
             ...SVELTE_TESTS,
+            ...MIGRATOR_SVELTE_TESTS,
             ...SOLID_TESTS,
             ...REANIMATED_TESTS,
           ],

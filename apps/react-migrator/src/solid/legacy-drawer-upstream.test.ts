@@ -164,7 +164,7 @@ async function startDrawer() {
   );
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/solid-legacy-drawer-upstream',
+    'apps/react-migrator/.ports/rules/solid-legacy-drawer-upstream',
   );
   const report = portPackage(upstream, out, PORT_TARGET.solid);
   expect(report.entries.filter(entry => entry.status === 'refused')).toEqual(

@@ -23,7 +23,7 @@ it('preserves the gesture when the upstream v3 scroll refresh is removed and res
   );
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/gesture-refresh-upstream',
+    'apps/react-migrator/.ports/rules/gesture-refresh-upstream',
   );
   const report = portPackage(source, out, PORT_TARGET.svelte);
   expect(report.entries.filter(entry => entry.status === 'refused')).toEqual(

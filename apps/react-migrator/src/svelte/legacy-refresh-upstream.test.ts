@@ -35,7 +35,7 @@ vi.mock('react-native/Libraries/Pressability/PressabilityDebug', () => ({
 it('attaches and drops the legacy refresh gesture handler', async () => {
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/legacy-refresh-upstream',
+    'apps/react-migrator/.ports/rules/legacy-refresh-upstream',
   );
   const require = createRequire(import.meta.url);
   const upstream = join(

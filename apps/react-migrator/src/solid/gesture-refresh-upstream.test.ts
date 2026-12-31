@@ -24,7 +24,7 @@ it('propagates, drops and restores block on upstream v3 scroll refresh control',
   );
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/solid-gesture-refresh-v3-runtime',
+    'apps/react-migrator/.ports/rules/solid-gesture-refresh-v3-runtime',
   );
   const report = portPackage(upstream, out, PORT_TARGET.solid);
   expect(report.entries.filter(entry => entry.status === 'refused')).toEqual(

@@ -15,7 +15,7 @@ const upstream = join(
 );
 const out = join(
   process.cwd(),
-  'packages/react-migrator/.ports/rules/solid-ref-callback-oracle',
+  'apps/react-migrator/.ports/rules/solid-ref-callback-oracle',
 );
 portPackage(upstream, out, PORT_TARGET.solid);
 

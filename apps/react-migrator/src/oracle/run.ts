@@ -44,14 +44,14 @@ import type { ITestRoots } from './test-sources.ts';
 import { addedErrors, moduleFiles, typecheckPort } from './typecheck.ts';
 
 const REPO = fileURLToPath(new URL('../../../..', import.meta.url));
-const PORTS = join(REPO, 'packages/react-migrator/.ports');
+const PORTS = join(REPO, 'apps/react-migrator/.ports');
 const SEAM_MODULE = join(
   REPO,
-  'packages/react-migrator/src/oracle/native-seam.ts',
+  'apps/react-migrator/src/oracle/native-seam.ts',
 );
 const VITEST = join(REPO, 'node_modules/.bin/vitest');
 // Kept out of `src`, so neither vitest nor tsc meets a scenario in place
-const SCENARIOS = join(REPO, 'packages/react-migrator/scenarios');
+const SCENARIOS = join(REPO, 'apps/react-migrator/scenarios');
 const UPSTREAM_RUN = 'upstream';
 // Upstream's `react-native` is the one a React port gets from its adapter
 const REACT_ADAPTER = '@symbiote-native/react';

@@ -192,7 +192,7 @@ it.each([PORT_TARGET.vueSfc, PORT_TARGET.vueTsx] as const)(
   async target => {
     const out = join(
       process.cwd(),
-      `packages/react-migrator/.ports/vue-legacy-drawer-upstream/${target}`,
+      `apps/react-migrator/.ports/vue-legacy-drawer-upstream/${target}`,
     );
     const require = createRequire(import.meta.url);
     const upstream = join(
@@ -260,7 +260,7 @@ it.each([PORT_TARGET.vueSfc, PORT_TARGET.vueTsx] as const)(
   async target => {
     const out = join(
       process.cwd(),
-      `packages/react-migrator/.ports/vue-legacy-drawer-upstream/${target}`,
+      `apps/react-migrator/.ports/vue-legacy-drawer-upstream/${target}`,
     );
     const require = createRequire(import.meta.url);
     const upstream = join(

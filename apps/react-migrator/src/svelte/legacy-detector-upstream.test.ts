@@ -74,7 +74,7 @@ vi.mock('react-native/Libraries/Pressability/PressabilityDebug', () => ({
 it('attaches the upstream animated detector to its child and drops the handler', async () => {
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/legacy-detector-upstream',
+    'apps/react-migrator/.ports/rules/legacy-detector-upstream',
   );
   const require = createRequire(import.meta.url);
   const upstream = join(

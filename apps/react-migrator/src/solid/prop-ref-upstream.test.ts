@@ -23,7 +23,7 @@ it('delivers the committed native button node to Solid callback and signal sette
   );
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/solid-prop-ref-upstream',
+    'apps/react-migrator/.ports/rules/solid-prop-ref-upstream',
   );
   const report = portPackage(upstream, out, PORT_TARGET.solid);
   expect(report.entries.filter(entry => entry.status === 'refused')).toEqual(

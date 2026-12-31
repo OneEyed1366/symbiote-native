@@ -159,7 +159,7 @@ function expectDrawerStylesAndProps(fabric: IDrawerFabric) {
 async function startDrawerScenario() {
   const out = join(
     process.cwd(),
-    'packages/react-migrator/.ports/rules/legacy-drawer-upstream',
+    'apps/react-migrator/.ports/rules/legacy-drawer-upstream',
   );
   const require = createRequire(import.meta.url);
   const upstream = join(

@@ -5,7 +5,7 @@ import { publishablePackageEntries } from './lib/publishable-packages.mjs';
 
 const PORT_TEMPLATES = path.resolve(
   import.meta.dirname,
-  '../packages/react-migrator/src/port/svelte/runtime',
+  '../apps/react-migrator/src/port/svelte/runtime',
 );
 
 // `emit-svelte-declarations.mjs` needs the same file list to check every copied component

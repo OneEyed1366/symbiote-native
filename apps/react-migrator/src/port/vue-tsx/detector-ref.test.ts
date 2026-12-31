@@ -56,7 +56,7 @@ function detector(target: (typeof targets)[number], withHook: boolean) {
     }
   `,
     );
-  // Vitest matches the port transform by `/packages/react-migrator/.ports/.../<target>/`
+  // Vitest matches the port transform by `/apps/react-migrator/.ports/.../<target>/`
   const output = join(root, 'out');
   return portPackage(source, output, target);
 }

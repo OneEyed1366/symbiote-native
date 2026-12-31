@@ -31,7 +31,7 @@ vi.mock('react-native/Libraries/Utilities/codegenNativeComponent', () => ({
 it('dispatches the generated keyboard command and registers its nested animated host', async () => {
   const fixture = join(
     process.cwd(),
-    'packages/react-migrator/src/port/fixtures/keyboard-runtime',
+    'apps/react-migrator/src/port/fixtures/keyboard-runtime',
   );
   const source = (name: string) =>
     readFileSync(join(fixture, `${name}.ts.txt`), 'utf8');
