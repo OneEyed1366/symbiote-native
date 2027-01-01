@@ -5,9 +5,9 @@ import {
   createContext,
 } from 'solid-js';
 import type { JSX } from 'solid-js';
-import { isToken } from './children';
+import { isToken } from '@symbiote-native/engine/port-runtime';
 
-export { ChildToken, isToken } from './children';
+export { ChildToken, isToken } from '@symbiote-native/engine/port-runtime';
 
 export const READING = createContext(false);
 

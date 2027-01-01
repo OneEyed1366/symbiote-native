@@ -1,7 +1,7 @@
 import { createMemo, getOwner, runWithOwner } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import { isSymbioteNode } from '@symbiote-native/engine';
-import { CHILD_ITEMS } from './children';
+import { CHILD_ITEMS } from '@symbiote-native/engine/port-runtime';
 import { drawContent } from './kept-element';
 
 function isContent(value: unknown): value is JSX.Element {

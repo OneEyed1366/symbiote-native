@@ -1,7 +1,7 @@
-import { Children } from './children';
+import { Children } from '@symbiote-native/engine/port-runtime';
 import { DrawNode } from './draw-node';
-import { cloneElement } from './children';
-import { drawData } from './ported-component';
+import { cloneElement } from '@symbiote-native/engine/port-runtime';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import { StyleSheet } from '@symbiote-native/solid';
 export const childrenWithOverriddenStyle = (

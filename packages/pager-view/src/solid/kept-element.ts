@@ -7,10 +7,10 @@ import { createElement, insert, spread } from '@symbiote-native/solid/renderer';
 import { hostInstance } from '@symbiote-native/solid';
 import { asChild } from './ported-props';
 import { readChildren, withoutTokens } from './child-token';
-import { indexDrawnChildren } from './children';
+import { indexDrawnChildren } from '@symbiote-native/engine/port-runtime';
 import { narrowRef } from '@symbiote-native/engine/port-runtime';
-import { isDrawnElement } from './ported-component';
-import type { IDrawing, IDrawn } from './ported-component';
+import { isDrawnElement } from '@symbiote-native/engine/port-runtime';
+import type { IDrawing, IDrawn } from '@symbiote-native/engine/port-runtime';
 
 const isComponent = (type: unknown): type is (props: object) => JSX.Element =>
   typeof type === 'function';
