@@ -1,6 +1,6 @@
-import { PortedChild } from './ported-props';
-import { PortedElement } from './ported-element';
-import { PortedHeadless } from './ported-headless';
+import { PortedChild } from '@symbiote-native/angular/port-runtime';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { PortedHeadless } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   Input,

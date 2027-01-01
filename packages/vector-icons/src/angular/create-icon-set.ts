@@ -1,6 +1,6 @@
-import { createState } from './create-state';
-import { runEffect } from './effect';
-import { textComponent } from './text-component';
+import { createState } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
+import { textComponent } from '@symbiote-native/angular/port-runtime';
 import type { Ref } from 'react';
 import { type TextProps as _TextProps } from 'react-native';
 import { Platform } from '@symbiote-native/angular';

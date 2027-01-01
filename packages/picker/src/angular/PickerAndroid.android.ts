@@ -1,8 +1,8 @@
-import { PortedChild } from './ported-props';
-import { PortedElement } from './ported-element';
-import { childElements } from './ported-props';
-import { createState } from './create-state';
-import { runEffect } from './effect';
+import { PortedChild } from '@symbiote-native/angular/port-runtime';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { childElements } from '@symbiote-native/angular/port-runtime';
+import { createState } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   Input,
