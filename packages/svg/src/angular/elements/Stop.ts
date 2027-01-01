@@ -1,5 +1,5 @@
 import { PortedChild } from '../ported-props';
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { PortedHeadless } from '../ported-headless';
 import {
   Component,

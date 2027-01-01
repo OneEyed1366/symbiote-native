@@ -1,4 +1,4 @@
-export { drawData } from './ported-component';
+export { drawData } from '@symbiote-native/engine/port-runtime';
 
 export {
   inlineStyles,

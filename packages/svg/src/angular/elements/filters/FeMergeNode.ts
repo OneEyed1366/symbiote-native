@@ -1,5 +1,5 @@
 import { KeptComponent } from '../../kept-component';
-import { PortedComponent } from '../../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { Component, Input, NO_ERRORS_SCHEMA } from '@angular/core';
 import { DescriptorOutlet } from '@symbiote-native/angular';
 import FilterPrimitive from './FilterPrimitive';

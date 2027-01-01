@@ -13,9 +13,9 @@ import type {
   OnInit,
   SimpleChanges,
 } from '@angular/core';
-import { ChildToken } from './children';
+import { ChildToken } from '@symbiote-native/engine/port-runtime';
 import { drawnDescriptor } from './drawn-descriptor';
-import type { IDrawing, IDrawn } from './ported-component';
+import type { IDrawing, IDrawn } from '@symbiote-native/engine/port-runtime';
 import { PortedChild, withChanges } from './ported-props';
 
 const CHILDREN_KEY = 'children';

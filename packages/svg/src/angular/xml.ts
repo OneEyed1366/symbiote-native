@@ -1,8 +1,8 @@
 import { KeptComponent } from './kept-component';
-import { PortedComponent } from './ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { PortedElement } from './ported-element';
 import { createState } from './create-state';
-import { drawData } from './ported-component';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import { runEffect } from './effect';
 import { shownValue } from './drawn-descriptor';
 import {
