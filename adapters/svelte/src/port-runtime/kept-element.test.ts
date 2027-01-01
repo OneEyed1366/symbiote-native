@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
-import { portSource } from '../../rules-harness';
+import { portSource } from '../../../../apps/react-migrator/src/port/rules-harness';
 import {
   copyStatics,
   PortedComponent,
 } from '@symbiote-native/engine/port-runtime';
-import { PORT_TARGET } from '../../targets';
+import { PORT_TARGET } from '../../../../apps/react-migrator/src/port/targets';
 import { mergeProps } from './merge-props';
 
 const source = {
