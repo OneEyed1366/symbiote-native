@@ -1,5 +1,5 @@
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractText from '../lib/extract/extractText';
 import extractProps, { propsAndStyles } from '../lib/extract/extractProps';

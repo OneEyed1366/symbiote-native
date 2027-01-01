@@ -1,5 +1,5 @@
-import { asChild } from './ported-props';
-import { runEffect } from './effect';
+import { asChild } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, splitProps } from 'solid-js';
 import { ANDROID_DISPLAY, ANDROID_MODE } from '../core/constants';
 import type { AndroidNativeProps } from '../core/types';

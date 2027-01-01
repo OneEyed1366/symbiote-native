@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractGradient from '../lib/extract/extractGradient';
 import type { NumberProp, TransformProps, Units } from '../../core/lib/extract/types';

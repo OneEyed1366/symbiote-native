@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import { type NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
 import FilterPrimitive from './FilterPrimitive';

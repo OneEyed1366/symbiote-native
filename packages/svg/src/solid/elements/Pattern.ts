@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractTransform from '../../core/lib/extract/extractTransform';
 import extractViewBox from '../../core/lib/extract/extractViewBox';

@@ -1,5 +1,5 @@
-import { asChild } from './ported-props';
-import { runEffect } from './effect';
+import { asChild } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { Platform } from "@symbiote-native/solid";
 import type { BaseProps } from '../core/types';
 const DateTimePicker = (props: BaseProps) => {

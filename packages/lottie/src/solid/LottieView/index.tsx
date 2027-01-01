@@ -1,5 +1,5 @@
-import { NativeView } from '../native-view';
-import { runEffect } from '../effect';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { splitProps } from 'solid-js';
 import { processColor } from "@symbiote-native/solid";
 import type { INativeSyntheticEvent as NativeSyntheticEvent, IStyleProp as StyleProp, IViewStyle as ViewStyle } from "@symbiote-native/solid";

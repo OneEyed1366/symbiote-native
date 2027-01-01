@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import type { IColorValue as ColorValue } from '@symbiote-native/solid';
 import { type NumberArray, type NumberProp } from '../../../core/lib/extract/types';
 import FeFlood from './FeFlood';

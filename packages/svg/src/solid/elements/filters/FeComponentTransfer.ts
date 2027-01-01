@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import FilterPrimitive from './FilterPrimitive';
 import { warnUnimplementedFilter } from '../../../core/lib/util';

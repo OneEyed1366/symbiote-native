@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
 import { type NativeMethods } from 'react-native';
 import '../../fabric/FeColorMatrixNativeComponent';
 import {

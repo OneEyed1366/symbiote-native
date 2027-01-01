@@ -1,6 +1,6 @@
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
-import { keptElement } from './kept-element';
-import { runEffect } from './effect';
+import { keptElement } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, createSignal, splitProps } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import type { ComponentProps } from 'react';
