@@ -1,4 +1,4 @@
-import { NativeView } from './native-view';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
 import { createMemo, splitProps } from 'solid-js';
 import type { Edge, EdgeMode, EdgeRecord, NativeSafeAreaViewProps } from './SafeArea.types';
 import './specs/NativeSafeAreaView';
@@ -9,8 +9,9 @@ const defaultEdges: Record<Edge, EdgeMode> = {
   bottom: 'additive',
   right: 'additive'
 };
-export type SafeAreaViewProps = NativeSafeAreaViewProps;
-export const SafeAreaView = (_props: SafeAreaViewProps) => {
+type ISafeAreaViewProps = NativeSafeAreaViewProps;
+export type { ISafeAreaViewProps as SafeAreaViewProps };
+export const SafeAreaView = (_props: ISafeAreaViewProps) => {
   const [, props] = splitProps(_props, ["edges"]);
   const nativeEdges = createMemo(() => {
     if (_props.edges == null) {

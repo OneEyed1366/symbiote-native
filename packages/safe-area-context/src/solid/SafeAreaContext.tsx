@@ -1,5 +1,5 @@
-import { NativeView } from './native-view';
-import { createContextBridge } from './context-bridge';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
+import { createContextBridge } from '@symbiote-native/solid/port-runtime';
 import { createMemo, createSignal, splitProps } from 'solid-js';
 import type { Accessor, Component } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
@@ -12,24 +12,29 @@ import type { CornerAdaptation, CornerAdaptedInsets, EdgeInsets, InsetChangedEve
 export const SafeAreaInsetsContext = createContextBridge<EdgeInsets | null>("SafeAreaInsetsContext", null);
 export const SafeAreaFrameContext = createContextBridge<Rect | null>("SafeAreaFrameContext", null);
 export const SafeAreaCornerAdaptedInsetsContext = createContextBridge<CornerAdaptedInsets | null>("SafeAreaCornerAdaptedInsetsContext", null);
-export interface SafeAreaProviderProps extends ViewProps {
+type ISafeAreaProviderProps = ViewProps & {
   children?: JSX.Element;
   initialMetrics?: Metrics | null;
   initialSafeAreaInsets?: EdgeInsets | null;
-}
-export const SafeAreaProvider = (props: SafeAreaProviderProps) => {
+};
+export const SafeAreaProvider = (props: ISafeAreaProviderProps) => {
   const [, others] = splitProps(props, ["initialMetrics", "initialSafeAreaInsets", "style", "children"]);
   const parentInsets = useParentSafeAreaInsets();
   const parentFrame = useParentSafeAreaFrame();
   const parentCornerInsets = SafeAreaCornerAdaptedInsetsContext.read();
   const [insets, setInsets] = createSignal<EdgeInsets | null>(props.initialMetrics?.insets ?? props.initialSafeAreaInsets ?? parentInsets() ?? null);
-  const [cornerInsets, setCornerInsets] = createSignal<CornerAdaptedInsets | null>(props.initialMetrics ? {
-    vertical: props.initialMetrics.verticalCornerAdaptedInsets ?? props.initialMetrics.insets,
-    horizontal: props.initialMetrics.horizontalCornerAdaptedInsets ?? props.initialMetrics.insets
-  } : props.initialSafeAreaInsets ? {
-    vertical: props.initialSafeAreaInsets,
-    horizontal: props.initialSafeAreaInsets
-  } : parentCornerInsets());
+  const initialCornerInsets = () => {
+    if (props.initialMetrics) return {
+      vertical: props.initialMetrics.verticalCornerAdaptedInsets ?? props.initialMetrics.insets,
+      horizontal: props.initialMetrics.horizontalCornerAdaptedInsets ?? props.initialMetrics.insets
+    };
+    if (props.initialSafeAreaInsets) return {
+      vertical: props.initialSafeAreaInsets,
+      horizontal: props.initialSafeAreaInsets
+    };
+    return parentCornerInsets();
+  };
+  const [cornerInsets, setCornerInsets] = createSignal<CornerAdaptedInsets | null>(initialCornerInsets());
   const [frame, setFrame] = createSignal<Rect>(props.initialMetrics?.frame ?? parentFrame() ?? {
     x: 0,
     y: 0,
@@ -48,9 +53,8 @@ export const SafeAreaProvider = (props: SafeAreaProviderProps) => {
     setFrame(curFrame => {
       if (nextFrame && (nextFrame.height !== curFrame.height || nextFrame.width !== curFrame.width || nextFrame.x !== curFrame.x || nextFrame.y !== curFrame.y)) {
         return nextFrame;
-      } else {
-        return curFrame;
       }
+      return curFrame;
     });
     setInsets(curInsets => pickInsets(curInsets, nextInsets));
     setCornerInsets(curInsets => {
@@ -67,28 +71,28 @@ export const SafeAreaProvider = (props: SafeAreaProviderProps) => {
   };
   const cornerInsetsValue = createMemo(() => {
     const _insets = insets();
-    return cornerInsets() ?? (_insets != null ? {
+    return cornerInsets() ?? (_insets == null ? null : {
       vertical: _insets,
       horizontal: _insets
-    } : null);
+    });
   });
   return <NativeView view={NativeSafeAreaProvider} style={[styles.fill, props.style]} onInsetsChange={onInsetsChange} {...others}>
-      {insets() != null ? <SafeAreaFrameContext.Provider value={() => frame()}>
+      {insets() == null ? null : <SafeAreaFrameContext.Provider value={() => frame()}>
           <SafeAreaInsetsContext.Provider value={() => insets()}>
             <SafeAreaCornerAdaptedInsetsContext.Provider value={() => cornerInsetsValue()}>
               {props.children}
             </SafeAreaCornerAdaptedInsetsContext.Provider>
           </SafeAreaInsetsContext.Provider>
-        </SafeAreaFrameContext.Provider> : null}
+        </SafeAreaFrameContext.Provider>}
     </NativeView>;
 };
-export interface SafeAreaListenerProps extends ViewProps {
+type ISafeAreaListenerProps = ViewProps & {
   onChange: (data: {
     insets: EdgeInsets;
     frame: Rect;
   }) => void;
-}
-export const SafeAreaListener = (props: SafeAreaListenerProps) => {
+};
+export const SafeAreaListener = (props: ISafeAreaListenerProps) => {
   const [, others] = splitProps(props, ["onChange", "style", "children"]);
   return <NativeView view={NativeSafeAreaProvider} {...others} style={[styles.fill, props.style]} onInsetsChange={(e: Parameters<NonNullable<_NativeSafeAreaProviderProps["onInsetsChange"]>>[0]) => {
     props.onChange({
@@ -100,11 +104,11 @@ export const SafeAreaListener = (props: SafeAreaListenerProps) => {
     </NativeView>;
 };
 function pickInsets(curInsets: EdgeInsets | null, nextInsets: EdgeInsets): EdgeInsets {
-  if (!curInsets || nextInsets.bottom !== curInsets.bottom || nextInsets.left !== curInsets.left || nextInsets.right !== curInsets.right || nextInsets.top !== curInsets.top) {
-    return nextInsets;
-  } else {
-    return curInsets;
-  }
+  if (curInsets === null) return nextInsets;
+  const verticalChanged = nextInsets.bottom !== curInsets.bottom || nextInsets.top !== curInsets.top;
+  const horizontalChanged = nextInsets.left !== curInsets.left || nextInsets.right !== curInsets.right;
+  if (verticalChanged || horizontalChanged) return nextInsets;
+  return curInsets;
 }
 const styles = StyleSheet.create({
   fill: {
@@ -120,10 +124,10 @@ function useParentSafeAreaFrame(): Accessor<Rect | null> {
   return createMemo((): Rect | null => _SafeAreaFrameContext());
 }
 const NO_INSETS_ERROR = 'No safe area value available. Make sure you are rendering `<SafeAreaProvider>` at the top of your app.';
-export interface UseSafeAreaInsetsOptions {
+type IUseSafeAreaInsetsOptions = {
   cornerAdaptation?: CornerAdaptation;
-}
-export function useSafeAreaInsets(options?: UseSafeAreaInsetsOptions): Accessor<EdgeInsets> {
+};
+export function useSafeAreaInsets(options?: IUseSafeAreaInsetsOptions): Accessor<EdgeInsets> {
   const _SafeAreaInsetsContext2 = SafeAreaInsetsContext.read();
   const _SafeAreaCornerAdaptedInsetsContext = SafeAreaCornerAdaptedInsetsContext.read();
   return createMemo((): EdgeInsets => {
@@ -147,10 +151,10 @@ export function useSafeAreaFrame(): Accessor<Rect> {
     return frame;
   });
 }
-export type WithSafeAreaInsetsProps = {
+type IWithSafeAreaInsetsProps = {
   insets: EdgeInsets;
 };
-export function withSafeAreaInsets<T>(WrappedComponent: Component<(T | T) & WithSafeAreaInsetsProps>): Component<T & {}> {
+export function withSafeAreaInsets<T>(WrappedComponent: Component<(T | T) & IWithSafeAreaInsetsProps>): Component<T & NonNullable<unknown>> {
   return props => {
     const insets = useSafeAreaInsets();
     return <WrappedComponent {...props} insets={insets()} />;
@@ -162,3 +166,5 @@ export function useSafeArea(): Accessor<EdgeInsets> {
 }
 export const SafeAreaConsumer = SafeAreaInsetsContext.Consumer;
 export const SafeAreaContext = SafeAreaInsetsContext;
+
+export type { ISafeAreaProviderProps as SafeAreaProviderProps, ISafeAreaListenerProps as SafeAreaListenerProps, IUseSafeAreaInsetsOptions as UseSafeAreaInsetsOptions, IWithSafeAreaInsetsProps as WithSafeAreaInsetsProps };

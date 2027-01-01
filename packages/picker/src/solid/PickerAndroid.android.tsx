@@ -1,6 +1,6 @@
-import { NativeView } from './native-view';
-import { childElements } from './ported-props';
-import { runEffect } from './effect';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
+import { childElements } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, createSignal } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import { findNodeHandle, processColor, UIManager } from "@symbiote-native/solid";

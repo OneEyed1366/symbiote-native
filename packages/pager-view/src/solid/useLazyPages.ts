@@ -1,8 +1,8 @@
 import { Children } from '@symbiote-native/engine/port-runtime';
-import { DrawNode } from './draw-node';
+import { DrawNode } from '@symbiote-native/solid/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { isValidElement } from '@symbiote-native/engine/port-runtime';
-import { runEffect } from './effect';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';

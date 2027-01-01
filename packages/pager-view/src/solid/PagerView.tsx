@@ -1,6 +1,6 @@
 import { deduceLayoutDirection as resolveLayoutDirection } from '../core/utils';
-import { NativeView } from './native-view';
-import { runEffect } from './effect';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, splitProps } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import type React from "react";

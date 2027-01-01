@@ -1,4 +1,4 @@
-import { asChild } from './ported-props';
+import { asChild } from '@symbiote-native/solid/port-runtime';
 import { splitProps } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import { Platform } from "@symbiote-native/solid";

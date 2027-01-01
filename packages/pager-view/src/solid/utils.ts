@@ -1,5 +1,5 @@
 import { Children } from '@symbiote-native/engine/port-runtime';
-import { DrawNode } from './draw-node';
+import { DrawNode } from '@symbiote-native/solid/port-runtime';
 import { cloneElement } from '@symbiote-native/engine/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
