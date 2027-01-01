@@ -2,6 +2,7 @@ import { Children } from '@symbiote-native/engine/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { TemplateRef } from '@angular/core';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
+import { resolveTextChildren } from '../../../core/lib/extract/resolveTextChildren';
 import { pickNotNil } from '../../../core/lib/util';
 import type { NumberArray, NumberProp } from '../../../core/lib/extract/types';
 const fontRegExp =
@@ -107,7 +108,7 @@ export function setTSpan(
 ) {
   TSpan = TSpanImplementation;
 }
-export type TextChild =
+type ITextChild =
   | (
       | undefined
       | string
@@ -120,46 +121,31 @@ export type TextChild =
           children?: unknown;
         }
     )
-  | TextChild[];
-function getChild(child: TextChild) {
-  if (typeof child === 'string' || typeof child === 'number') {
-    return drawData({
+  | ITextChild[];
+const textChildrenOptions = {
+  count: Children.count,
+  map: Children.map,
+  wrapText: (text: string) =>
+    drawData({
       type: TSpan,
       props: {},
-      children: String(child),
-    });
-  }
-  return child;
-}
-function resolveTextChildren(children: TextChild, container: boolean) {
-  if (typeof children === 'string' || typeof children === 'number') {
-    if (!container) {
-      return null;
-    }
-    return drawData({
-      type: TSpan,
-      props: {},
-      children: String(children),
-    });
-  }
-  if (Children.count(children) > 1 || Array.isArray(children)) {
-    return Children.map(children, getChild);
-  }
-  return children;
-}
-export type TextProps = {
+      children: text,
+    }),
+};
+export type ITextProps = {
   x?: NumberArray;
   y?: NumberArray;
   dx?: NumberArray;
   dy?: NumberArray;
   rotate?: NumberArray;
-  children?: TextChild;
+  children?: ITextChild;
   inlineSize?: NumberProp;
   baselineShift?: NumberProp;
   verticalAlign?: NumberProp;
   alignmentBaseline?: string;
 } & IFontProps;
-export default function extractText(props: TextProps, container: boolean) {
+export type { ITextChild as TextChild, ITextProps as TextProps };
+export default function extractText(props: ITextProps, container: boolean) {
   const {
     x,
     y,
@@ -172,7 +158,11 @@ export default function extractText(props: TextProps, container: boolean) {
     verticalAlign,
     alignmentBaseline,
   } = props;
-  const textChildren = resolveTextChildren(children, container);
+  const textChildren = resolveTextChildren(
+    children,
+    container,
+    textChildrenOptions,
+  );
   return {
     content: textChildren === null ? String(children) : null,
     children: textChildren,

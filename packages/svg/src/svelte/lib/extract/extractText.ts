@@ -2,6 +2,7 @@ import { Children } from '@symbiote-native/engine/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import type { Snippet } from 'svelte';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
+import { resolveTextChildren } from '../../../core/lib/extract/resolveTextChildren';
 import { pickNotNil } from '../../../core/lib/util';
 import type { NumberArray, NumberProp } from '../../../core/lib/extract/types';
 const fontRegExp =
@@ -121,32 +122,16 @@ export type TextChild =
         }
     )
   | TextChild[];
-function getChild(child: TextChild) {
-  if (typeof child === 'string' || typeof child === 'number') {
-    return drawData({
+const textChildrenOptions = {
+  count: Children.count,
+  map: Children.map,
+  wrapText: (text: string) =>
+    drawData({
       type: TSpan,
       props: {},
-      children: String(child),
-    });
-  }
-  return child;
-}
-function resolveTextChildren(children: TextChild, container: boolean) {
-  if (typeof children === 'string' || typeof children === 'number') {
-    if (!container) {
-      return null;
-    }
-    return drawData({
-      type: TSpan,
-      props: {},
-      children: String(children),
-    });
-  }
-  if (Children.count(children) > 1 || Array.isArray(children)) {
-    return Children.map(children, getChild);
-  }
-  return children;
-}
+      children: text,
+    }),
+};
 export type TextProps = {
   x?: NumberArray;
   y?: NumberArray;
@@ -172,7 +157,11 @@ export default function extractText(props: TextProps, container: boolean) {
     verticalAlign,
     alignmentBaseline,
   } = props;
-  const textChildren = resolveTextChildren(children, container);
+  const textChildren = resolveTextChildren(
+    children,
+    container,
+    textChildrenOptions,
+  );
   return {
     content: textChildren === null ? String(children) : null,
     children: textChildren,

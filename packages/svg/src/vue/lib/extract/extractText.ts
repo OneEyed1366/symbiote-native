@@ -2,6 +2,7 @@ import { Children } from '@symbiote-native/vue/port-runtime';
 import { h } from '@vue/runtime-core';
 import type { VNode } from '@vue/runtime-core';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
+import { resolveTextChildren } from '../../../core/lib/extract/resolveTextChildren';
 import { pickNotNil } from '../../../core/lib/util';
 import type { NumberArray, NumberProp } from '../../../core/lib/extract/types';
 const fontRegExp =
@@ -116,36 +117,18 @@ export type TextChild =
       | VNode
     )
   | TextChild[];
-function getChild(child: TextChild) {
-  if (typeof child === 'string' || typeof child === 'number') {
-    return h(
+const textChildrenOptions = {
+  count: Children.count,
+  map: Children.map,
+  wrapText: (text: string) =>
+    h(
       TSpan,
       {},
       {
-        default: () => [String(child)],
+        default: () => [text],
       },
-    );
-  }
-  return child;
-}
-function resolveTextChildren(children: TextChild, container: boolean) {
-  if (typeof children === 'string' || typeof children === 'number') {
-    if (!container) {
-      return null;
-    }
-    return h(
-      TSpan,
-      {},
-      {
-        default: () => [String(children)],
-      },
-    );
-  }
-  if (Children.count(children) > 1 || Array.isArray(children)) {
-    return Children.map(children, getChild);
-  }
-  return children;
-}
+    ),
+};
 export type TextProps = {
   x?: NumberArray;
   y?: NumberArray;
@@ -171,7 +154,11 @@ export default function extractText(props: TextProps, container: boolean) {
     verticalAlign,
     alignmentBaseline,
   } = props;
-  const textChildren = resolveTextChildren(children, container);
+  const textChildren = resolveTextChildren(
+    children,
+    container,
+    textChildrenOptions,
+  );
   return {
     content: textChildren === null ? String(children) : null,
     children: textChildren,

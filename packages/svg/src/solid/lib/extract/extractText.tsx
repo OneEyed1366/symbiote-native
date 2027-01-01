@@ -1,6 +1,7 @@
 import { Children } from '@symbiote-native/engine/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
+import { resolveTextChildren } from '../../../core/lib/extract/resolveTextChildren';
 import { pickNotNil } from '../../../core/lib/util';
 import type { NumberArray, NumberProp } from '../../../core/lib/extract/types';
 const fontRegExp = /^\s*((?:(?:normal|bold|italic)\s+)*)(?:(\d+(?:\.\d+)?(?:%|px|em|pt|pc|mm|cm|in]))*(?:\s*\/.*?)?\s+)?\s*"?([^"]*)/i;
@@ -101,24 +102,11 @@ export function setTSpan(TSpanImplementation: import("solid-js").Component<objec
   TSpan = TSpanImplementation;
 }
 export type TextChild = (undefined | string | number | import("solid-js").Component<object> | JSX.Element) | TextChild[];
-function getChild(child: TextChild) {
-  if (typeof child === 'string' || typeof child === 'number') {
-    return <TSpan>{String(child)}</TSpan>;
-  }
-  return child;
-}
-function resolveTextChildren(children: TextChild, container: boolean) {
-  if (typeof children === 'string' || typeof children === 'number') {
-    if (!container) {
-      return null;
-    }
-    return <TSpan>{String(children)}</TSpan>;
-  }
-  if (Children.count(children) > 1 || Array.isArray(children)) {
-    return Children.map(children, getChild);
-  }
-  return children;
-}
+const textChildrenOptions = {
+  count: Children.count,
+  map: Children.map,
+  wrapText: (text: string) => <TSpan>{text}</TSpan>,
+};
 export type TextProps = {
   x?: NumberArray;
   y?: NumberArray;
@@ -144,7 +132,11 @@ export default function extractText(props: TextProps, container: boolean) {
     verticalAlign,
     alignmentBaseline
   } = props;
-  const textChildren = resolveTextChildren(children, container);
+  const textChildren = resolveTextChildren(
+    children,
+    container,
+    textChildrenOptions,
+  );
   return {
     content: textChildren === null ? String(children) : null,
     children: textChildren,
