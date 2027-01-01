@@ -5,8 +5,8 @@
   import { ChildHandle, ChildToken, currentChildRegistry } from './child-token';
   import DrawnValue from './drawn-value.svelte';
   import { mergeProps } from './merge-props';
-  import { isDrawnElement } from './ported-component';
-  import type { IDrawing } from './ported-component';
+  import { isDrawnElement } from '@symbiote-native/engine/port-runtime';
+  import type { IDrawing } from '@symbiote-native/engine/port-runtime';
   import { openRegistry } from './ported-props.svelte';
 
   type IProps = {

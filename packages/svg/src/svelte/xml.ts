@@ -1,6 +1,6 @@
 import SvgAst from './SvgAst.svelte';
-import { PortedComponent } from './ported-component';
-import { drawData } from './ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from './kept-element';
 import type { Snippet } from 'svelte';
 import type { ComponentProps } from 'react';

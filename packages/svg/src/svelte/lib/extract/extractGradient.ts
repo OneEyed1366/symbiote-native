@@ -1,5 +1,5 @@
-import { Children } from '../../children';
-import { cloneElement } from '../../children';
+import { Children } from '@symbiote-native/engine/port-runtime';
+import { cloneElement } from '@symbiote-native/engine/port-runtime';
 import type { Snippet } from 'svelte';
 import { processColor } from '@symbiote-native/svelte';
 import extractOpacity from '../../../core/lib/extract/extractOpacity';

@@ -2,7 +2,7 @@
 import type { Component } from 'svelte';
 import KeptView from './kept-view.svelte';
 import { mergeProps } from './merge-props';
-import type { IDrawing } from './ported-component';
+import type { IDrawing } from '@symbiote-native/engine/port-runtime';
 
 export function keptElement<TProps extends object>(
   Kept: new (props: TProps) => IDrawing,

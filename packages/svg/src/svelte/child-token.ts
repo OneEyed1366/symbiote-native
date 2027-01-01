@@ -1,10 +1,10 @@
 // Context registry so a Svelte child with no view hands its props to a reading parent
 import { getContext, setContext } from 'svelte';
 import type { Snippet } from 'svelte';
-import { CHILD_ITEMS } from './children';
-import type { ChildToken } from './children';
+import { CHILD_ITEMS } from '@symbiote-native/engine/port-runtime';
+import type { ChildToken } from '@symbiote-native/engine/port-runtime';
 
-export { ChildToken, isToken } from './children';
+export { ChildToken, isToken } from '@symbiote-native/engine/port-runtime';
 
 const REGISTRY_KEY = Symbol('symbiote-child-registry');
 

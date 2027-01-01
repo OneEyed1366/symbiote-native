@@ -1,5 +1,5 @@
-import { Children } from '../../children';
-import { drawData } from '../../ported-component';
+import { Children } from '@symbiote-native/engine/port-runtime';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import type { Snippet } from 'svelte';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
 import { pickNotNil } from '../../../core/lib/util';
