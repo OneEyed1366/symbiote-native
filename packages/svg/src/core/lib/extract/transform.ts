@@ -648,70 +648,37 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsecommaWsp() {
-    var s0, s1, s2, s3, s4;
-
-    s0 = peg$currPos;
-    s1 = [];
-    s2 = peg$parsewsp();
-    if (s2 !== peg$FAILED) {
-      while (s2 !== peg$FAILED) {
-        s1.push(s2);
-        s2 = peg$parsewsp();
+    const first = peg$parsewsp();
+    if (first === peg$FAILED) {
+      const comma = peg$parsecomma();
+      if (comma === peg$FAILED) {
+        return peg$FAILED;
       }
-    } else {
-      s1 = peg$FAILED;
+      const trailing = [];
+      let whitespace = peg$parsewsp();
+      while (whitespace !== peg$FAILED) {
+        trailing.push(whitespace);
+        whitespace = peg$parsewsp();
+      }
+      return [comma, trailing];
     }
-    if (s1 !== peg$FAILED) {
-      s2 = peg$parsecomma();
-      if (s2 === peg$FAILED) {
-        s2 = null;
-      }
-      if (s2 !== peg$FAILED) {
-        s3 = [];
-        s4 = peg$parsewsp();
-        while (s4 !== peg$FAILED) {
-          s3.push(s4);
-          s4 = peg$parsewsp();
-        }
-        if (s3 !== peg$FAILED) {
-          s1 = [s1, s2, s3];
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+    const leading = [first];
+    let whitespace = peg$parsewsp();
+    while (whitespace !== peg$FAILED) {
+      leading.push(whitespace);
+      whitespace = peg$parsewsp();
     }
-    if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
-      s1 = peg$parsecomma();
-      if (s1 !== peg$FAILED) {
-        s2 = [];
-        s3 = peg$parsewsp();
-        while (s3 !== peg$FAILED) {
-          s2.push(s3);
-          s3 = peg$parsewsp();
-        }
-        if (s2 !== peg$FAILED) {
-          s1 = [s1, s2];
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
+    let comma = peg$parsecomma();
+    if (comma === peg$FAILED) {
+      comma = null;
     }
-
-    return s0;
+    const trailing = [];
+    whitespace = peg$parsewsp();
+    while (whitespace !== peg$FAILED) {
+      trailing.push(whitespace);
+      whitespace = peg$parsewsp();
+    }
+    return [leading, comma, trailing];
   }
 
   function peg$parsecomma() {
@@ -744,58 +711,32 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     return s0;
   }
 
+  // Each alternative restores the position before trying the next number form
+  function peg$parseFloatingAlternative(parseBase, build, exponentRequired) {
+    const start = peg$currPos;
+    const base = parseBase();
+    if (base === peg$FAILED) {
+      peg$currPos = start;
+      return peg$FAILED;
+    }
+    let exponent = peg$parseexponent();
+    if (exponent === peg$FAILED) {
+      if (exponentRequired) {
+        peg$currPos = start;
+        return peg$FAILED;
+      }
+      exponent = null;
+    }
+    peg$savedPos = start;
+    return build([base, exponent]);
+  }
+
   function peg$parsefloatingPointConstant() {
-    var s0, s1, s2, s3;
-
-    s0 = peg$currPos;
-    s1 = peg$currPos;
-    s2 = peg$parsefractionalConstant();
-    if (s2 !== peg$FAILED) {
-      s3 = peg$parseexponent();
-      if (s3 === peg$FAILED) {
-        s3 = null;
-      }
-      if (s3 !== peg$FAILED) {
-        s2 = [s2, s3];
-        s1 = s2;
-      } else {
-        peg$currPos = s1;
-        s1 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s1;
-      s1 = peg$FAILED;
+    const fraction = peg$parseFloatingAlternative(peg$parsefractionalConstant, peg$c31, false);
+    if (fraction === peg$FAILED) {
+      return peg$parseFloatingAlternative(peg$parsedigitSequence, peg$c32, true);
     }
-    if (s1 !== peg$FAILED) {
-      peg$savedPos = s0;
-      s1 = peg$c31(s1);
-    }
-    s0 = s1;
-    if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
-      s1 = peg$currPos;
-      s2 = peg$parsedigitSequence();
-      if (s2 !== peg$FAILED) {
-        s3 = peg$parseexponent();
-        if (s3 !== peg$FAILED) {
-          s2 = [s2, s3];
-          s1 = s2;
-        } else {
-          peg$currPos = s1;
-          s1 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s1;
-        s1 = peg$FAILED;
-      }
-      if (s1 !== peg$FAILED) {
-        peg$savedPos = s0;
-        s1 = peg$c32(s1);
-      }
-      s0 = s1;
-    }
-
-    return s0;
+    return fraction;
   }
 
   function peg$parsefractionalConstant() {
