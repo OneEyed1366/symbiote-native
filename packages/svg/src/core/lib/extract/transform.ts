@@ -588,10 +588,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   // Keep the signed alternatives separate so each can restore its start position
   function peg$parseSignedNumber(parseConstant, build) {
     const start = peg$currPos;
-    let sign = peg$parsesign();
-    if (sign === peg$FAILED) {
-      sign = null;
-    }
+    const sign = peg$optionalSign();
     const digits = parseConstant();
     if (digits === peg$FAILED) {
       peg$currPos = start;
@@ -739,123 +736,60 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     return fraction;
   }
 
+  // Keep fractional alternatives separate to restore their input position on failure
   function peg$parsefractionalConstant() {
-    var s0, s1, s2, s3;
-
     peg$silentFails++;
-    s0 = peg$currPos;
-    s1 = peg$parsedigitSequence();
-    if (s1 === peg$FAILED) {
-      s1 = null;
+    const start = peg$currPos;
+    let leading = peg$parsedigitSequence();
+    if (leading === peg$FAILED) {
+      leading = null;
     }
-    if (s1 !== peg$FAILED) {
-      if (input.charCodeAt(peg$currPos) === 46) {
-        s2 = peg$c34;
-        peg$currPos++;
-      } else {
-        s2 = peg$FAILED;
-        if (peg$silentFails === 0) {
-          peg$fail(peg$c35);
-        }
-      }
-      if (s2 !== peg$FAILED) {
-        s3 = peg$parsedigitSequence();
-        if (s3 !== peg$FAILED) {
-          peg$savedPos = s0;
-          s1 = peg$c36(s1, s3);
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
-    }
-    if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
-      s1 = peg$parsedigitSequence();
-      if (s1 !== peg$FAILED) {
-        if (input.charCodeAt(peg$currPos) === 46) {
-          s2 = peg$c34;
-          peg$currPos++;
-        } else {
-          s2 = peg$FAILED;
-          if (peg$silentFails === 0) {
-            peg$fail(peg$c35);
-          }
-        }
-        if (s2 !== peg$FAILED) {
-          peg$savedPos = s0;
-          s1 = peg$c32(s1);
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
+    if (peg$readLiteral(peg$c34, peg$c35)) {
+      const trailing = peg$parsedigitSequence();
+      if (trailing !== peg$FAILED) {
+        peg$savedPos = start;
+        peg$silentFails--;
+        return peg$c36(leading, trailing);
       }
     }
+    peg$currPos = start;
+    leading = peg$parsedigitSequence();
+    if (leading !== peg$FAILED && peg$readLiteral(peg$c34, peg$c35)) {
+      peg$savedPos = start;
+      peg$silentFails--;
+      return peg$c32(leading);
+    }
+    peg$currPos = start;
     peg$silentFails--;
-    if (s0 === peg$FAILED) {
-      s1 = peg$FAILED;
-      if (peg$silentFails === 0) {
-        peg$fail(peg$c33);
-      }
+    if (peg$silentFails === 0) {
+      peg$fail(peg$c33);
     }
-
-    return s0;
+    return peg$FAILED;
   }
 
   function peg$parseexponent() {
-    var s0, s1, s2, s3, s4;
-
-    s0 = peg$currPos;
-    s1 = peg$currPos;
-    if (peg$c37.test(input.charAt(peg$currPos))) {
-      s2 = input.charAt(peg$currPos);
-      peg$currPos++;
-    } else {
-      s2 = peg$FAILED;
+    const start = peg$currPos;
+    const marker = input.charAt(peg$currPos);
+    if (!peg$c37.test(marker)) {
       if (peg$silentFails === 0) {
         peg$fail(peg$c38);
       }
+      return peg$FAILED;
     }
-    if (s2 !== peg$FAILED) {
-      s3 = peg$parsesign();
-      if (s3 === peg$FAILED) {
-        s3 = null;
-      }
-      if (s3 !== peg$FAILED) {
-        s4 = peg$parsedigitSequence();
-        if (s4 !== peg$FAILED) {
-          s2 = [s2, s3, s4];
-          s1 = s2;
-        } else {
-          peg$currPos = s1;
-          s1 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s1;
-        s1 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s1;
-      s1 = peg$FAILED;
+    peg$currPos++;
+    const sign = peg$optionalSign();
+    const digits = peg$parsedigitSequence();
+    if (digits === peg$FAILED) {
+      peg$currPos = start;
+      return peg$FAILED;
     }
-    if (s1 !== peg$FAILED) {
-      peg$savedPos = s0;
-      s1 = peg$c39(s1);
-    }
-    s0 = s1;
+    peg$savedPos = start;
+    return peg$c39([marker, sign, digits]);
+  }
 
-    return s0;
+  function peg$optionalSign() {
+    const sign = peg$parsesign();
+    return sign === peg$FAILED ? null : sign;
   }
 
   function peg$parsesign() {
