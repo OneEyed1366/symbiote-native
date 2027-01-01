@@ -2,8 +2,8 @@
 // A string tag in Solid JSX compiles to a component call and throws, so the view is built by hand
 import { createRenderEffect, onCleanup, splitProps } from 'solid-js';
 import { isSymbioteNode, whenCommitted } from '@symbiote-native/engine';
-import type { JSX } from '@symbiote-native/solid/jsx-runtime';
-import { createElement, insert, spread } from '@symbiote-native/solid/renderer';
+import type { JSX } from '../jsx-runtime';
+import { createElement, insert, spread } from '../renderer';
 import { DrawNode } from './draw-node';
 
 type IScrollHostTag = 'scroll-view' | 'horizontal-scroll-view';

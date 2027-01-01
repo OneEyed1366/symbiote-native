@@ -1,5 +1,5 @@
 // A React effect as Solid lifecycle: copied next to every port that runs one
-import { flushScheduledCommits } from '@symbiote-native/solid';
+import { flushScheduledCommits } from '../index';
 import { createEffect, on, onCleanup, onMount, untrack } from 'solid-js';
 
 // Runs after mount, again when a dep changes, with the previous cleanup first; no deps reruns on
