@@ -1,11 +1,10 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
-  import PagerView from '../scratch/generated/pager-view';
-  import {
+  import PagerView, {
     DrawNode,
     pageSnippet,
-  } from '../scratch/generated/pager-view/draw-node';
-  import { drawData } from '../scratch/generated/pager-view/ported-component';
+    drawData,
+  } from '@symbiote-native/pager-view/svelte';
   import PackagePanel from './PackagePanel.svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PagerSlide from './PagerSlide.svelte';

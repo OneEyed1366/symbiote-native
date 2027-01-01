@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Platform } from '@symbiote-native/svelte';
-  import Picker from '../scratch/generated/datetimepicker';
+  import Picker from '@symbiote-native/datetimepicker/svelte';
   import type {
     AndroidNativeProps,
     IOSNativeProps,
-  } from '../scratch/generated/datetimepicker/types';
+  } from '@symbiote-native/datetimepicker/svelte';
   import PackagePanel from './PackagePanel.svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackageChip from './PackageChip.svelte';

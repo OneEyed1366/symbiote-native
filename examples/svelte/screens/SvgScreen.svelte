@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Svg, Circle, Line } from '../scratch/generated/svg';
+  import { Svg, Circle, Line } from '@symbiote-native/svg/svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackagePanel from './PackagePanel.svelte';
   import { LINE_COLOR } from '../navigation-lines';

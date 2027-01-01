@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Platform } from '@symbiote-native/svelte';
-  import type { Props as IPickerIOSProps } from '../scratch/generated/picker/PickerIOS.ios';
-  import { Picker, PickerItem } from '../scratch/generated/picker';
+  import type { IPickerIOSProps } from '@symbiote-native/picker/svelte';
+  import { Picker, PickerItem } from '@symbiote-native/picker/svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackagePanel from './PackagePanel.svelte';
   import { LINE_COLOR } from '../navigation-lines';

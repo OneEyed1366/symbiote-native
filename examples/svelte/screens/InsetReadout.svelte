@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { EdgeInsets } from '../scratch/generated/safe-area-context';
+  import type { EdgeInsets } from '@symbiote-native/safe-area-context/svelte';
   export function formatInsets(insets: EdgeInsets) {
     return `↑ ${insets.top}  → ${insets.right}  ↓ ${insets.bottom}  ← ${insets.left}`;
   }

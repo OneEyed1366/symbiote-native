@@ -9,7 +9,7 @@
     withSafeAreaInsets,
     type Rect,
     type Metrics,
-  } from '../scratch/generated/safe-area-context';
+  } from '@symbiote-native/safe-area-context/svelte';
   import PackagePanel from './PackagePanel.svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackageChip from './PackageChip.svelte';

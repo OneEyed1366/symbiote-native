@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createIconSet } from '../scratch/generated/icons';
+  import { createIconSet } from '@symbiote-native/vector-icons/svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackagePanel from './PackagePanel.svelte';
   import ActionButton from '../components/ActionButton.svelte';

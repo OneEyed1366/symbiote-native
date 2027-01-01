@@ -1,5 +1,5 @@
 <script lang="ts">
-  import WebView from '../scratch/generated/webview';
+  import WebView from '@symbiote-native/webview/svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackagePanel from './PackagePanel.svelte';
   import ActionButton from '../components/ActionButton.svelte';

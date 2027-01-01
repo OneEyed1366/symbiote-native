@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Lottie from '../scratch/generated/lottie';
+  import Lottie from '@symbiote-native/lottie/svelte';
   import PackageCardHeader from './PackageCardHeader.svelte';
   import PackagePanel from './PackagePanel.svelte';
   import ActionButton from '../components/ActionButton.svelte';
