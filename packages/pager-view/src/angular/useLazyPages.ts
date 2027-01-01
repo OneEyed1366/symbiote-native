@@ -1,7 +1,7 @@
-import { Children } from './children';
+import { Children } from '@symbiote-native/engine/port-runtime';
 import { createState } from './create-state';
-import { drawData } from './ported-component';
-import { isValidElement } from './children';
+import { drawData } from '@symbiote-native/engine/port-runtime';
+import { isValidElement } from '@symbiote-native/engine/port-runtime';
 import { runEffect } from './effect';
 import { TemplateRef, computed } from '@angular/core';
 import type { Signal } from '@angular/core';

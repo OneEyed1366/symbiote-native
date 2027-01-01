@@ -1,9 +1,9 @@
 // What an element a render prop or a helper handed back is, as the descriptor the outlet draws
 import { TemplateRef } from '@angular/core';
 import type { DescriptorOutlet } from '@symbiote-native/angular';
-import { indexDrawnChildren } from './children';
-import { isDrawnElement } from './ported-component';
-import type { IDrawn } from './ported-component';
+import { indexDrawnChildren } from '@symbiote-native/engine/port-runtime';
+import { isDrawnElement } from '@symbiote-native/engine/port-runtime';
+import type { IDrawn } from '@symbiote-native/engine/port-runtime';
 
 type IResolve = (element: IDrawn, path: string) => IDescriptor | undefined;
 

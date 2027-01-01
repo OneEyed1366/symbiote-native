@@ -1,6 +1,6 @@
-import { Children } from './children';
-import { cloneElement } from './children';
-import { drawData } from './ported-component';
+import { Children } from '@symbiote-native/engine/port-runtime';
+import { cloneElement } from '@symbiote-native/engine/port-runtime';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import { StyleSheet } from '@symbiote-native/angular';
 export const childrenWithOverriddenStyle = (
   children?: unknown,
