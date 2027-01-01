@@ -5,12 +5,12 @@ import { createState } from '@symbiote-native/angular/port-runtime';
 import { runEffect } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
-  Input,
   NO_ERRORS_SCHEMA,
   TemplateRef,
   ViewChild,
   computed,
   contentChildren,
+  input,
 } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { DescriptorOutlet, hostInstance } from '@symbiote-native/angular';
@@ -22,11 +22,11 @@ import {
 import type { INativeSyntheticEvent as NativeSyntheticEvent } from '@symbiote-native/angular';
 import { Commands as AndroidDialogPickerCommands } from './AndroidDialogPickerNativeComponent';
 import { Commands as AndroidDropdownPickerCommands } from './AndroidDropdownPickerNativeComponent';
-type TextStyleProp = import('@symbiote-native/angular').IStyleProp<
+type ITextStyleProp = import('@symbiote-native/angular').IStyleProp<
   import('@symbiote-native/angular').ITextStyle
 >;
 const MODE_DROPDOWN = 'dropdown';
-type PickerAndroidProps = Readonly<{
+type IPickerAndroidProps = Readonly<{
   children?:
     | TemplateRef<unknown>
     | {
@@ -43,7 +43,7 @@ type PickerAndroidProps = Readonly<{
           }
       )[]
     | undefined;
-  style?: TextStyleProp | null | undefined;
+  style?: ITextStyleProp | null | undefined;
   selectedValue?: number | string | null | undefined;
   enabled?: boolean | null | undefined;
   mode?: 'dialog' | 'dropdown' | null | undefined;
@@ -66,9 +66,9 @@ type PickerAndroidProps = Readonly<{
   >[0]['accessibilityLabel'];
   dropdownIconRippleColor?: import('@symbiote-native/engine').IColorValue;
 }>;
-export type PickerRef = import('@symbiote-native/angular').IHostInstance;
+export type IPickerRef = import('@symbiote-native/angular').IHostInstance;
 function setupPickerAndroid(
-  _inputs: Signal<Partial<PickerAndroidProps>>,
+  _inputs: Signal<Partial<IPickerAndroidProps>>,
   _registered: Signal<readonly PortedChild[]>,
 ) {
   const _bound = computed(() => {
@@ -118,11 +118,6 @@ function setupPickerAndroid(
   );
   const testID = computed(() => _bound().testID);
   const numberOfLines = computed(() => _bound().numberOfLines);
-  const pickerRef: {
-    current: import('@symbiote-native/angular').IHostInstance | null;
-  } = {
-    current: null,
-  };
   const FABRIC_ENABLED = !!Object(globalThis)?.nativeFabricUIManager;
   const [nativeSelectedIndex, setNativeSelectedIndex] = createState<{
     value:
@@ -138,59 +133,57 @@ function setupPickerAndroid(
   }>({
     value: null,
   });
-  const handle = {
-    blur: () => {
-      const _mode = mode();
-      const viewManagerConfig = UIManager.getViewManagerConfig(
-        _mode === MODE_DROPDOWN
-          ? 'RNCAndroidDialogPicker'
-          : 'RNCAndroidDropdownPicker',
-      );
-      if (!viewManagerConfig.Commands) {
-        return;
+  const itemSelection = computed(() => {
+    let selectedIndex = 0;
+    const mappedItems = childElements<
+      Record<string, unknown> & {
+        color?: import('@symbiote-native/engine').IColorValue;
+      } & {
+        style?: import('@symbiote-native/engine').ITextStyle;
       }
-      if (FABRIC_ENABLED) {
-        if (_mode === MODE_DROPDOWN) {
-          AndroidDropdownPickerCommands.blur(pickerRef.current);
-        } else {
-          AndroidDialogPickerCommands.blur(pickerRef.current);
-        }
-      } else {
-        UIManager.dispatchViewManagerCommand(
-          findNodeHandle(pickerRef.current),
-          viewManagerConfig.Commands.blur,
-          [],
-        );
+    >(_registered()).map((child, index) => {
+      if (child === null) {
+        return null;
       }
-    },
-    focus: () => {
-      const _mode2 = mode();
-      const viewManagerConfig = UIManager.getViewManagerConfig(
-        _mode2 === MODE_DROPDOWN
-          ? 'RNCAndroidDialogPicker'
-          : 'RNCAndroidDropdownPicker',
-      );
-      if (!viewManagerConfig.Commands) {
-        return;
+      if (child?.props?.value === selectedValue()) {
+        selectedIndex = index;
       }
-      if (FABRIC_ENABLED) {
-        if (_mode2 === MODE_DROPDOWN) {
-          AndroidDropdownPickerCommands.focus(pickerRef.current);
-        } else {
-          AndroidDialogPickerCommands.focus(pickerRef.current);
-        }
-      } else {
-        UIManager.dispatchViewManagerCommand(
-          findNodeHandle(pickerRef.current),
-          viewManagerConfig.Commands.focus,
-          [],
-        );
-      }
-    },
+      const { enabled: itemEnabled = true } = child.props || {};
+      const {
+        color,
+        contentDescription,
+        label,
+        style: itemStyle = {},
+      } = child.props || {};
+      const processedColor = processColor(color);
+      return {
+        color: color == null ? null : processedColor,
+        contentDescription,
+        label: String(label),
+        enabled: itemEnabled,
+        style: {
+          ...itemStyle,
+          fontSize: itemStyle.fontSize ?? 0,
+          color: itemStyle.color ? processColor(itemStyle.color) : null,
+          backgroundColor: itemStyle.backgroundColor
+            ? processColor(itemStyle.backgroundColor)
+            : null,
+        },
+      };
+    });
+    return {
+      items: mappedItems,
+      selected: selectedIndex,
+    };
+  });
+  const pickerRef: {
+    current: import('@symbiote-native/angular').IHostInstance | null;
+  } = {
+    current: null,
   };
   runEffect(() => {
     const _nativeSelectedIndex = nativeSelectedIndex();
-    const _selected = _useMemo().selected;
+    const _selected = itemSelection().selected;
     let jsValue = 0;
     childElements(_registered()).map((child, index) => {
       if (child === null) {
@@ -228,54 +221,8 @@ function setupPickerAndroid(
     () => _registered,
     () => FABRIC_ENABLED,
     () => mode(),
-    () => _useMemo().selected,
+    () => itemSelection().selected,
   ]);
-  const _useMemo = computed(() => {
-    const [items, selected] = (() => {
-      let selected = 0;
-      const items = childElements<
-        Record<string, unknown> & {
-          color?: import('@symbiote-native/engine').IColorValue;
-        } & {
-          style?: import('@symbiote-native/engine').ITextStyle;
-        }
-      >(_registered()).map((child, index) => {
-        if (child === null) {
-          return null;
-        }
-        if (child?.props?.value === selectedValue()) {
-          selected = index;
-        }
-        const { enabled = true } = child.props || {};
-        const {
-          color,
-          contentDescription,
-          label,
-          style = {},
-        } = child.props || {};
-        const processedColor = processColor(color);
-        return {
-          color: color == null ? null : processedColor,
-          contentDescription,
-          label: String(label),
-          enabled,
-          style: {
-            ...style,
-            fontSize: style.fontSize ?? 0,
-            color: style.color ? processColor(style.color) : null,
-            backgroundColor: style.backgroundColor
-              ? processColor(style.backgroundColor)
-              : null,
-          },
-        };
-      });
-      return [items, selected];
-    })();
-    return {
-      items: items,
-      selected: selected,
-    };
-  });
   const onSelect = ({
     nativeEvent,
   }: Parameters<
@@ -292,7 +239,7 @@ function setupPickerAndroid(
       if (position >= 0) {
         const children = childElements<{
           value?: Parameters<
-            NonNullable<PickerAndroidProps['onValueChange']>
+            NonNullable<IPickerAndroidProps['onValueChange']>
           >[0];
         }>(_registered()).filter(item => item != null);
         const value = children[position]?.props?.value;
@@ -313,16 +260,16 @@ function setupPickerAndroid(
       : 'RNCAndroidDialogPicker',
   );
   const rootProps = computed(() => {
-    const _useMemo2 = _useMemo();
+    const selection = itemSelection();
     return {
       accessibilityLabel: accessibilityLabel(),
       enabled: enabled(),
-      items: _useMemo2.items,
+      items: selection.items,
       onBlur: onBlur(),
       onFocus: onFocus(),
       onSelect,
       prompt: prompt(),
-      selected: _useMemo2.selected,
+      selected: selection.selected,
       style: style(),
       dropdownIconColor: processColor(dropdownIconColor()),
       dropdownIconRippleColor: processColor(dropdownIconRippleColor()),
@@ -330,6 +277,32 @@ function setupPickerAndroid(
       numberOfLines: numberOfLines(),
     };
   });
+  const dispatchPickerCommand = (command: 'blur' | 'focus') => {
+    const currentMode = mode();
+    const viewManagerConfig = UIManager.getViewManagerConfig(
+      currentMode === MODE_DROPDOWN
+        ? 'RNCAndroidDialogPicker'
+        : 'RNCAndroidDropdownPicker',
+    );
+    if (!viewManagerConfig.Commands) return;
+    if (FABRIC_ENABLED) {
+      const commands =
+        currentMode === MODE_DROPDOWN
+          ? AndroidDropdownPickerCommands
+          : AndroidDialogPickerCommands;
+      commands[command](pickerRef.current);
+      return;
+    }
+    UIManager.dispatchViewManagerCommand(
+      findNodeHandle(pickerRef.current),
+      viewManagerConfig.Commands[command],
+      [],
+    );
+  };
+  const handle = {
+    blur: () => dispatchPickerCommand('blur'),
+    focus: () => dispatchPickerCommand('focus'),
+  };
   return {
     nativeProps: computed(() => ({
       type: Picker(),
@@ -358,23 +331,17 @@ export
     '<symbiote-descriptor-outlet #root [node]="scope.nativeProps()"></symbiote-descriptor-outlet>',
 })
 class PickerAndroid extends PortedElement<
-  PickerAndroidProps,
+  IPickerAndroidProps,
   ReturnType<typeof setupPickerAndroid>
 > {
-  @Input()
-  selectedValue?: PickerAndroidProps['selectedValue'] = undefined;
-  @Input()
-  enabled?: PickerAndroidProps['enabled'] = undefined;
-  @Input()
-  mode?: PickerAndroidProps['mode'] = undefined;
-  @Input()
-  onValueChange?: PickerAndroidProps['onValueChange'] = undefined;
-  @Input()
-  prompt?: PickerAndroidProps['prompt'] = undefined;
-  @Input()
-  dropdownIconColor?: PickerAndroidProps['dropdownIconColor'] = undefined;
-  @Input()
-  numberOfLines?: PickerAndroidProps['numberOfLines'] = undefined;
+  readonly selectedValue = input<IPickerAndroidProps['selectedValue']>();
+  readonly enabled = input<IPickerAndroidProps['enabled']>();
+  readonly mode = input<IPickerAndroidProps['mode']>();
+  readonly onValueChange = input<IPickerAndroidProps['onValueChange']>();
+  readonly prompt = input<IPickerAndroidProps['prompt']>();
+  readonly dropdownIconColor =
+    input<IPickerAndroidProps['dropdownIconColor']>();
+  readonly numberOfLines = input<IPickerAndroidProps['numberOfLines']>();
   private readonly rootAttach = this.hostRef(node =>
     this.handOver(this.scope.rootRef(), node),
   );
@@ -383,7 +350,8 @@ class PickerAndroid extends PortedElement<
   rootSync(): void {
     this.rootAttach(hostInstance(this.rootOutlet?.rootNode) ?? null);
   }
-  ngAfterViewChecked(): void {
+  override ngAfterViewChecked(): void {
+    super.ngAfterViewChecked();
     this.rootSync();
   }
   protected override readonly registered = contentChildren(PortedChild);

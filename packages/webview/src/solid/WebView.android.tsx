@@ -22,6 +22,7 @@ import {
   type ShouldStartLoadRequestEvent } from
 './WebViewTypes';
 import styles from '../core/WebView.styles';
+import { normalizeSource } from '../core/normalize-source';
 const resolveAssetSource = (source: ImageSourcePropType) => Image.resolveAssetSource(source);
 const directEventEmitter = new EventEmitter();
 const registerCallableModule: (name: string, module: object) => void =
@@ -124,16 +125,7 @@ let uniqueRef = 0;const WebViewComponent = (props:
     }}, [() => props.source]);const
   NativeWebView = createMemo(() => props.nativeConfig?.component || RNCWebView);const
   sourceResolved = createMemo(() => resolveAssetSource(props.source as ImageSourcePropType));const
-  newSource = createMemo(() => {const _sourceResolved = sourceResolved();return (
-      typeof _sourceResolved === 'object' ?
-      Object.fromEntries(
-        Object.entries(_sourceResolved as WebViewSourceUri).map(([key, value]) => [
-          key,
-          key === 'headers' && value && typeof value === 'object'
-            ? Object.entries(value).map(([name, headerValue]) => ({ name, value: headerValue }))
-            : value,
-        ]),
-      ) : _sourceResolved);});const
+  newSource = createMemo(() => normalizeSource(sourceResolved()));const
   webViewStyles = createMemo(() => [styles.container, styles.webView, props.style]);const
   webView = createMemo(() =>
   <NativeView view={NativeWebView()}

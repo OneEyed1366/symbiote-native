@@ -34,6 +34,12 @@ import {
 } from './WebViewTypes';
 
 import styles from '../core/WebView.styles';
+import {
+  IOS_IMMUTABLE_PROP_NAMES,
+  warnImmutablePropChange,
+  type IIosImmutablePropName,
+} from '../core/ios-immutable-props';
+import { normalizeSource } from '../core/normalize-source';
 
 const resolveAssetSource = (source: ImageSourcePropType) =>
   Image.resolveAssetSource(source);
@@ -49,16 +55,14 @@ const processDecelerationRate = (
   return newDecelerationRate;
 };
 function injectWarnIfChanges<T>(
-  value: Signal<T>,
-  name: string,
+  value: () => T,
+  name: IIosImmutablePropName,
 ) {
   const ref = { current: value() };
   runEffect(() => {
     const _value = value();
     if (ref.current !== _value) {
-      console.warn(
-        `Changes to property ${name} do nothing after the initial render.`,
-      );
+      warnImmutablePropChange(name);
       ref.current = _value;
     }
   }, [() => value()]);
@@ -215,9 +219,6 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
     () => _bound().removeIosKeyboardObserver,
   );
   const otherProps = computed(() => _bound().otherProps);
-  const webViewRef: {
-    current: import('@symbiote-native/angular').IHostInstance | null;
-  } = { current: null };
   const onShouldStartLoadWithRequestCallback = (
     shouldStart: boolean,
     _url: string,
@@ -244,6 +245,53 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
     onShouldStartLoadWithRequestCallback,
     onContentProcessDidTerminateProp: onContentProcessDidTerminateProp(),
   });
+
+  for (const propName of IOS_IMMUTABLE_PROP_NAMES) {
+    injectWarnIfChanges(() => _bound()[propName], propName);
+  }
+  const otherView = computed(() => {
+    const webViewLogic = _useWebViewLogic();
+    const _lastErrorEvent = webViewLogic.lastErrorEvent;
+    const _viewState = webViewLogic.viewState;
+
+    let overlayView = null;
+    if (_viewState === 'LOADING') {
+      overlayView = (renderLoading() || defaultRenderLoading)();
+    } else if (_viewState === 'ERROR') {
+      invariant(
+        _lastErrorEvent != null,
+        'lastErrorEvent expected to be non-null',
+      );
+      overlayView = (renderError() || defaultRenderError)(
+        _lastErrorEvent?.domain,
+        _lastErrorEvent?.code ?? 0,
+        _lastErrorEvent?.description ?? '',
+      );
+    }
+    return overlayView;
+  });
+  const webViewStyles = computed(() => [
+    styles.container,
+    styles.webView,
+    style(),
+  ]);
+  const webViewContainerStyle = computed(() => [
+    styles.container,
+    containerStyle(),
+  ]);
+  const decelerationRate = computed(() =>
+    processDecelerationRate(decelerationRateProp()),
+  );
+  const NativeWebView = computed(
+    () => nativeConfig()?.component || 'RNCWebView',
+  );
+  const sourceResolved = computed(() =>
+    resolveAssetSource(source() as ImageSourcePropType),
+  );
+  const newSource = computed(() => normalizeSource(sourceResolved()));
+  const webViewRef: {
+    current: import('@symbiote-native/angular').IHostInstance | null;
+  } = { current: null };
   const handle = {
     goForward: () =>
       webViewRef.current && Commands.goForward(webViewRef.current),
@@ -266,67 +314,10 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
       webViewRef.current &&
       Commands.clearCache(webViewRef.current, includeDiskFiles),
   };
-
-  injectWarnIfChanges(allowsInlineMediaPlayback, 'allowsInlineMediaPlayback');
-  injectWarnIfChanges(allowsPictureInPictureMediaPlayback, 'allowsPictureInPictureMediaPlayback');
-  injectWarnIfChanges(allowsAirPlayForMediaPlayback, 'allowsAirPlayForMediaPlayback');
-  injectWarnIfChanges(incognito, 'incognito');
-  injectWarnIfChanges(mediaPlaybackRequiresUserAction, 'mediaPlaybackRequiresUserAction');
-  injectWarnIfChanges(dataDetectorTypes, 'dataDetectorTypes');
-  injectWarnIfChanges(removeIosKeyboardObserver, 'removeIosKeyboardObserver');
-  const otherView = computed(() => {
-    const webViewLogic = _useWebViewLogic();
-    const _lastErrorEvent = webViewLogic.lastErrorEvent;
-    const _viewState = webViewLogic.viewState;
-
-    let otherView = null;
-    if (_viewState === 'LOADING') {
-      otherView = (renderLoading() || defaultRenderLoading)();
-    } else if (_viewState === 'ERROR') {
-      invariant(
-        _lastErrorEvent != null,
-        'lastErrorEvent expected to be non-null',
-      );
-      otherView = (renderError() || defaultRenderError)(
-        _lastErrorEvent?.domain,
-        _lastErrorEvent?.code ?? 0,
-        _lastErrorEvent?.description ?? '',
-      );
-    }
-    return otherView;
-  });
-  const webViewStyles = computed(() => [
-    styles.container,
-    styles.webView,
-    style(),
-  ]);
-  const webViewContainerStyle = computed(() => [
-    styles.container,
-    containerStyle(),
-  ]);
-  const decelerationRate = computed(() =>
-    processDecelerationRate(decelerationRateProp()),
-  );
-  const NativeWebView = computed(
-    () => nativeConfig()?.component || 'RNCWebView',
-  );
-  const sourceResolved = computed(() =>
-    resolveAssetSource(source() as ImageSourcePropType),
-  );
-  const newSource = computed(() => {
-    const _sourceResolved = sourceResolved();
-    return typeof _sourceResolved === 'object'
-      ? Object.fromEntries(
-          Object.entries(_sourceResolved as WebViewSourceUri).map(([currKey, currValue]) => [
-            currKey,
-            currKey === 'headers' && currValue && typeof currValue === 'object'
-              ? Object.entries(currValue).map(([name, value]) => ({ name, value }))
-              : currValue,
-          ]),
-        )
-      : _sourceResolved;
-  });
   return {
+    handle,
+    drawn0Ref: computed(() => webViewRef),
+    drawn1Value: computed(() => shownValue(otherView())),
     nativeProps: computed(() => ({ style: webViewContainerStyle() })),
     drawn0Props: computed(() => {
       const _dataDetectorTypes = dataDetectorTypes();
@@ -338,6 +329,14 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
         props: {
           key: 'webViewKey',
           ...otherProps(),
+          dataDetectorTypes:
+            !_dataDetectorTypes || Array.isArray(_dataDetectorTypes)
+              ? _dataDetectorTypes
+              : [_dataDetectorTypes],
+          onOpenWindow: _onOpenWindowProp && _useWebViewLogic3.onOpenWindow,
+          hasOnOpenWindowEvent: _onOpenWindowProp !== undefined,
+          onFileDownload: _onFileDownload,
+          hasOnFileDownload: !!_onFileDownload,
           fraudulentWebsiteWarningEnabled: fraudulentWebsiteWarningEnabled(),
           javaScriptEnabled: javaScriptEnabled(),
           cacheEnabled: cacheEnabled(),
@@ -349,12 +348,9 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
           onLoadingError: _useWebViewLogic3.onLoadingError,
           onLoadingFinish: _useWebViewLogic3.onLoadingFinish,
           onLoadingProgress: _useWebViewLogic3.onLoadingProgress,
-          onFileDownload: _onFileDownload,
           onLoadingStart: _useWebViewLogic3.onLoadingStart,
           onHttpError: _useWebViewLogic3.onHttpError,
           onMessage: _useWebViewLogic3.onMessage,
-          onOpenWindow: _onOpenWindowProp && _useWebViewLogic3.onOpenWindow,
-          hasOnOpenWindowEvent: _onOpenWindowProp !== undefined,
           onShouldStartLoadWithRequest:
             _useWebViewLogic3.onShouldStartLoadWithRequest,
           onContentProcessDidTerminate:
@@ -367,10 +363,6 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
           injectedJavaScriptBeforeContentLoadedForMainFrameOnly:
             injectedJavaScriptBeforeContentLoadedForMainFrameOnly(),
           injectedJavaScriptObject: JSON.stringify(injectedJavaScriptObject()),
-          dataDetectorTypes:
-            !_dataDetectorTypes || Array.isArray(_dataDetectorTypes)
-              ? _dataDetectorTypes
-              : [_dataDetectorTypes],
           allowsAirPlayForMediaPlayback: allowsAirPlayForMediaPlayback(),
           allowsInlineMediaPlayback: allowsInlineMediaPlayback(),
           allowsPictureInPictureMediaPlayback:
@@ -380,16 +372,12 @@ function setupWebViewComponent(_inputs: Signal<Partial<IOSWebViewProps>>) {
           removeIosKeyboardObserver: removeIosKeyboardObserver(),
           newSource: newSource(),
           style: webViewStyles(),
-          hasOnFileDownload: !!_onFileDownload,
           source: sourceResolved(),
           ...nativeConfig()?.props,
         },
         children: [],
       };
     }),
-    drawn0Ref: computed(() => webViewRef),
-    drawn1Value: computed(() => shownValue(otherView())),
-    handle: handle,
   };
 }
 export
@@ -565,7 +553,8 @@ class WebViewComponent extends PortedElement<
   drawn0Sync(): void {
     this.drawn0Attach(hostInstance(this.drawn0Outlet?.rootNode) ?? null);
   }
-  ngAfterViewChecked(): void {
+  override ngAfterViewChecked(): void {
+    super.ngAfterViewChecked();
     this.drawn0Sync();
   }
   goForward(
