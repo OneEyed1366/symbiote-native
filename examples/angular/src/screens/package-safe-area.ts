@@ -12,7 +12,7 @@ import {
   type EdgeInsets,
   type Metrics,
   type Rect,
-} from '../../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/angular';
 import {
   PackageChoice,
   PackagePanel,
@@ -71,7 +71,7 @@ class InsetsReadout {
       <PackagePanel
         route="SafeAreaContext"
         title="Safe Area Context"
-        body="Explore native views, injected insets, context and listener events with react-native-safe-area-context 5.11.1."
+        body="Explore native views, injected insets, context and listener events with the safe area context wrapper."
       >
         <view class="pkg-card">
           <PackageCardHeader

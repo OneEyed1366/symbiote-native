@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { registerComponent } from '@symbiote-native/engine';
-import { Picker, PickerItem } from '../scratch/generated/picker';
+import { Picker, PickerItem } from '@symbiote-native/picker/solid';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';
 import { ROUTE_NAME } from '../routes';
 import { PackageCardHeader, renderPackagePanel } from './packages/PackagePanel';

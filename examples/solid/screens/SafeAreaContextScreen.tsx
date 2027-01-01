@@ -11,13 +11,13 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
   withSafeAreaInsets,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/solid';
 import type {
   Edge,
   EdgeInsets,
   Rect,
   SafeAreaListenerProps,
-} from '../scratch/generated/safe-area-context';
+} from '@symbiote-native/safe-area-context/solid';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';
 import { ROUTE_NAME } from '../routes';
@@ -309,7 +309,7 @@ function SafeAreaContent() {
           <ScreenHero
             route={ROUTE_NAME.SafeAreaContext}
             title="Safe Area Context"
-            body="Solid port of react-native-safe-area-context 5.11.1. Native views, hooks, context and listener."
+            body="Solid safe area context wrapper. Native views, hooks, context and listener."
           />
           <NativeViewCard />
           <ReadingsCard />

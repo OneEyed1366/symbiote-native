@@ -1,7 +1,7 @@
-import type { ILottieViewHandle } from '../../scratch/generated/lottie/LottieView';
+import type { ILottieViewHandle } from '@symbiote-native/lottie/solid';
 import { createSignal } from 'solid-js';
 import { registerComponent, resolveClassName } from '@symbiote-native/engine';
-import Lottie from '../../scratch/generated/lottie';
+import Lottie from '@symbiote-native/lottie/solid';
 import { ActionButton } from '../../components/ActionButton';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';

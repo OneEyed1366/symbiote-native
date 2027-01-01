@@ -1,6 +1,4 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
-const path = require('node:path');
-const { existsSync } = require('node:fs');
 const {
   withSymbioteAngularMetroConfig,
 } = require('@symbiote-native/angular/metro-config');
@@ -34,35 +32,8 @@ const config = {
       bundleModeMetroConfig.resolver.resolveRequest(
         {
           ...context,
-          resolveRequest: (_bundleContext, name, target) => {
-            // `PickerIOS.ios` has a compiled sibling despite the `.ios` suffix
-            const origin = path.dirname(context.originModulePath);
-            const compiled = path.join(projectRoot, 'build/angular');
-            // RN codegen needs the prop types that `ngc` removes
-            const isSpec =
-              /(?:NativeComponent|\/specs\/Native\w+)$/.test(name) &&
-              name.startsWith('.') &&
-              origin.startsWith(`${compiled}/scratch/`);
-            if (isSpec) {
-              const source = path.resolve(
-                projectRoot,
-                path.relative(compiled, origin),
-                `${name}.ts`,
-              );
-              if (existsSync(source)) {
-                return { type: 'sourceFile', filePath: source };
-              }
-            }
-            const hasCompiledSibling =
-              name.startsWith('.') &&
-              origin.startsWith(`${compiled}/`) &&
-              path.extname(name) &&
-              existsSync(path.resolve(origin, `${name}.js`));
-            if (hasCompiledSibling) {
-              return context.resolveRequest(context, name, target);
-            }
-            return angularResolver.resolveRequest(context, name, target);
-          },
+          resolveRequest: (_bundleContext, name, target) =>
+            angularResolver.resolveRequest(context, name, target),
         },
         moduleName,
         platform,

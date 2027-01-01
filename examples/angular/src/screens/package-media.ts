@@ -1,13 +1,10 @@
 import { Component, computed, signal } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { SYMBIOTE_ELEMENTS } from '@symbiote-native/angular';
-import LottieView from '../../scratch/generated/lottie';
-import { WebViewComponent } from '../../scratch/generated/webview/WebView.ios';
-import Svg from '../../scratch/generated/svg/elements/Svg';
-import Circle from '../../scratch/generated/svg/elements/Circle';
-import Line from '../../scratch/generated/svg/elements/Line';
-import { drawData } from '../../scratch/generated/svg/ported-component';
-import { createIconSet } from '../../scratch/generated/icons';
+import LottieView from '@symbiote-native/lottie/angular';
+import { WebViewComponent } from '@symbiote-native/webview/angular';
+import { Svg, Circle, Line, drawData } from '@symbiote-native/svg/angular';
+import { createIconSet } from '@symbiote-native/vector-icons/angular';
 import { LINE_COLOR } from '../navigation-lines';
 import { ANIMATION } from './package-animation';
 import { buildLocalPage } from './package-page';
@@ -154,8 +151,6 @@ export class DrawingScreen {
   readonly tap = () => this.taps.update(n => n + 1);
   readonly drawing = computed(() => {
     const center = { cx: 100, cy: 100 };
-    const grid = '#1a2f4a';
-    const ring = this.taps() % 2 ? LINE_COLOR.styling : accent;
     return {
       width: 200,
       height: 200,
@@ -175,11 +170,11 @@ export class DrawingScreen {
         }),
         drawData({
           type: Line,
-          props: { x1: 100, y1: 8, x2: 100, y2: 192, stroke: grid },
+          props: { x1: 100, y1: 8, x2: 100, y2: 192, stroke: '#1a2f4a' },
         }),
         drawData({
           type: Line,
-          props: { x1: 8, y1: 100, x2: 192, y2: 100, stroke: grid },
+          props: { x1: 8, y1: 100, x2: 192, y2: 100, stroke: '#1a2f4a' },
         }),
         drawData({
           type: Circle,
@@ -199,7 +194,12 @@ export class DrawingScreen {
         }),
         drawData({
           type: Circle,
-          props: { ...center, r: 14, fill: ring, onPress: this.tap },
+          props: {
+            ...center,
+            r: 14,
+            fill: this.taps() % 2 ? LINE_COLOR.styling : accent,
+            onPress: this.tap,
+          },
         }),
       ],
     };

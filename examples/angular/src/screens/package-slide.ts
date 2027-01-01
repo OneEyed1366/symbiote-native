@@ -1,4 +1,4 @@
-import { drawData } from '../../scratch/generated/pager-view/ported-component';
+import { drawData } from '@symbiote-native/pager-view/angular';
 import { LINE_COLOR } from '../navigation-lines';
 
 export const SLIDES = [

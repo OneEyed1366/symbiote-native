@@ -4,9 +4,11 @@ import {
   resolveClassName,
   type ISymbioteNode,
 } from '@symbiote-native/engine';
-import PagerView, { type PagerViewRef } from '../scratch/generated/pager-view';
-import { DrawNode } from '../scratch/generated/pager-view/draw-node';
-import { drawData } from '../scratch/generated/pager-view/ported-component';
+import PagerView, {
+  type PagerViewRef,
+  DrawNode,
+  drawData,
+} from '@symbiote-native/pager-view/solid';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';
@@ -77,6 +79,44 @@ registerComponent('RNCViewPager', {
   ),
 });
 
+function Page(props: {
+  slide: ISlideSpec;
+  onMountSlide: (number: number) => void;
+  onUnmountSlide: (number: number) => void;
+}) {
+  const number = props.slide.number;
+  onMount(() => props.onMountSlide(number));
+  onCleanup(() => props.onUnmountSlide(number));
+  return (
+    <view class="pkg-pager-slide" testID={`pager-page-${props.slide.number}`}>
+      <view
+        class="pkg-pager-bar"
+        style={{ backgroundColor: props.slide.accent }}
+      />
+      <view class="pkg-pager-slide-body">
+        <view class="pkg-pager-slide-top">
+          <view
+            class="pkg-pager-num"
+            style={{ backgroundColor: props.slide.accent }}
+          >
+            <text class="pkg-pager-num-text">{`0${props.slide.number}`}</text>
+          </view>
+          <view class="pkg-pill">
+            <text class="pkg-pill-text" style={{ color: props.slide.accent }}>
+              {props.slide.tag}
+            </text>
+          </view>
+        </view>
+        <view class="pkg-card-header-copy">
+          <text class="pkg-pager-title">
+            {`Page ${props.slide.number} of ${SLIDES.length}`}
+          </text>
+          <text class="pkg-pager-caption">{props.slide.caption}</text>
+        </view>
+      </view>
+    </view>
+  );
+}
 export function PagerViewScreen() {
   let pager: PagerViewRef | null = null;
   function attach(node: PagerViewRef | ISymbioteNode | null) {
@@ -86,46 +126,21 @@ export function PagerViewScreen() {
   const last = () => pager?.setPageWithoutAnimation(SLIDES.length - 1);
   const [selected, select] = createSignal(1);
   const [mounted, setMounted] = createSignal<number[]>([]);
-  function Page(props: { slide: ISlideSpec }) {
-    const number = props.slide.number;
-    onMount(() => setMounted(list => [...list, number].sort()));
-    onCleanup(() => setMounted(list => list.filter(item => item !== number)));
-    return (
-      <view class="pkg-pager-slide" testID={`pager-page-${props.slide.number}`}>
-        <view
-          class="pkg-pager-bar"
-          style={{ backgroundColor: props.slide.accent }}
-        />
-        <view class="pkg-pager-slide-body">
-          <view class="pkg-pager-slide-top">
-            <view
-              class="pkg-pager-num"
-              style={{ backgroundColor: props.slide.accent }}
-            >
-              <text class="pkg-pager-num-text">{`0${props.slide.number}`}</text>
-            </view>
-            <view class="pkg-pill">
-              <text class="pkg-pill-text" style={{ color: props.slide.accent }}>
-                {props.slide.tag}
-              </text>
-            </view>
-          </view>
-          <view class="pkg-card-header-copy">
-            <text class="pkg-pager-title">
-              {`Page ${props.slide.number} of ${SLIDES.length}`}
-            </text>
-            <text class="pkg-pager-caption">{props.slide.caption}</text>
-          </view>
-        </view>
-      </view>
-    );
-  }
   const pages = DrawNode(() =>
     SLIDES.map(slide =>
       drawData({
         type: 'view',
         props: { key: slide.number, collapsable: false },
-        children: drawData({ type: Page, props: { slide } }),
+        children: drawData({
+          type: Page,
+          props: {
+            slide,
+            onMountSlide: (number: number) =>
+              setMounted(list => [...list, number].sort()),
+            onUnmountSlide: (number: number) =>
+              setMounted(list => list.filter(item => item !== number)),
+          },
+        }),
       }),
     ),
   );

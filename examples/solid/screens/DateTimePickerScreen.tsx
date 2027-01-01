@@ -1,6 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import { Platform } from '@symbiote-native/solid';
-import Picker from '../scratch/generated/datetimepicker';
+import Picker from '@symbiote-native/datetimepicker/solid';
 import { ActionButton } from '../components/ActionButton';
 import { ScreenHero } from '../components/ScreenHero';
 import { LINE_COLOR, NAV_LINE } from '../navigation-lines';

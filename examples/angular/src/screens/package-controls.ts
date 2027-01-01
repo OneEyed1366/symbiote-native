@@ -1,9 +1,10 @@
 import { Component, computed, signal } from '@angular/core';
 import { SYMBIOTE_ELEMENTS } from '@symbiote-native/angular';
-import DatePicker from '../../scratch/generated/datetimepicker/datetimepicker.ios';
-import Wheel, {
+import { DateTimePickerIOS as DatePicker } from '@symbiote-native/datetimepicker/angular';
+import {
+  PickerIOSWithForwardedRef as Wheel,
   PickerIOSItem,
-} from '../../scratch/generated/picker/PickerIOS.ios';
+} from '@symbiote-native/picker/angular';
 import { LINE_COLOR } from '../navigation-lines';
 import {
   accent,
@@ -105,7 +106,8 @@ export class DateScreen {
 }
 
 const SIZES = ['Small', 'Medium', 'Large'] as const;
-const BOXES = {
+type IWheelSize = (typeof SIZES)[number];
+const BOXES: Record<IWheelSize, { width: number; height: number }> = {
   Small: { width: 84, height: 36 },
   Medium: { width: 136, height: 48 },
   Large: { width: 204, height: 60 },

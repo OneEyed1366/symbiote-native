@@ -2,8 +2,8 @@ import { Component, computed, signal } from '@angular/core';
 import {
   SafeAreaProvider,
   initialWindowMetrics,
-} from '../../scratch/generated/safe-area-context';
-import { PagerView } from '../../scratch/generated/pager-view/PagerView';
+} from '@symbiote-native/safe-area-context/angular';
+import { PagerView } from '@symbiote-native/pager-view/angular';
 import { LINE_COLOR } from '../navigation-lines';
 import { accent, PANEL_IMPORTS } from './package-panel';
 import { SafeAreaContent } from './package-safe-area';

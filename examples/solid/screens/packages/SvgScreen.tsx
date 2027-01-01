@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { Svg, Circle, Line } from '../../scratch/generated/svg';
+import { Svg, Circle, Line } from '@symbiote-native/svg/solid';
 import { LINE_COLOR, NAV_LINE } from '../../navigation-lines';
 import { ROUTE_NAME } from '../../routes';
 import { PackageCardHeader, renderPackagePanel } from './PackagePanel';
