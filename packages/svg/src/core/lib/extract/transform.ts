@@ -30,13 +30,13 @@ function peg$SyntaxError(message, expected, found, location) {
 peg$subclass(peg$SyntaxError, Error);
 
 peg$SyntaxError.buildMessage = function (expected, found) {
-  var DESCRIBE_EXPECTATION_FNS = {
+  let DESCRIBE_EXPECTATION_FNS = {
     literal: function (expectation) {
       return '"' + literalEscape(expectation.text) + '"';
     },
 
     class: function (expectation) {
-      var escapedParts = '',
+      let escapedParts = '',
         i;
 
       for (i = 0; i < expectation.parts.length; i++) {
@@ -107,7 +107,7 @@ peg$SyntaxError.buildMessage = function (expected, found) {
   }
 
   function describeExpected(expectedItems) {
-    var descriptions = new Array(expectedItems.length),
+    let descriptions = new Array(expectedItems.length),
       i,
       j;
 
@@ -159,7 +159,7 @@ peg$SyntaxError.buildMessage = function (expected, found) {
 function peg$parse(input: string, options?: { startRule?: string }): number[] {
   options = options === void 0 ? {} : options;
 
-  var peg$FAILED = {},
+  let peg$FAILED = {},
     peg$startRuleFunctions = { transformList: peg$parsetransformList },
     peg$startRuleFunction = peg$parsetransformList,
     peg$grammar = {
@@ -191,11 +191,11 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       c15: 'rotate',
       c16: peg$literalExpectation('rotate', false),
       c17: function (angle, center) {
-      var cos = Math.cos(deg2rad * angle);
-      var sin = Math.sin(deg2rad * angle);
+      let cos = Math.cos(deg2rad * angle);
+      let sin = Math.sin(deg2rad * angle);
       if (center !== null) {
-        var centerX = center[0];
-        var centerY = center[1];
+        let centerX = center[0];
+        let centerY = center[1];
         return [
           cos,
           -sin,
@@ -247,16 +247,16 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return [d1 ? d1.join('') : null, '.', d2.join('')].join('');
     },
       c37: /^[eE]/,
-      c38: peg$classExpectation(['e', 'E'], false, false),
+      c38: peg$classExpectation(['e', 'E'], { inverted: false, ignoreCase: false }),
       c39: function (e) {
       return [e[0], e[1], e[2].join('')].join('');
     },
       c40: /^[+\-]/,
-      c41: peg$classExpectation(['+', '-'], false, false),
+      c41: peg$classExpectation(['+', '-'], { inverted: false, ignoreCase: false }),
       c42: /^[0-9]/,
-      c43: peg$classExpectation([['0', '9']], false, false),
+      c43: peg$classExpectation([['0', '9']], { inverted: false, ignoreCase: false }),
       c44: /^[ \t\r\n]/,
-      c45: peg$classExpectation([' ', '\t', '\r', '\n'], false, false),
+      c45: peg$classExpectation([' ', '\t', '\r', '\n'], { inverted: false, ignoreCase: false }),
     },
     peg$currPos = 0,
     peg$savedPos = 0,
@@ -306,7 +306,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     return { type: 'literal', text: literalText, ignoreCase: ignoreCase };
   }
 
-  function peg$classExpectation(parts, inverted, ignoreCase) {
+  function peg$classExpectation(parts, { inverted, ignoreCase }) {
     return {
       type: 'class',
       parts: parts,
@@ -328,7 +328,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$computePosDetails(pos) {
-    var details = peg$posDetailsCache[pos],
+    let details = peg$posDetailsCache[pos],
       position;
 
     if (details) {
@@ -361,7 +361,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$computeLocation(startPos, endPos) {
-    var startPosDetails = peg$computePosDetails(startPos),
+    let startPosDetails = peg$computePosDetails(startPos),
       endPosDetails = peg$computePosDetails(endPos);
 
     return {
@@ -681,7 +681,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsecomma() {
-    var s0;
+    let s0;
 
     if (input.charCodeAt(peg$currPos) === 44) {
       s0 = peg$grammar.c28;
@@ -697,7 +697,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parseintegerConstant() {
-    var s0, s1;
+    let s0, s1;
 
     s0 = peg$currPos;
     s1 = peg$parsedigitSequence();
@@ -795,7 +795,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsesign() {
-    var s0;
+    let s0;
 
     if (peg$grammar.c40.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
@@ -811,7 +811,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsedigitSequence() {
-    var s0, s1;
+    let s0, s1;
 
     s0 = [];
     s1 = peg$parsedigit();
@@ -826,7 +826,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsedigit() {
-    var s0;
+    let s0;
 
     if (peg$grammar.c42.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
@@ -842,7 +842,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsewsp() {
-    var s0;
+    let s0;
 
     if (peg$grammar.c44.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
@@ -861,26 +861,26 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   // Affine matrices omit the fixed last row [0, 0, 1]
   function multiply_matrices(left, right) {
-    var al = left[0];
-    var cl = left[1];
-    var el = left[2];
-    var bl = left[3];
-    var dl = left[4];
-    var fl = left[5];
+    let al = left[0];
+    let cl = left[1];
+    let el = left[2];
+    let bl = left[3];
+    let dl = left[4];
+    let fl = left[5];
 
-    var ar = right[0];
-    var cr = right[1];
-    var er = right[2];
-    var br = right[3];
-    var dr = right[4];
-    var fr = right[5];
+    let ar = right[0];
+    let cr = right[1];
+    let er = right[2];
+    let br = right[3];
+    let dr = right[4];
+    let fr = right[5];
 
-    var resultA = al * ar + cl * br;
-    var resultC = al * cr + cl * dr;
-    var resultE = al * er + cl * fr + el;
-    var resultB = bl * ar + dl * br;
-    var resultD = bl * cr + dl * dr;
-    var resultF = bl * er + dl * fr + fl;
+    let resultA = al * ar + cl * br;
+    let resultC = al * cr + cl * dr;
+    let resultE = al * er + cl * fr + el;
+    let resultB = bl * ar + dl * br;
+    let resultD = bl * cr + dl * dr;
+    let resultF = bl * er + dl * fr + fl;
 
     return [resultA, resultC, resultE, resultB, resultD, resultF];
   }
