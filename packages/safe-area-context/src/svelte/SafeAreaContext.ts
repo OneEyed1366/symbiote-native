@@ -1,5 +1,5 @@
-import { createContextBridge } from './context-bridge';
-import { mergeProps } from './merge-props';
+import { createContextBridge } from '@symbiote-native/svelte/port-runtime';
+import { mergeProps } from '@symbiote-native/svelte/port-runtime';
 import type { Component, Snippet } from 'svelte';
 import { StyleSheet } from '@symbiote-native/svelte';
 import type { IViewProps as ViewProps } from '@symbiote-native/svelte';

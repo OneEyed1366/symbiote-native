@@ -1,7 +1,7 @@
 import type * as ReactNative from 'react-native';
 import { PagerView } from './PagerView';
 export { PagerView };
-export { DrawNode, pageSnippet } from './draw-node';
+export { DrawNode, pageSnippet } from '@symbiote-native/svelte/port-runtime';
 export { drawData } from '@symbiote-native/engine/port-runtime';
 export default PagerView;
 export type {

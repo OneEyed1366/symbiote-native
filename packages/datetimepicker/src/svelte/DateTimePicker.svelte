@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { asChild } from './ported-props.svelte';
-  import { runEffect } from './effect.svelte';
+  import { asChild } from '@symbiote-native/svelte/port-runtime';
+  import { runEffect } from '@symbiote-native/svelte/port-runtime';
   import { Platform } from '@symbiote-native/svelte';
   import type { BaseProps } from '../core/types';
 

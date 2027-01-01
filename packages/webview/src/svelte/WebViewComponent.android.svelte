@@ -5,8 +5,8 @@ let uniqueRef = 0;
 <script lang="ts">
 import type { Snippet } from 'svelte';
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { DrawNode } from './draw-node';
-import { runEffect } from './effect.svelte';
+import { DrawNode } from '@symbiote-native/svelte/port-runtime';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import { Commands } from './RNCWebViewNativeComponent';
 import './RNCWebViewNativeComponent';
 import RNCWebViewModule from '../core/NativeRNCWebViewModule';

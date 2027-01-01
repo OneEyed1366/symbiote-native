@@ -1,6 +1,6 @@
 <script lang="ts">
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { DrawNode } from './draw-node';
+import { DrawNode } from '@symbiote-native/svelte/port-runtime';
 import { Commands } from './RNCWebViewNativeComponent';
 import './RNCWebViewNativeComponent';
 import RNCWebViewModule from '../core/NativeRNCWebViewModule';

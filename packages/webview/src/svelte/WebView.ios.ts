@@ -1,5 +1,5 @@
 import WebViewComponent from './WebViewComponent.ios.svelte';
-import { runEffect } from './effect.svelte';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import { resolveImageSource as _resolveImageSource } from '@symbiote-native/engine';
 
 import { type DecelerationRateConstant } from './WebViewTypes';

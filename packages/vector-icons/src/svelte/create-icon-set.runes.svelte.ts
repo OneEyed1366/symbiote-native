@@ -1,5 +1,5 @@
-import { runEffect } from './effect.svelte';
-import { textComponent } from './text-component';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
+import { textComponent } from '@symbiote-native/svelte/port-runtime';
 import type { Ref } from 'react';
 import { Platform } from '@symbiote-native/svelte';
 import type {

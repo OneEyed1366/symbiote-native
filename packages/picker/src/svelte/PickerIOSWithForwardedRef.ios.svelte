@@ -1,7 +1,7 @@
 <script lang="ts">
 import { forwardAttachments, hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { childElements } from './ported-props.svelte';
-import { runEffect } from './effect.svelte';
+import { childElements } from '@symbiote-native/svelte/port-runtime';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import './RNCPickerNativeComponent';
 import { Commands as iOSPickerCommands } from './RNCPickerNativeComponent';
 import { processColor } from '@symbiote-native/svelte';

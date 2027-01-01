@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { asChild } from './ported-props.svelte';
-  import { mergeProps } from './merge-props';
-  import { runEffect } from './effect.svelte';
+  import { asChild } from '@symbiote-native/svelte/port-runtime';
+  import { mergeProps } from '@symbiote-native/svelte/port-runtime';
+  import { runEffect } from '@symbiote-native/svelte/port-runtime';
   import { ANDROID_DISPLAY } from '../core/constants';
   import { ANDROID_MODE } from '../core/constants';
   import { DateTimePickerAndroid } from './DateTimePickerAndroid.android';

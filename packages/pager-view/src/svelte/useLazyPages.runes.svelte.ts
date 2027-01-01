@@ -2,7 +2,7 @@ import { Children } from '@symbiote-native/engine/port-runtime';
 import { createSetter } from '@symbiote-native/engine/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { isValidElement } from '@symbiote-native/engine/port-runtime';
-import { runEffect } from './effect.svelte';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 type LazyPagesOptions = {
   lazy: boolean;

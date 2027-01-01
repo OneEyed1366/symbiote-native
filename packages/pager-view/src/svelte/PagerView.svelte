@@ -1,7 +1,7 @@
 <script lang="ts">
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { DrawNode } from './draw-node';
-import { mountHandle } from './native-handle.svelte';
+import { DrawNode } from '@symbiote-native/svelte/port-runtime';
+import { mountHandle } from '@symbiote-native/svelte/port-runtime';
 import { Keyboard } from '@symbiote-native/svelte';
 import { Commands as PagerViewNativeCommands } from '../core/PagerViewNativeComponent';
 import '../core/PagerViewNativeComponent';

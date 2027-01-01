@@ -1,7 +1,7 @@
 <script lang="ts">
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { childElements } from './ported-props.svelte';
-import { runEffect } from './effect.svelte';
+import { childElements } from '@symbiote-native/svelte/port-runtime';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import { Commands as AndroidDialogPickerCommands } from './AndroidDialogPickerNativeComponent';
 import './AndroidDialogPickerNativeComponent';
 import { Commands as AndroidDropdownPickerCommands } from './AndroidDropdownPickerNativeComponent';

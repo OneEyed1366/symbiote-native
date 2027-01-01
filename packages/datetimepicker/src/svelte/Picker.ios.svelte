@@ -1,6 +1,6 @@
 <script lang="ts">
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { runEffect } from './effect.svelte';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import { EVENT_TYPE_DISMISSED } from '../core/constants';
 import { EVENT_TYPE_SET } from '../core/constants';
 import { IOS_DISPLAY } from '../core/constants';
