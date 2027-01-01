@@ -4,7 +4,7 @@ import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';
 import type { VNode } from '@vue/runtime-core';
 import type { ComponentProps } from 'react';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {
@@ -113,14 +113,18 @@ export const SvgUri = defineComponent((props: UriProps, {
   const xml = shallowRef<string | null>(null);
   const isError = shallowRef(false);
   runEffect(() => {
-    props.uri ? fetchText(props.uri).then(data => {
-      xml.value = data;
-      isError.value && (isError.value = false);
-      props.onLoad?.();
-    }).catch(e => {
-      onError.value(e);
-      isError.value = true;
-    }) : xml.value = null;
+    if (props.uri) {
+      fetchText(props.uri).then(data => {
+        xml.value = data;
+        if (isError.value) isError.value = false;
+        props.onLoad?.();
+      }).catch(e => {
+        onError.value(e);
+        isError.value = true;
+      });
+    } else {
+      xml.value = null;
+    }
   }, [() => onError.value, () => props.uri, () => props.onLoad]);
   return () => isError.value ? props.fallback ?? null : h(SvgXml, {
     xml: xml.value,

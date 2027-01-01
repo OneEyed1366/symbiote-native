@@ -1,7 +1,7 @@
 <script lang="ts">
 import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import SvgXml from './SvgXml.svelte';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import { err } from './xml';
 import type { UriProps } from './xml';
 

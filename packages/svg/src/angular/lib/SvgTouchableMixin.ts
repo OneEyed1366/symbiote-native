@@ -1,4 +1,5 @@
 import type { GestureResponderEvent, Insets } from 'react-native';
+import soundModule from '../fabric/NativeSvgSoundModule';
 import { Platform } from '@symbiote-native/angular';
 const PRESS_RETENTION_OFFSET = {
   top: 20,
@@ -235,9 +236,9 @@ const touchableGetInitialState = (): TouchableState => ({
 });
 const SvgTouchableMixin = {
   componentWillUnmount(this: TouchableInstance) {
-    this.touchableDelayTimeout && clearTimeout(this.touchableDelayTimeout);
-    this.longPressDelayTimeout && clearTimeout(this.longPressDelayTimeout);
-    this.pressOutDelayTimeout && clearTimeout(this.pressOutDelayTimeout);
+    if (this.touchableDelayTimeout) clearTimeout(this.touchableDelayTimeout);
+    if (this.longPressDelayTimeout) clearTimeout(this.longPressDelayTimeout);
+    if (this.pressOutDelayTimeout) clearTimeout(this.pressOutDelayTimeout);
   },
   touchableGetInitialState,
   touchableHandleStartShouldSetResponder(
@@ -273,7 +274,7 @@ const SvgTouchableMixin = {
     }
     const dispatchID = e.currentTarget;
     e.persist();
-    this.pressOutDelayTimeout && clearTimeout(this.pressOutDelayTimeout);
+    if (this.pressOutDelayTimeout) clearTimeout(this.pressOutDelayTimeout);
     this.pressOutDelayTimeout = null;
     this.state.touchable.touchState = States.NOT_RESPONDER;
     this.state.touchable.responderID = dispatchID;
@@ -382,32 +383,32 @@ const SvgTouchableMixin = {
     }
   },
   touchableHandleFocus(this: TouchableInstance, e: unknown) {
-    this.props.onFocus && this.props.onFocus(e);
+    this.props.onFocus?.(e);
   },
   touchableHandleBlur(this: TouchableInstance, e: unknown) {
-    this.props.onBlur && this.props.onBlur(e);
+    this.props.onBlur?.(e);
   },
   touchableHandlePress(this: TouchableInstance, e: GestureResponderEvent) {
     const { onPress } = this.props;
-    onPress && onPress(e);
+    onPress?.(e);
   },
   touchableHandleActivePressIn(
     this: TouchableInstance,
     e: GestureResponderEvent,
   ) {
     const { onPressIn } = this.props;
-    onPressIn && onPressIn(e);
+    onPressIn?.(e);
   },
   touchableHandleActivePressOut(
     this: TouchableInstance,
     e: GestureResponderEvent,
   ) {
     const { onPressOut } = this.props;
-    onPressOut && onPressOut(e);
+    onPressOut?.(e);
   },
   touchableHandleLongPress(this: TouchableInstance, e: GestureResponderEvent) {
     const { onLongPress } = this.props;
-    onLongPress && onLongPress(e);
+    onLongPress?.(e);
   },
   touchableGetPressRectOffset(this: TouchableInstance): Insets {
     const { pressRetentionOffset } = this.props;
@@ -502,7 +503,7 @@ const SvgTouchableMixin = {
     }
   },
   _cancelLongPressDelayTimeout(this: TouchableInstance) {
-    this.longPressDelayTimeout && clearTimeout(this.longPressDelayTimeout);
+    if (this.longPressDelayTimeout) clearTimeout(this.longPressDelayTimeout);
     this.longPressDelayTimeout = null;
   },
   _isHighlight(state: State): boolean {
@@ -577,13 +578,12 @@ const SvgTouchableMixin = {
           this._endHighlight(e);
         }
         if (Platform.OS === 'android' && !this.props.touchSoundDisabled) {
-          const soundModule = require('../fabric/NativeSvgSoundModule').default;
           soundModule.playTouchSound();
         }
         this.touchableHandlePress(e);
       }
     }
-    this.touchableDelayTimeout && clearTimeout(this.touchableDelayTimeout);
+    if (this.touchableDelayTimeout) clearTimeout(this.touchableDelayTimeout);
     this.touchableDelayTimeout = null;
   },
   _startHighlight(this: TouchableInstance, e: GestureResponderEvent) {

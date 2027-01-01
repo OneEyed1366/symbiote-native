@@ -31,7 +31,7 @@ export default class Text extends Shape<TextProps> {
     }
     const prop = propsAndStyles(props);
     Object.assign(prop, pickNotNil(extractText(prop, true)));
-    this.root && this.root.setNativeProps(prop);
+    this.root?.setNativeProps(prop);
   };
   override render() {
     const prop = propsAndStyles(this.props);

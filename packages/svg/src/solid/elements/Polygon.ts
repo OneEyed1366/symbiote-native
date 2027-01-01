@@ -22,7 +22,7 @@ export class PolygonElement extends Shape<PolygonProps> {
     if (points) {
       props.d = `M${extractPolyPoints(points)}z`;
     }
-    this.root && this.root.setNativeProps(props);
+    this.root?.setNativeProps(props);
   };
   render() {
     const { props } = this;

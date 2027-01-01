@@ -97,10 +97,10 @@ export function extractFont(props: fontProps) {
 let TSpan: import("solid-js").Component<{} & {
   children?: JSX.Element;
 }>;
-export function setTSpan(TSpanImplementation: import("solid-js").Component<{}>) {
+export function setTSpan(TSpanImplementation: import("solid-js").Component<object>) {
   TSpan = TSpanImplementation;
 }
-export type TextChild = (undefined | string | number | import("solid-js").Component<{}> | JSX.Element) | TextChild[];
+export type TextChild = (undefined | string | number | import("solid-js").Component<object> | JSX.Element) | TextChild[];
 function getChild(child: TextChild) {
   if (typeof child === 'string' || typeof child === 'number') {
     return <TSpan>{String(child)}</TSpan>;

@@ -101,9 +101,9 @@ export function extractFont(props: fontProps) {
     ...ownedFont,
   };
 }
-let TSpan: import('@vue/runtime-core').Component<{}>;
+let TSpan: import('@vue/runtime-core').Component<object>;
 export function setTSpan(
-  TSpanImplementation: import('@vue/runtime-core').Component<{}>,
+  TSpanImplementation: import('@vue/runtime-core').Component<object>,
 ) {
   TSpan = TSpanImplementation;
 }
@@ -112,7 +112,7 @@ export type TextChild =
       | undefined
       | string
       | number
-      | import('@vue/runtime-core').Component<{}>
+      | import('@vue/runtime-core').Component<object>
       | VNode
     )
   | TextChild[];

@@ -24,7 +24,7 @@ export class PolylineElement extends Shape<PolylineProps> {
     if (points) {
       props.d = `M${extractPolyPoints(points)}`;
     }
-    this.root && this.root.setNativeProps(props);
+    this.root?.setNativeProps(props);
   };
   render() {
     const { props } = this;

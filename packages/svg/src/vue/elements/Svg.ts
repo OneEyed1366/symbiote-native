@@ -25,7 +25,7 @@ import type { GProps } from './G';
 import G from './G';
 import RNSVGSvgAndroid from '../fabric/AndroidSvgViewNativeComponent';
 import RNSVGSvgIOS from '../fabric/IOSSvgViewNativeComponent';
-import type { Spec } from '../fabric/NativeSvgViewModule';
+import RNSVGSvgViewModule from '../../core/fabric/NativeSvgViewModule';
 import extractOpacity from '../../core/lib/extract/extractOpacity';
 import { extractTransformSvgView } from '../../core/lib/extract/extractTransform';
 import { type ViewProps } from '../fabric/utils';
@@ -51,11 +51,11 @@ export class SvgElement extends Shape<SvgProps> {
   };
   measureInWindow = (callback: MeasureInWindowOnSuccessCallback) => {
     const { root } = this;
-    root && root.measureInWindow(callback);
+    root?.measureInWindow(callback);
   };
   measure = (callback: MeasureOnSuccessCallback) => {
     const { root } = this;
-    root && root.measure(callback);
+    root?.measure(callback);
   };
   measureLayout = (
     relativeToNativeNode: number,
@@ -63,7 +63,7 @@ export class SvgElement extends Shape<SvgProps> {
     onFail: () => void,
   ) => {
     const { root } = this;
-    root && root.measureLayout(relativeToNativeNode, onSuccess, onFail);
+    root?.measureLayout(relativeToNativeNode, onSuccess, onFail);
   };
   override setNativeProps = (
     props: SvgProps & {
@@ -72,15 +72,13 @@ export class SvgElement extends Shape<SvgProps> {
     },
   ) => {
     const { root } = this;
-    root && root.setNativeProps(props);
+    root?.setNativeProps(props);
   };
   toDataURL = (callback: (base64: string) => void, options?: object) => {
     if (!callback) {
       return;
     }
     const handle = findNodeHandle(this.root as PortedComponent);
-    const RNSVGSvgViewModule: Spec =
-      require('../fabric/NativeSvgViewModule').default;
     RNSVGSvgViewModule.toDataURL(handle, options, callback);
   };
   render() {
@@ -97,9 +95,8 @@ export class SvgElement extends Shape<SvgProps> {
       ...(Array.isArray(style) ? Object.assign({}, ...style) : style),
       ...extracted,
     };
-    let {
-      width,
-      height,
+    let { width, height } = stylesAndProps;
+    const {
       focusable,
       transform,
       font,

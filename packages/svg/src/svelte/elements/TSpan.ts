@@ -37,7 +37,7 @@ export class TSpanElement extends Shape<TSpanProps> {
     }
     const prop = propsAndStyles(props);
     Object.assign(prop, pickNotNil(extractText(prop, false)));
-    this.root && this.root.setNativeProps(prop);
+    this.root?.setNativeProps(prop);
   };
   render() {
     const prop = propsAndStyles(this.props);

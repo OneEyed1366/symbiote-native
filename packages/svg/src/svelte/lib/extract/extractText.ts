@@ -106,7 +106,7 @@ let TSpan: import('svelte').Component<
     children?: Snippet;
   }
 >;
-export function setTSpan(TSpanImplementation: import('svelte').Component<{}>) {
+export function setTSpan(TSpanImplementation: import('svelte').Component<object>) {
   TSpan = TSpanImplementation;
 }
 export type TextChild =
@@ -114,7 +114,7 @@ export type TextChild =
       | undefined
       | string
       | number
-      | import('svelte').Component<{}>
+      | import('svelte').Component<object>
       | Snippet
       | {
           type: string | object;

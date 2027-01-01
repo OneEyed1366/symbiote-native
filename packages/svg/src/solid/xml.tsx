@@ -4,7 +4,7 @@ import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, createSignal, splitProps } from 'solid-js';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import type { ComponentProps } from 'react';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {
@@ -105,14 +105,18 @@ export const SvgUri = (_props2: UriProps) => {
   const [xml, setXml] = createSignal<string | null>(null);
   const [isError, setIsError] = createSignal(false);
   runEffect(() => {
-    _props2.uri ? fetchText(_props2.uri).then(data => {
-      setXml(data);
-      isError() && setIsError(false);
-      _props2.onLoad?.();
-    }).catch(e => {
-      onError()(e);
-      setIsError(true);
-    }) : setXml(null);
+    if (_props2.uri) {
+      fetchText(_props2.uri).then(data => {
+        setXml(data);
+        if (isError()) setIsError(false);
+        _props2.onLoad?.();
+      }).catch(e => {
+        onError()(e);
+        setIsError(true);
+      });
+    } else {
+      setXml(null);
+    }
   }, [() => onError(), () => _props2.uri, () => _props2.onLoad]);
   return <>{isError() ? _props2.fallback ?? null : null}{!isError() ? <SvgXml xml={xml()} override={{
       ...props,

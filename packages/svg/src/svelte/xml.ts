@@ -4,7 +4,7 @@ import { drawData } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 import type { ComponentProps } from 'react';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {

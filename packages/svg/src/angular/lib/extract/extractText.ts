@@ -101,9 +101,9 @@ export function extractFont(props: fontProps) {
     ...ownedFont,
   };
 }
-let TSpan: import('@angular/core').Type<Partial<{}>>;
+let TSpan: import('@angular/core').Type<Partial<object>>;
 export function setTSpan(
-  TSpanImplementation: import('@angular/core').Type<Partial<{}>>,
+  TSpanImplementation: import('@angular/core').Type<Partial<object>>,
 ) {
   TSpan = TSpanImplementation;
 }
@@ -112,7 +112,7 @@ export type TextChild =
       | undefined
       | string
       | number
-      | import('@angular/core').Type<Partial<{}>>
+      | import('@angular/core').Type<Partial<object>>
       | TemplateRef<unknown>
       | {
           type: string | object;

@@ -16,7 +16,7 @@ import type { Signal } from '@angular/core';
 import { DescriptorOutlet } from '@symbiote-native/angular';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import type { ComponentProps } from 'react';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {

@@ -17,7 +17,7 @@ import {
   type XmlProps,
   type XmlState,
 } from './xml';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import {
   RNSVGCircle,
   RNSVGClipPath,

@@ -3,7 +3,7 @@ import { Component, NO_ERRORS_SCHEMA, computed } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { SymbioteHostPropsDirective } from '@symbiote-native/angular';
 import '../fabric/DefsNativeComponent';
-function setupDefs(_inputs: Signal<Partial<{}>>) {
+function setupDefs(_inputs: Signal<Partial<object>>) {
   return {
     nativeProps: computed(() => ({})),
   };
@@ -17,7 +17,7 @@ export
   template:
     '<RNSVGDefs [symbioteHostProps]="scope.nativeProps()"><ng-content /></RNSVGDefs>',
 })
-class Defs extends PortedElement<{}, ReturnType<typeof setupDefs>> {
+class Defs extends PortedElement<object, ReturnType<typeof setupDefs>> {
   protected readonly setup = setupDefs;
 }
 export default Defs;

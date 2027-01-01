@@ -42,7 +42,7 @@ export class TextPathElement extends Shape<TextPathProps> {
       props.matrix = matrix;
     }
     Object.assign(props, pickNotNil(extractText(props, true)));
-    this.root && this.root.setNativeProps(props);
+    this.root?.setNativeProps(props);
   };
   render() {
     const {

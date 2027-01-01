@@ -20,7 +20,7 @@ export default class Polyline extends Shape<PolylineProps> {
     if (points) {
       props.d = `M${extractPolyPoints(points)}`;
     }
-    this.root && this.root.setNativeProps(props);
+    this.root?.setNativeProps(props);
   };
   override render() {
     const {

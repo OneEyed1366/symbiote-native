@@ -1,6 +1,6 @@
 import type { ComponentType, ComponentProps, JSX } from 'react';
 import { Component, useEffect, useMemo, useState } from 'react';
-import { fetchText } from './utils/fetchData';
+import { fetchText } from '../core/utils/fetchData';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {
@@ -89,14 +89,18 @@ export function SvgUri(props: UriProps) {
   const [xml, setXml] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   useEffect(() => {
-    uri ? fetchText(uri).then(data => {
-      setXml(data);
-      isError && setIsError(false);
-      onLoad?.();
-    }).catch(e => {
-      onError(e);
-      setIsError(true);
-    }) : setXml(null);
+    if (uri) {
+      fetchText(uri).then(data => {
+        setXml(data);
+        if (isError) setIsError(false);
+        onLoad?.();
+      }).catch(e => {
+        onError(e);
+        setIsError(true);
+      });
+    } else {
+      setXml(null);
+    }
   }, [onError, uri, onLoad]);
   if (isError) {
     return fallback ?? null;

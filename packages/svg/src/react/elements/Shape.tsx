@@ -8,7 +8,7 @@ import type {
   ColumnMajorTransformMatrix,
   TransformProps } from
 '../../core/lib/extract/types';
-import type { Spec } from '../fabric/NativeSvgRenderableModule';
+import RNSVGRenderableModule from '../../core/fabric/NativeSvgRenderableModule';
 import { BrushProperties } from '../../core/lib/extract/colors';
 
 export interface SVGBoundingBoxOptions {
@@ -30,10 +30,6 @@ export interface Point {
   y: number;
 }
 
-export interface SVGPoint extends Point {
-  matrixTransform(matrix: Matrix): SVGPoint;
-}
-
 export interface Rect {
   x: number;
   y: number;
@@ -49,20 +45,6 @@ export interface Matrix {
   d: number;
   e: number;
   f: number;
-}
-
-export interface SVGMatrix extends Matrix {
-  multiply(secondMatrix: Matrix): SVGMatrix;
-  inverse(): SVGMatrix;
-  translate(x: number, y: number): SVGMatrix;
-  scale(scaleFactor: number): SVGMatrix;
-  scaleNonUniform(scaleFactorX: number, scaleFactorY: number): SVGMatrix;
-  rotate(angle: number): SVGMatrix;
-  rotateFromVector(x: number, y: number): SVGMatrix;
-  flipX(): SVGMatrix;
-  flipY(): SVGMatrix;
-  skewX(angle: number): SVGMatrix;
-  skewY(angle: number): SVGMatrix;
 }
 
 export function multiplyMatrices(l: Matrix, r: Matrix): Matrix {
@@ -93,7 +75,13 @@ export function invert({ a, b, c, d, e, f }: Matrix): Matrix {
 
 const deg2rad = Math.PI / 180;
 
-export class SVGMatrix implements SVGMatrix {
+export class SVGMatrix implements Matrix {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
   constructor(matrix?: Matrix) {
     if (matrix) {
       const { a, b, c, d, e, f } = matrix;
@@ -218,7 +206,9 @@ export function matrixTransform(matrix: Matrix, point: Point): Point {
   };
 }
 
-export class SVGPoint implements SVGPoint {
+export class SVGPoint implements Point {
+  x: number;
+  y: number;
   constructor(point?: Point) {
     if (point) {
       const { x, y } = point;
@@ -271,7 +261,7 @@ export default class Shape<P> extends Component<P> {
   {
     for (const key in props) {
       if (BrushProperties.includes(key)) {
-        // @ts-ignore TypeScript doesn't know that `key` is a key of `props`
+        // @ts-expect-error TypeScript doesn't know that `key` is a key of `props`
         props[key] = extractBrush(props[key]);
       }
     }
@@ -291,8 +281,6 @@ export default class Shape<P> extends Component<P> {
       clipped = true
     } = options || {};
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule =
-    require('../fabric/NativeSvgRenderableModule').default;
     return RNSVGRenderableModule.getBBox(handle, {
       fill,
       stroke,
@@ -303,43 +291,31 @@ export default class Shape<P> extends Component<P> {
 
   getCTM = (): SVGMatrix => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return new SVGMatrix(RNSVGRenderableModule.getCTM(handle));
   };
 
   getScreenCTM = (): SVGMatrix => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return new SVGMatrix(RNSVGRenderableModule.getScreenCTM(handle));
   };
 
   isPointInFill = (options: DOMPointInit): boolean | undefined => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return RNSVGRenderableModule.isPointInFill(handle, options);
   };
 
   isPointInStroke = (options: DOMPointInit): boolean | undefined => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return RNSVGRenderableModule.isPointInStroke(handle, options);
   };
 
   getTotalLength = (): number | undefined => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return RNSVGRenderableModule.getTotalLength(handle);
   };
 
   getPointAtLength = (length: number): SVGPoint => {
     const handle = findNodeHandle(this.root);
-    const RNSVGRenderableModule: Spec =
-    require('../fabric/NativeSvgRenderableModule').default;
     return new SVGPoint(
       RNSVGRenderableModule.getPointAtLength(handle, { length })
     );

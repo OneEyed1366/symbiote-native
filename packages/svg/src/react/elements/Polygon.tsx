@@ -20,7 +20,7 @@ export default class Polygon extends Shape<PolygonProps> {
     if (points) {
       props.d = `M${extractPolyPoints(points)}z`;
     }
-    this.root && this.root.setNativeProps(props);
+    this.root?.setNativeProps(props);
   };
   override render() {
     const {
