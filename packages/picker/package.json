@@ -96,7 +96,7 @@
     "prepare": "node ../../scripts/vendor-codegen-specs.cjs @react-native-picker/picker js && pnpm run ng:build",
     "typecheck": "tsc --build tsconfig.json tsconfig.solid.json",
     "clean": "rm -rf build-ngc",
-    "ng:build": "pnpm run clean && ngc -p tsconfig.angular.json",
+    "ng:build": "pnpm run clean && ngc -p tsconfig.angular.json && node ../../scripts/emit-codegen-view-configs.mjs .",
     "format": "prettier --write \"src/**/*.{ts,tsx}\""
   },
   "dependencies": {

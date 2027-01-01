@@ -103,7 +103,7 @@
     "lint": "eslint \"**/*.{ts,tsx}\" package.json --no-error-on-unmatched-pattern",
     "prepare": "node ../../scripts/vendor-codegen-specs.cjs react-native-pager-view src && pnpm run ng:build",
     "clean": "rm -rf build-ngc",
-    "ng:build": "pnpm run clean && ngc -p tsconfig.angular.json",
+    "ng:build": "pnpm run clean && ngc -p tsconfig.angular.json && node ../../scripts/emit-codegen-view-configs.mjs .",
     "typecheck": "tsc --build tsconfig.json tsconfig.solid.json",
     "format": "prettier --write \"src/**/*.{ts,tsx}\""
   },
