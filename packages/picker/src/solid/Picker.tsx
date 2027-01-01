@@ -6,36 +6,59 @@ import PickerAndroid from './PickerAndroid';
 import PickerIOS from './PickerIOS';
 import PickerWindows from './PickerWindows';
 import PickerMacOS from './PickerMacOS';
-type TextStyleProp = import("@symbiote-native/solid").IStyleProp<import("@symbiote-native/solid").ITextStyle>;
+type ITextStyleProp = import("@symbiote-native/solid").IStyleProp<import("@symbiote-native/solid").ITextStyle>;
 import type { IColorValue as ColorValue } from "@symbiote-native/solid";
 export const MODE_DIALOG = 'dialog';
 export const MODE_DROPDOWN = 'dropdown';
-type PickerItemProps = Readonly<{
+type IPickerItemProps = Readonly<{
   label: string;
   value?: number | string | null | undefined;
   color?: ColorValue;
   testID?: string;
 }>;
-export function PickerItem(props: PickerItemProps): JSX.Element {
+export function PickerItem(props: IPickerItemProps): JSX.Element {
   return asChild(props, () => {
     throw null;
   });
 }
-type PickerProps = Readonly<{
+type IPickerProps = Readonly<{
   children?: JSX.Element;
-  style?: TextStyleProp | null | undefined;
+  style?: ITextStyleProp | null | undefined;
   selectedValue?: number | string | null | undefined;
   onValueChange?: ((itemValue: string | number, itemIndex: number) => unknown) | null | undefined;
   enabled?: boolean | null | undefined;
   mode?: "dialog" | "dropdown" | null | undefined;
-  itemStyle?: TextStyleProp | null | undefined;
+  itemStyle?: ITextStyleProp | null | undefined;
   prompt?: string | null | undefined;
   placeholder?: string | null | undefined;
   testID?: string | null | undefined;
   numberOfLines?: number | null | undefined;
   accessibilityLabel?: string | null | undefined;
 }>;
-const Picker = (_props: PickerProps & Pick<import("solid-js").ComponentProps<typeof PickerIOS>, string extends keyof import("solid-js").ComponentProps<typeof PickerIOS> ? never : Exclude<keyof PickerProps, "children" | "ref"> & keyof import("solid-js").ComponentProps<typeof PickerIOS>> & Pick<import("solid-js").ComponentProps<typeof PickerMacOS>, string extends keyof import("solid-js").ComponentProps<typeof PickerMacOS> ? never : Exclude<keyof PickerProps, "children" | "ref"> & keyof import("solid-js").ComponentProps<typeof PickerMacOS>> & Pick<import("solid-js").ComponentProps<typeof PickerAndroid>, string extends keyof import("solid-js").ComponentProps<typeof PickerAndroid> ? never : Exclude<keyof PickerProps, "children" | "ref"> & keyof import("solid-js").ComponentProps<typeof PickerAndroid>> & Pick<import("solid-js").ComponentProps<typeof PickerWindows>, string extends keyof import("solid-js").ComponentProps<typeof PickerWindows> ? never : Exclude<keyof PickerProps, "children" | "ref"> & keyof import("solid-js").ComponentProps<typeof PickerWindows>> & {
+type ISharedPickerProps = IPickerProps & Pick<import("solid-js").ComponentProps<typeof PickerIOS>, string extends keyof import("solid-js").ComponentProps<typeof PickerIOS> ? never : Exclude<keyof IPickerProps, "children" | "ref" | "onValueChange"> & keyof import("solid-js").ComponentProps<typeof PickerIOS>> & Pick<import("solid-js").ComponentProps<typeof PickerMacOS>, string extends keyof import("solid-js").ComponentProps<typeof PickerMacOS> ? never : Exclude<keyof IPickerProps, "children" | "ref" | "onValueChange"> & keyof import("solid-js").ComponentProps<typeof PickerMacOS>> & Pick<import("solid-js").ComponentProps<typeof PickerAndroid>, string extends keyof import("solid-js").ComponentProps<typeof PickerAndroid> ? never : Exclude<keyof IPickerProps, "children" | "ref" | "onValueChange"> & keyof import("solid-js").ComponentProps<typeof PickerAndroid>> & Pick<import("solid-js").ComponentProps<typeof PickerWindows>, string extends keyof import("solid-js").ComponentProps<typeof PickerWindows> ? never : Exclude<keyof IPickerProps, "children" | "ref" | "onValueChange"> & keyof import("solid-js").ComponentProps<typeof PickerWindows>>;
+
+// Kept apart so `Picker` stays readable: one branch per platform
+function renderPlatformPicker(
+  props: Omit<ISharedPickerProps, "mode" | "children" | "ref">,
+  mode: "dialog" | "dropdown" | null,
+  children: JSX.Element,
+  onAndroidRef: (node: unknown) => void,
+) {
+  switch (Platform.OS) {
+    case 'ios':
+      return <PickerIOS {...props} mode={mode}>{children}</PickerIOS>;
+    case 'macos':
+      return <PickerMacOS {...props} mode={mode}>{children}</PickerMacOS>;
+    case 'android':
+      return <PickerAndroid ref={onAndroidRef} {...props} mode={mode}>{children}</PickerAndroid>;
+    case 'windows':
+      return <PickerWindows {...props} mode={mode}>{children}</PickerWindows>;
+    default:
+      return null;
+  }
+}
+
+const Picker = (_props: ISharedPickerProps & {
   ref?: (handle: IPickerHandle) => void;
 }) => {
   const [, props] = splitProps(_props, ["mode", "children", "ref"]);
@@ -55,11 +78,10 @@ const Picker = (_props: PickerProps & Pick<import("solid-js").ComponentProps<typ
     focus
   };
   _props.ref?.(handle);
-  return <>{Platform.OS === 'ios' ? <PickerIOS {...props} mode={_props.mode === undefined ? MODE_DIALOG : _props.mode}>{_props.children}</PickerIOS> : null}{!(Platform.OS === 'ios') && Platform.OS === 'macos' ? <PickerMacOS {...props} mode={_props.mode === undefined ? MODE_DIALOG : _props.mode}>{_props.children}</PickerMacOS> : null}{!(Platform.OS === 'ios') && !(Platform.OS === 'macos') && Platform.OS === 'android' ? <PickerAndroid ref={(node: typeof pickerRef.current) => {
-      pickerRef.current = node;
-    }} {...props} mode={_props.mode === undefined ? MODE_DIALOG : _props.mode}>
-          {_props.children}
-        </PickerAndroid> : null}{!(Platform.OS === 'ios') && !(Platform.OS === 'macos') && !(Platform.OS === 'android') && Platform.OS === 'windows' ? <PickerWindows {...props} mode={_props.mode === undefined ? MODE_DIALOG : _props.mode}>{_props.children}</PickerWindows> : null}</>;
+  const mode = _props.mode === undefined ? MODE_DIALOG : _props.mode;
+  return renderPlatformPicker(props, mode, _props.children, node => {
+    pickerRef.current = node;
+  });
 };
 export default Picker;
 function _invokePlatformRef(node: unknown, key: string) {

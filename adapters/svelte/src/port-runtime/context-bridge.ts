@@ -1,6 +1,6 @@
 // A React context as Svelte context: copied next to every port that declares a context
 import { getContext, setContext } from 'svelte';
-import type { ComponentInternals, Snippet } from 'svelte';
+import type { Component, Snippet } from 'svelte';
 import ConsumerView from './context-consumer.svelte';
 import ProviderView from './context-provider.svelte';
 import { mergeProps } from './merge-props';
@@ -9,6 +9,7 @@ import { mergeProps } from './merge-props';
 export type IContextBox<TValue> = { readonly current: TValue };
 
 type IConsumerProps<TValue> = { children?: Snippet<[TValue]> };
+type IProviderProps<TValue> = { value: TValue; children?: Snippet };
 
 // With no Provider above, a read gets the fallback, as `useContext` gets `createContext`'s default
 export function createContextBridge<TValue>(name: string, fallback: TValue) {
@@ -17,10 +18,7 @@ export function createContextBridge<TValue>(name: string, fallback: TValue) {
   const read = () =>
     getContext<IContextBox<TValue> | undefined>(key) ?? fallbackBox;
   // `Context.Consumer`: its render-prop child is the `children` snippet, called with the value
-  const Consumer = (
-    internals: ComponentInternals,
-    props: IConsumerProps<TValue>,
-  ) => {
+  const Consumer: Component<IConsumerProps<TValue>> = (internals, props) => {
     const box = read();
     const value = {
       get value() {
@@ -32,10 +30,7 @@ export function createContextBridge<TValue>(name: string, fallback: TValue) {
   const provide = (value: IContextBox<TValue>): void => {
     setContext(key, value);
   };
-  const Provider = (
-    internals: ComponentInternals,
-    props: { value: TValue; children?: Snippet },
-  ) => {
+  const Provider: Component<IProviderProps<TValue>> = (internals, props) => {
     provide({
       get current() {
         return props.value;

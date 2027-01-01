@@ -1,4 +1,4 @@
-import { codegenNativeComponent } from '@symbiote-native/engine';
+import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
 import { codegenNativeCommands } from '@symbiote-native/engine';
 import type { CodegenTypes, HostComponent } from 'react-native';
 import type { IStyleProp, IViewStyle } from '@symbiote-native/engine';

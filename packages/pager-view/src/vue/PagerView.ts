@@ -9,38 +9,37 @@ import { useLazyPages } from './useLazyPages';
 import { childrenWithOverriddenStyle } from './utils';
 import { Commands as PagerViewNativeCommands, type OnPageScrollEventData, type OnPageScrollStateChangedEventData, type OnPageSelectedEventData, type NativeProps as _NativePropsCodegen } from '../core/PagerViewNativeComponent';
 const PagerViewNativeComponent = "RNCViewPager";
-type NativeProps = { [Key in keyof _NativePropsCodegen]: _NativePropsCodegen[Key] extends infer Handler ? Handler extends ((event: infer Event, ...rest: infer Rest) => infer Result) ? Event extends import('react-native').NativeSyntheticEvent<infer Payload> ? (event: import("@symbiote-native/vue").INativeSyntheticEvent<Payload>, ...rest: Rest) => Result : Handler : Handler : never };
-export type SetPageOptions = {
+type INativeProps = { [Key in keyof _NativePropsCodegen]: _NativePropsCodegen[Key] extends infer Handler ? Handler extends ((event: infer Event, ...rest: infer Rest) => infer Result) ? Event extends import('react-native').NativeSyntheticEvent<infer Payload> ? (event: import("@symbiote-native/vue").INativeSyntheticEvent<Payload>, ...rest: Rest) => Result : Handler : Handler : never };
+type ISetPageOptions = {
   animation?: 'scroll' | 'direct';
 };
-export type PagerViewMethods = {
-  setPage: (selectedPage: number, options?: SetPageOptions) => void;
+type IPagerViewMethods = {
+  setPage: (selectedPage: number, options?: ISetPageOptions) => void;
   setPageWithoutAnimation: (selectedPage: number) => void;
   setScrollEnabled: (scrollEnabled: boolean) => void;
   pagerView: import("@symbiote-native/vue").IHostInstance;
 };
-export type PagerViewRef = import("@symbiote-native/vue").IHostInstance & PagerViewMethods;
-type LazyProps = {
+type IPagerViewRef = import("@symbiote-native/vue").IHostInstance & IPagerViewMethods;
+type ILazyProps = {
   lazy?: boolean;
   lazyPreloadDistance?: number;
   renderLazyPlaceholder?: (index: number) => VNodeChild;
 };
-export type PagerViewProps = Omit<NativeProps, 'layoutDirection'> & LazyProps & {
+type IPagerViewProps = Omit<INativeProps, 'layoutDirection'> & ILazyProps & {
   layoutDirection?: 'ltr' | 'rtl' | 'locale';
-  ref?: React.Ref<PagerViewRef>;
 };
-type NativeInstance = import("@symbiote-native/vue").IHostInstance;
-function bindCommand<Args extends unknown[]>(ref: React.RefObject<NativeInstance | null>, command: (view: NativeInstance, ...args: Args) => void) {
+type INativeInstance = import("@symbiote-native/vue").IHostInstance;
+function bindCommand<Args extends unknown[]>(ref: React.RefObject<INativeInstance | null>, command: (view: INativeInstance, ...args: Args) => void) {
   return (...args: Args) => {
     if (ref.current) {
       command(ref.current, ...args);
     }
   };
 }
-function deduceLayoutDirection(layoutDirection: PagerViewProps['layoutDirection']) {
+function deduceLayoutDirection(layoutDirection: IPagerViewProps['layoutDirection']) {
   return resolveLayoutDirection(layoutDirection, I18nManager.isRTL);
 }
-export const PagerView = defineComponent((props: PagerViewProps, {
+export const PagerView = defineComponent((props: IPagerViewProps, {
   slots,
   expose
 }) => {
@@ -48,9 +47,6 @@ export const PagerView = defineComponent((props: PagerViewProps, {
     current: import("@symbiote-native/vue").IHostInstance | null;
   } = {
     current: null
-  };
-  const isScrolling = {
-    current: false
   };
   const _useLazyPages = useLazyPages(computed(() => ({
     lazy: props.lazy === undefined ? false : props.lazy,
@@ -67,7 +63,7 @@ export const PagerView = defineComponent((props: PagerViewProps, {
     }
     const setPage = bindCommand(nativeRef, PagerViewNativeCommands.setPage);
     return Object.assign(instance, {
-      setPage: (selectedPage: number, options?: SetPageOptions) => {
+      setPage: (selectedPage: number, options?: ISetPageOptions) => {
         _setCurrent?.(selectedPage);
         setPage(selectedPage, options?.animation ?? 'scroll');
       },
@@ -112,6 +108,9 @@ export const PagerView = defineComponent((props: PagerViewProps, {
     }
   };
   expose(handle);
+  const isScrolling = {
+    current: false
+  };
   const onPageScroll = (e: import("@symbiote-native/vue").INativeSyntheticEvent<OnPageScrollEventData>) => {
     props.onPageScroll?.(e);
     _useLazyPages.value.onScroll(e.nativeEvent.position, e.nativeEvent.offset, isScrolling.current);
@@ -127,14 +126,12 @@ export const PagerView = defineComponent((props: PagerViewProps, {
     props.onPageSelected?.(e);
     _useLazyPages.value.onSelect(e.nativeEvent.position);
   };
-  const onMoveShouldSetResponderCapture = (e: Parameters<NonNullable<PagerViewProps["onMoveShouldSetResponderCapture"]>>[0]) => isScrolling.current || !!props.onMoveShouldSetResponderCapture?.(e);
+  const onMoveShouldSetResponderCapture = (e: Parameters<NonNullable<IPagerViewProps["onMoveShouldSetResponderCapture"]>>[0]) => isScrolling.current || !!props.onMoveShouldSetResponderCapture?.(e);
   const iosPageMargin = computed(() => Platform.OS === 'ios' ? props.pageMargin ?? 0 : 0);
   return () => h(PagerViewNativeComponent, {
-    ...{
-      initialPage: props.initialPage,
-      keyboardDismissMode: props.keyboardDismissMode,
-      pageMargin: props.pageMargin
-    },
+    initialPage: props.initialPage,
+    keyboardDismissMode: props.keyboardDismissMode,
+    pageMargin: props.pageMargin,
     style: [props.style, iosPageMargin.value ? {
       marginHorizontal: -iosPageMargin.value / 2
     } : null],
@@ -151,4 +148,10 @@ export const PagerView = defineComponent((props: PagerViewProps, {
   name: "PagerView",
   props: ["lazy", "lazyPreloadDistance", "renderLazyPlaceholder", "initialPage", "onPageScroll", "onPageScrollStateChanged", "keyboardDismissMode", "onPageSelected", "onMoveShouldSetResponderCapture", "pageMargin", "style", "layoutDirection"]
 });
-export type PagerView = PagerViewRef;
+export type PagerView = IPagerViewRef;
+export type {
+  ISetPageOptions as SetPageOptions,
+  IPagerViewMethods as PagerViewMethods,
+  IPagerViewRef as PagerViewRef,
+  IPagerViewProps as PagerViewProps,
+};
