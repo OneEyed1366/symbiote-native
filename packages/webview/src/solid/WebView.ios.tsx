@@ -1,10 +1,9 @@
-import { NativeView } from './native-view';
-import { runEffect } from './effect';
+import { NativeView } from '@symbiote-native/solid/port-runtime';
+import { runEffect } from '@symbiote-native/solid/port-runtime';
 import { createMemo, splitProps } from 'solid-js';
-import type { Accessor } from 'solid-js';import { type ImageSourcePropType } from 'react-native';import { Image } from "@symbiote-native/solid";import invariant from 'invariant';
+import type { Accessor } from 'solid-js';import { type ImageSourcePropType } from 'react-native';import { Image } from "@symbiote-native/solid";import { renderWebViewOverlay } from '../core/render-webview-overlay';
 import { Commands } from './RNCWebViewNativeComponent';const RNCWebView = "RNCWebView";
 import RNCWebViewModule from '../core/NativeRNCWebViewModule';
-
 import {
   defaultOriginWhitelist,
   defaultRenderError,
@@ -12,9 +11,7 @@ import {
   useWebViewLogic } from
 './WebViewShared';
 import { type IOSWebViewProps, type DecelerationRateConstant, type WebViewSourceUri } from './WebViewTypes';
-
 import styles from '../core/WebView.styles';
-
 const resolveAssetSource = (source: ImageSourcePropType) => Image.resolveAssetSource(source);
 const processDecelerationRate = (
 decelerationRate: DecelerationRateConstant | number | undefined) =>
@@ -27,8 +24,6 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
   }
   return newDecelerationRate;
 };function useWarnIfChanges
-
-
 <T,>(value: Accessor<T>, name: string) {
   const ref = { current: value() };runEffect(() => {const _value = value();
     if (ref.current !== _value) {
@@ -36,74 +31,13 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
       ref.current = _value;
     }}, [() => value()]);
 }const WebViewComponent = (props:
-
   IOSWebViewProps & {ref?: (handle: unknown) => void;}) =>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 {const [, otherProps] = splitProps(props, ["fraudulentWebsiteWarningEnabled", "javaScriptEnabled", "cacheEnabled", "originWhitelist", "useSharedProcessPool", "textInteractionEnabled", "injectedJavaScript", "injectedJavaScriptBeforeContentLoaded", "injectedJavaScriptForMainFrameOnly", "injectedJavaScriptBeforeContentLoadedForMainFrameOnly", "injectedJavaScriptObject", "startInLoadingState", "onNavigationStateChange", "onLoadStart", "onError", "onLoad", "onLoadEnd", "onLoadProgress", "onContentProcessDidTerminate", "onFileDownload", "onHttpError", "onMessage", "onOpenWindow", "renderLoading", "renderError", "style", "containerStyle", "source", "nativeConfig", "allowsInlineMediaPlayback", "allowsPictureInPictureMediaPlayback", "allowsAirPlayForMediaPlayback", "mediaPlaybackRequiresUserAction", "dataDetectorTypes", "incognito", "decelerationRate", "onShouldStartLoadWithRequest", "removeIosKeyboardObserver", "ref"]);const
-  webViewRef: {current: import("@symbiote-native/solid").IHostInstance | null;} = { current: null };const
-
   onShouldStartLoadWithRequestCallback =
   (shouldStart: boolean, _url: string, lockIdentifier = 0) => {
     RNCWebViewModule.shouldStartLoadWithLockIdentifier(shouldStart, lockIdentifier);
   };const
-
-
-
   _useWebViewLogic =
-
-
-
-
-
-
-
-
-
-
-
-
   useWebViewLogic({
     onNavigationStateChange: props.onNavigationStateChange,
     onLoad: props.onLoad,
@@ -119,10 +53,8 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
     onShouldStartLoadWithRequestProp: props.onShouldStartLoadWithRequest,
     onShouldStartLoadWithRequestCallback,
     onContentProcessDidTerminateProp: props.onContentProcessDidTerminate
-  });const handle =
-
-
-
+  });const
+  webViewRef: {current: import("@symbiote-native/solid").IHostInstance | null;} = { current: null };const handle =
   {
     goForward: () => webViewRef.current && Commands.goForward(webViewRef.current),
     goBack: () => webViewRef.current && Commands.goBack(webViewRef.current),
@@ -141,70 +73,39 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
     clearCache: (includeDiskFiles: boolean) =>
     webViewRef.current && Commands.clearCache(webViewRef.current, includeDiskFiles)
   };props.ref?.(handle);
-
-
-
   useWarnIfChanges(createMemo(() => props.allowsInlineMediaPlayback), 'allowsInlineMediaPlayback');
   useWarnIfChanges(createMemo(() => props.allowsPictureInPictureMediaPlayback === undefined ? true : props.allowsPictureInPictureMediaPlayback), 'allowsPictureInPictureMediaPlayback');
   useWarnIfChanges(createMemo(() => props.allowsAirPlayForMediaPlayback), 'allowsAirPlayForMediaPlayback');
   useWarnIfChanges(createMemo(() => props.incognito), 'incognito');
   useWarnIfChanges(createMemo(() => props.mediaPlaybackRequiresUserAction), 'mediaPlaybackRequiresUserAction');
   useWarnIfChanges(createMemo(() => props.dataDetectorTypes), 'dataDetectorTypes');
-  useWarnIfChanges(createMemo(() => props.removeIosKeyboardObserver), 'removeIosKeyboardObserver');const otherView = createMemo(() => {const _lastErrorEvent = _useWebViewLogic().lastErrorEvent;const _viewState = _useWebViewLogic().viewState;
-
-    let otherView = null;
-    if (_viewState === 'LOADING') {
-      otherView = (props.renderLoading || defaultRenderLoading)();
-    } else if (_viewState === 'ERROR') {
-      invariant(_lastErrorEvent != null, 'lastErrorEvent expected to be non-null');
-      otherView = (props.renderError || defaultRenderError)(
-        _lastErrorEvent?.domain,
-        _lastErrorEvent?.code ?? 0,
-        _lastErrorEvent?.description ?? ''
-      );
-    }return otherView;});const
-
-  webViewStyles = createMemo(() => [styles.container, styles.webView, props.style]);const
-  webViewContainerStyle = createMemo(() => [styles.container, props.containerStyle]);const
-
-  decelerationRate = createMemo(() => processDecelerationRate(props.decelerationRate));const
-
-
-  NativeWebView = createMemo(() => props.nativeConfig?.component || RNCWebView);const
-
-
+  useWarnIfChanges(createMemo(() => props.removeIosKeyboardObserver), 'removeIosKeyboardObserver');const
   sourceResolved = createMemo(() => resolveAssetSource(props.source as ImageSourcePropType));const
   newSource = createMemo(() => {const _sourceResolved = sourceResolved();return (
       typeof _sourceResolved === 'object' ?
-      Object.entries(_sourceResolved as WebViewSourceUri).reduce(
-        (prev, [currKey, currValue]) => {
-          return {
-            ...prev,
-            [currKey]:
-            currKey === 'headers' && currValue && typeof currValue === 'object' ?
-            Object.entries(currValue).map(([key, value]) => {
-              return {
-                name: key,
-                value
-              };
-            }) :
-            currValue
-          };
-        },
-        {}
+      Object.fromEntries(
+        Object.entries(_sourceResolved as WebViewSourceUri).map(([key, value]) => [
+          key,
+          key === 'headers' && value && typeof value === 'object'
+            ? Object.entries(value).map(([name, headerValue]) => ({ name, value: headerValue }))
+            : value,
+        ]),
       ) : _sourceResolved);});const
-
-
+  decelerationRate = createMemo(() => processDecelerationRate(props.decelerationRate));const
+  NativeWebView = createMemo(() => props.nativeConfig?.component || RNCWebView);const
+  webViewStyles = createMemo(() => [styles.container, styles.webView, props.style]);const
   webView = createMemo(() =>
   <NativeView view={NativeWebView()}
   key="webViewKey"
   {...otherProps}
+  newSource={newSource()}
+  style={webViewStyles()}
+  decelerationRate={decelerationRate()}
   fraudulentWebsiteWarningEnabled={props.fraudulentWebsiteWarningEnabled === undefined ? true : props.fraudulentWebsiteWarningEnabled}
   javaScriptEnabled={props.javaScriptEnabled === undefined ? true : props.javaScriptEnabled}
   cacheEnabled={props.cacheEnabled === undefined ? true : props.cacheEnabled}
   useSharedProcessPool={props.useSharedProcessPool === undefined ? true : props.useSharedProcessPool}
   textInteractionEnabled={props.textInteractionEnabled === undefined ? true : props.textInteractionEnabled}
-  decelerationRate={decelerationRate()}
   messagingEnabled={typeof props.onMessage === 'function'}
   messagingModuleName=""
   onLoadingError={_useWebViewLogic().onLoadingError}
@@ -222,12 +123,10 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
   injectedJavaScriptBeforeContentLoaded={props.injectedJavaScriptBeforeContentLoaded}
   injectedJavaScriptForMainFrameOnly={props.injectedJavaScriptForMainFrameOnly === undefined ? true : props.injectedJavaScriptForMainFrameOnly}
   injectedJavaScriptBeforeContentLoadedForMainFrameOnly={props.injectedJavaScriptBeforeContentLoadedForMainFrameOnly === undefined ? true : props.injectedJavaScriptBeforeContentLoadedForMainFrameOnly
-
   }
   injectedJavaScriptObject={JSON.stringify(props.injectedJavaScriptObject)}
   dataDetectorTypes={
   !props.dataDetectorTypes || Array.isArray(props.dataDetectorTypes) ? props.dataDetectorTypes :
-
   [props.dataDetectorTypes]
   }
   allowsAirPlayForMediaPlayback={props.allowsAirPlayForMediaPlayback}
@@ -236,28 +135,21 @@ decelerationRate: DecelerationRateConstant | number | undefined) =>
   incognito={props.incognito}
   mediaPlaybackRequiresUserAction={props.mediaPlaybackRequiresUserAction}
   removeIosKeyboardObserver={props.removeIosKeyboardObserver}
-  newSource={newSource()}
-  style={webViewStyles()}
   hasOnFileDownload={!!props.onFileDownload}
   ref={(node: import("@symbiote-native/solid").IHostInstance) => {webViewRef.current = node;}}
-
   source={sourceResolved()}
   {...props.nativeConfig?.props} />);
-
-
-
-  return (
+const otherView = createMemo(() => {
+    const logic = _useWebViewLogic();
+    return renderWebViewOverlay(logic.viewState, logic.lastErrorEvent,
+      props.renderLoading || defaultRenderLoading, props.renderError || defaultRenderError);
+  });const
+  webViewContainerStyle = createMemo(() => [styles.container, props.containerStyle]);  return (
     <view style={webViewContainerStyle()}>
         {webView()}
         {otherView()}
       </view>);
-
 };
-
-
-
 const isFileUploadSupported: () => Promise<boolean> = async () => true;
-
 const WebView = Object.assign(WebViewComponent, { isFileUploadSupported });
-
 export default WebView;
