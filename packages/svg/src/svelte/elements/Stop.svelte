@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { asChild } from '../ported-props.svelte';
-  import { mergeProps } from '../merge-props';
+  import { asChild } from '@symbiote-native/svelte/port-runtime';
+  import { mergeProps } from '@symbiote-native/svelte/port-runtime';
   import type { StopProps } from './Stop';
 
   let { parent, ..._rest }: StopProps = $props();

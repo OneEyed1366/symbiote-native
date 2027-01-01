@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import Path from './Path';
 import { type PathElement } from './Path';
 import Shape from './Shape';

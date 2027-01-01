@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 import FilterPrimitive from './FilterPrimitive';
 import { warnUnimplementedFilter } from '../../../core/lib/util';

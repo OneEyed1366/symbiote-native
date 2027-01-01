@@ -1,5 +1,5 @@
 <script lang="ts">
-import { runEffect } from './effect.svelte';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import SvgXml from './SvgXml.svelte';
 import { fetchText } from './utils/fetchData';
 import { err } from './xml';

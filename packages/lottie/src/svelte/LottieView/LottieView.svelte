@@ -1,6 +1,6 @@
 <script lang="ts">
 import { hostProps } from '@symbiote-native/svelte/native-view-bridge';
-import { runEffect } from '../effect.svelte';
+import { runEffect } from '@symbiote-native/svelte/port-runtime';
 import { Commands } from '../../core/specs/LottieAnimationViewNativeComponent';
 import '../../core/specs/LottieAnimationViewNativeComponent';
 import { parsePossibleSources } from '../../core/utils';

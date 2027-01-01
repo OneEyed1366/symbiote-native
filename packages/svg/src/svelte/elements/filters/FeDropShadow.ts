@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { IColorValue as ColorValue } from '@symbiote-native/svelte';
 import { type NumberArray, type NumberProp } from '../../../core/lib/extract/types';
 import FeFlood from './FeFlood';

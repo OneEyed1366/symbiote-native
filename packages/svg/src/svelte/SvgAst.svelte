@@ -1,5 +1,5 @@
 <script lang="ts">
-import { DrawNode } from './draw-node';
+import { DrawNode } from '@symbiote-native/svelte/port-runtime';
 import { tags } from './xmlTags';
 import type { AstProps } from './xml';
 

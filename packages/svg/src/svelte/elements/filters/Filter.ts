@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 import { type NativeMethods } from 'react-native';
 import '../../fabric/FilterNativeComponent';

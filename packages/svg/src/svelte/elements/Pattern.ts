@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 import extractTransform from '../../core/lib/extract/extractTransform';
 import extractViewBox from '../../core/lib/extract/extractViewBox';

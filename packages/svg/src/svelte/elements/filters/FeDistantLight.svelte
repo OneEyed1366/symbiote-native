@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { asChild } from '../../ported-props.svelte';
+  import { asChild } from '@symbiote-native/svelte/port-runtime';
   import { warnUnimplementedFilter } from '../../../core/lib/util';
   import type { FeDistantLightProps } from './FeDistantLight';
 

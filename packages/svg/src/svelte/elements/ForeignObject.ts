@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
 import { withoutXY } from '../lib/extract/extractProps';
 import type { NumberProp } from '../../core/lib/extract/types';
