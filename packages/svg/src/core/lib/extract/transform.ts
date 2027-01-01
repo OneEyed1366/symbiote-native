@@ -403,105 +403,57 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsetransformList() {
-    var s0, s1, s2, s3, s4;
-
-    s0 = peg$currPos;
-    s1 = [];
-    s2 = peg$parsewsp();
-    while (s2 !== peg$FAILED) {
-      s1.push(s2);
-      s2 = peg$parsewsp();
+    const start = peg$currPos;
+    while (peg$parsewsp() !== peg$FAILED) {
+      // Whitespace advances the parser without contributing a value
     }
-    if (s1 !== peg$FAILED) {
-      s2 = peg$parsetransforms();
-      if (s2 === peg$FAILED) {
-        s2 = null;
-      }
-      if (s2 !== peg$FAILED) {
-        s3 = [];
-        s4 = peg$parsewsp();
-        while (s4 !== peg$FAILED) {
-          s3.push(s4);
-          s4 = peg$parsewsp();
-        }
-        if (s3 !== peg$FAILED) {
-          peg$savedPos = s0;
-          s1 = peg$c0(s2);
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+    let transforms = peg$parsetransforms();
+    if (transforms === peg$FAILED) {
+      transforms = null;
     }
-
-    return s0;
+    while (peg$parsewsp() !== peg$FAILED) {
+      // Whitespace advances the parser without contributing a value
+    }
+    peg$savedPos = start;
+    return peg$c0(transforms);
   }
 
   function peg$parsetransforms() {
-    var s0, s1, s2, s3;
-
-    s0 = peg$currPos;
-    s1 = peg$parsetransform();
-    if (s1 !== peg$FAILED) {
-      s2 = [];
-      s3 = peg$parsecommaWsp();
-      while (s3 !== peg$FAILED) {
-        s2.push(s3);
-        s3 = peg$parsecommaWsp();
-      }
-      if (s2 !== peg$FAILED) {
-        s3 = peg$parsetransforms();
-        if (s3 !== peg$FAILED) {
-          peg$savedPos = s0;
-          s1 = peg$c1(s1, s3);
-          s0 = s1;
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+    const start = peg$currPos;
+    const first = peg$parsetransform();
+    if (first === peg$FAILED) {
+      peg$currPos = start;
+      return peg$parsetransform();
     }
-    if (s0 === peg$FAILED) {
-      s0 = peg$parsetransform();
+    while (peg$parsecommaWsp() !== peg$FAILED) {
+      // Separators advance the parser without contributing a value
     }
-
-    return s0;
+    const remaining = peg$parsetransforms();
+    if (remaining === peg$FAILED) {
+      peg$currPos = start;
+      return peg$parsetransform();
+    }
+    peg$savedPos = start;
+    return peg$c1(first, remaining);
   }
 
   function peg$parsetransform() {
-    var s0;
-
-    s0 = peg$parsematrix();
-    if (s0 === peg$FAILED) {
-      s0 = peg$parsetranslate();
-      if (s0 === peg$FAILED) {
-        s0 = peg$parsescale();
-        if (s0 === peg$FAILED) {
-          s0 = peg$parserotate();
-          if (s0 === peg$FAILED) {
-            s0 = peg$parseskewX();
-            if (s0 === peg$FAILED) {
-              s0 = peg$parseskewY();
-            }
-          }
-        }
+    const parsers = [
+      peg$parsematrix,
+      peg$parsetranslate,
+      peg$parsescale,
+      peg$parserotate,
+      peg$parseskewX,
+      peg$parseskewY,
+    ];
+    for (const parseTransform of parsers) {
+      const result = parseTransform();
+      if (result === peg$FAILED) {
+        continue;
       }
+      return result;
     }
-
-    return s0;
+    return peg$FAILED;
   }
 
   function peg$parsematrix() {
