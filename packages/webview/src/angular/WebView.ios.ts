@@ -1,6 +1,6 @@
-import { PortedElement } from './ported-element';
-import { runEffect } from './effect';
-import { shownValue } from './drawn-descriptor';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
+import { shownValue } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   Input,

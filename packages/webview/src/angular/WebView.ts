@@ -1,4 +1,4 @@
-import { PortedElement } from './ported-element';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
 import { Component, NO_ERRORS_SCHEMA, computed } from '@angular/core';
 import type { Signal } from '@angular/core';
 import {

@@ -1,4 +1,4 @@
-import { createState } from './create-state';
+import { createState } from '@symbiote-native/angular/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { computed } from '@angular/core';
 import escapeStringRegexp from 'escape-string-regexp';
