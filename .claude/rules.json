@@ -64,6 +64,11 @@
       "path": "packages/pager-view/src/react/usePagerView.ts",
       "id": "js-wide-composable",
       "why": "mirrors upstream react-native-pager-view usePagerView return shape for parity across all five adapters (vue/solid/svelte/angular/react)"
+    },
+    {
+      "path": "packages/pager-view/src/vue/PagerView.ts",
+      "id": "ts-type-prefix",
+      "why": "Declaration merge with export const PagerView; export type { IPagerViewRef as PagerView } fails tsc --build (TS2323/TS1485/TS1448) under verbatimModuleSyntax"
     }
   ]
 }
