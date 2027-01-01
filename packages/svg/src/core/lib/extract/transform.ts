@@ -585,119 +585,66 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     });
   }
 
+  // Keep the signed alternatives separate so each can restore its start position
+  function peg$parseSignedNumber(parseConstant, build) {
+    const start = peg$currPos;
+    let sign = peg$parsesign();
+    if (sign === peg$FAILED) {
+      sign = null;
+    }
+    const digits = parseConstant();
+    if (digits === peg$FAILED) {
+      peg$currPos = start;
+      return peg$FAILED;
+    }
+    peg$savedPos = start;
+    return build([sign, digits]);
+  }
+
   function peg$parsenumber() {
-    var s0, s1, s2, s3;
+    const number = peg$parseSignedNumber(peg$parsefloatingPointConstant, peg$c24);
+    if (number === peg$FAILED) {
+      return peg$parseSignedNumber(peg$parseintegerConstant, peg$c25);
+    }
+    return number;
+  }
 
-    s0 = peg$currPos;
-    s1 = peg$currPos;
-    s2 = peg$parsesign();
-    if (s2 === peg$FAILED) {
-      s2 = null;
+  function peg$readPrefixedNumber() {
+    const start = peg$currPos;
+    if (peg$parsecommaWsp() === peg$FAILED) {
+      peg$currPos = start;
+      return peg$FAILED;
     }
-    if (s2 !== peg$FAILED) {
-      s3 = peg$parsefloatingPointConstant();
-      if (s3 !== peg$FAILED) {
-        s2 = [s2, s3];
-        s1 = s2;
-      } else {
-        peg$currPos = s1;
-        s1 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s1;
-      s1 = peg$FAILED;
+    const number = peg$parsenumber();
+    if (number === peg$FAILED) {
+      peg$currPos = start;
     }
-    if (s1 !== peg$FAILED) {
-      peg$savedPos = s0;
-      s1 = peg$c24(s1);
-    }
-    s0 = s1;
-    if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
-      s1 = peg$currPos;
-      s2 = peg$parsesign();
-      if (s2 === peg$FAILED) {
-        s2 = null;
-      }
-      if (s2 !== peg$FAILED) {
-        s3 = peg$parseintegerConstant();
-        if (s3 !== peg$FAILED) {
-          s2 = [s2, s3];
-          s1 = s2;
-        } else {
-          peg$currPos = s1;
-          s1 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s1;
-        s1 = peg$FAILED;
-      }
-      if (s1 !== peg$FAILED) {
-        peg$savedPos = s0;
-        s1 = peg$c25(s1);
-      }
-      s0 = s1;
-    }
-
-    return s0;
+    return number;
   }
 
   function peg$parsecommaWspNumber() {
-    var s0, s1, s2;
-
-    s0 = peg$currPos;
-    s1 = peg$parsecommaWsp();
-    if (s1 !== peg$FAILED) {
-      s2 = peg$parsenumber();
-      if (s2 !== peg$FAILED) {
-        peg$savedPos = s0;
-        s1 = peg$c26(s2);
-        s0 = s1;
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+    const start = peg$currPos;
+    const number = peg$readPrefixedNumber();
+    if (number === peg$FAILED) {
+      return peg$FAILED;
     }
-
-    return s0;
+    peg$savedPos = start;
+    return peg$c26(number);
   }
 
   function peg$parsecommaWspTwoNumbers() {
-    var s0, s1, s2, s3, s4;
-
-    s0 = peg$currPos;
-    s1 = peg$parsecommaWsp();
-    if (s1 !== peg$FAILED) {
-      s2 = peg$parsenumber();
-      if (s2 !== peg$FAILED) {
-        s3 = peg$parsecommaWsp();
-        if (s3 !== peg$FAILED) {
-          s4 = peg$parsenumber();
-          if (s4 !== peg$FAILED) {
-            peg$savedPos = s0;
-            s1 = peg$c27(s2, s4);
-            s0 = s1;
-          } else {
-            peg$currPos = s0;
-            s0 = peg$FAILED;
-          }
-        } else {
-          peg$currPos = s0;
-          s0 = peg$FAILED;
-        }
-      } else {
-        peg$currPos = s0;
-        s0 = peg$FAILED;
-      }
-    } else {
-      peg$currPos = s0;
-      s0 = peg$FAILED;
+    const start = peg$currPos;
+    const first = peg$readPrefixedNumber();
+    if (first === peg$FAILED) {
+      return peg$FAILED;
     }
-
-    return s0;
+    const second = peg$readPrefixedNumber();
+    if (second === peg$FAILED) {
+      peg$currPos = start;
+      return peg$FAILED;
+    }
+    peg$savedPos = start;
+    return peg$c27(first, second);
   }
 
   function peg$parsecommaWsp() {
