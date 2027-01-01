@@ -1355,7 +1355,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     } else {
       root = element;
     }
-    getAttributes(props);
+    parseAttributes(props);
     const { style } = props;
     if (typeof style === 'string') {
       element.styles = style;
@@ -1430,7 +1430,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
     return name;
   }
-  function getAttributes(props: {
+  function parseAttributes(props: {
     [x: string]: Styles | string | number | boolean | undefined;
     style?: string | Styles | undefined;
   }) {
