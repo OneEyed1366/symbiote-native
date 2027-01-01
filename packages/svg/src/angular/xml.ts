@@ -308,7 +308,7 @@ function setupSvgXml(_inputs2: Signal<Partial<XmlProps>>) {
     const [ast, failure] = (() => {
       const _xml = xml();
       try {
-        return [_xml !== null ? parse(_xml) : null, null];
+        return [_xml === null ? null : parse(_xml), null];
       } catch (error) {
         return [
           null,
@@ -332,7 +332,7 @@ function setupSvgXml(_inputs2: Signal<Partial<XmlProps>>) {
   }, [() => _useMemo().failure]);
   return {
     drawn0Value: computed(() =>
-      shownValue(_useMemo().failure !== null ? (fallback() ?? null) : null),
+      shownValue(_useMemo().failure === null ? null : (fallback() ?? null)),
     ),
     drawn1Props: computed(() => {
       const _override = override();
@@ -530,18 +530,20 @@ function setupSvgUri(_inputs3: Signal<Partial<UriProps>>) {
   const [isError, setIsError] = createState(false);
   runEffect(() => {
     const _uri = uri();
-    _uri
-      ? fetchText(_uri)
-          .then(data => {
-            setXml(data);
-            isError() && setIsError(false);
-            onLoad()?.();
-          })
-          .catch(e => {
-            onError()(e);
-            setIsError(true);
-          })
-      : setXml(null);
+    if (!_uri) {
+      setXml(null);
+      return;
+    }
+    fetchText(_uri)
+      .then(data => {
+        setXml(data);
+        if (isError()) setIsError(false);
+        onLoad()?.();
+      })
+      .catch(e => {
+        onError()(e);
+        setIsError(true);
+      });
   }, [() => onError(), () => uri(), () => onLoad()]);
   return {
     drawn0Value: computed(() =>
@@ -1279,11 +1281,6 @@ const quotemarks = /['"]/;
 export type Middleware = (ast: XmlAST) => XmlAST;
 export function parse(source: string, middleware?: Middleware): JsxAST | null {
   const length = source.length;
-  let currentElement: XmlAST | null = null;
-  let state = metadata;
-  let children = null;
-  let root: XmlAST | undefined;
-  const stack: XmlAST[] = [];
   function error(message: string) {
     const { line, column, snippet } = locate(source, i);
     throw new Error(
@@ -1303,11 +1300,11 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
     return neutral();
   }
+    let children = null;
   function neutral() {
     let text = '';
-    let char;
-    while (i < length && (char = source[i]) !== '<') {
-      text += char;
+    while (i < length && source[i] !== '<') {
+      text += source[i];
       i += 1;
     }
     if (/\S/.test(text)) {
@@ -1318,6 +1315,9 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
     return neutral;
   }
+    let currentElement: XmlAST | null = null;
+  let root: XmlAST | undefined;
+  const stack: XmlAST[] = [];
   function openingTag() {
     const char = source[i];
     if (char === '?') {
@@ -1424,9 +1424,8 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
   }
   function getName() {
     let name = '';
-    let char;
-    while (i < length && validNameCharacters.test((char = source[i]))) {
-      name += char;
+    while (i < length && validNameCharacters.test(source[i])) {
+      name += source[i];
       i += 1;
     }
     return name;
@@ -1497,6 +1496,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
   }
   let i = 0;
+    let state = metadata;
   while (i < length) {
     if (!state) {
       error('Unexpected character');
