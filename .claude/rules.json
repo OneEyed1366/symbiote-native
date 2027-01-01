@@ -59,6 +59,11 @@
       "path": "packages/react-migrator/src/port/vue-sfc/hooks.ts",
       "id": "js-double-loop",
       "why": "every state read is rewritten before the first setter call is replaced, one loop crashes babel"
+    },
+    {
+      "path": "packages/pager-view/src/react/usePagerView.ts",
+      "id": "js-wide-composable",
+      "why": "mirrors upstream react-native-pager-view usePagerView return shape for parity across all five adapters (vue/solid/svelte/angular/react)"
     }
   ]
 }
