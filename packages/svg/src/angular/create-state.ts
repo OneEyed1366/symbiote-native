@@ -1,7 +1,7 @@
 // React's `useState` over a signal: the setter takes a value or an updater, an equal one is skipped
 import { signal, untracked } from '@angular/core';
 import type { Signal } from '@angular/core';
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 
 type ICreatedState<TValue> = [
   Signal<TValue>,

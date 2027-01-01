@@ -1,5 +1,5 @@
 import { runEffect } from './effect.svelte';
-import { mountHandleReader } from './handle-member';
+import { mountHandleReader } from '@symbiote-native/engine/port-runtime';
 
 export function mountHandle<T extends object>(
   make: () => T | null,

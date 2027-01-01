@@ -8,7 +8,7 @@ import { hostInstance } from '@symbiote-native/solid';
 import { asChild } from './ported-props';
 import { readChildren, withoutTokens } from './child-token';
 import { indexDrawnChildren } from './children';
-import { narrowRef } from './narrow-ref';
+import { narrowRef } from '@symbiote-native/engine/port-runtime';
 import { isDrawnElement } from './ported-component';
 import type { IDrawing, IDrawn } from './ported-component';
 

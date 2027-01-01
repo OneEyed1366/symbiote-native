@@ -4,7 +4,7 @@ import {
   statusBarCurrentHeight,
   type ISymbioteEvent,
   type ISymbioteNode,
-} from '@symbiote-native/engine';
+} from '../index';
 
 const barHeight = statusBarCurrentHeight();
 const isDev = Reflect.get(globalThis, '__DEV__') !== false;

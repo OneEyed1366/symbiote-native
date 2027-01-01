@@ -1,5 +1,5 @@
 import { Children } from './children';
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 import { drawData } from './ported-component';
 import { isValidElement } from './children';
 import { runEffect } from './effect.svelte';

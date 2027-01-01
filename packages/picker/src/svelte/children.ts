@@ -1,5 +1,5 @@
 // `Children` and `cloneElement` of React, over what a kept class or reader holds as its children
-import { childKeyPath, keyPrefix, mappedChildKey } from './child-key';
+import { childKeyPath, keyPrefix, mappedChildKey } from '@symbiote-native/engine/port-runtime';
 import { drawData, isDrawnElement, readElementKey } from './ported-component';
 import type { IDrawn } from './ported-component';
 

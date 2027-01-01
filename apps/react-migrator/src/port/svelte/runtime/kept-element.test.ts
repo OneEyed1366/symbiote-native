@@ -6,7 +6,7 @@ import { portSource } from '../../rules-harness';
 import {
   copyStatics,
   PortedComponent,
-} from '../../shared-runtime/ported-component';
+} from '@symbiote-native/engine/port-runtime';
 import { PORT_TARGET } from '../../targets';
 import { mergeProps } from './merge-props';
 

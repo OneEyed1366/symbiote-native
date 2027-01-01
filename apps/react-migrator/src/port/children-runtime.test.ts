@@ -24,8 +24,8 @@ import {
   cloneElement,
   isToken,
   isValidElement as isRuntimeElement,
-} from './shared-runtime/children';
-import { drawData, isDrawnElement } from './shared-runtime/ported-component';
+} from '@symbiote-native/engine/port-runtime';
+import { drawData, isDrawnElement } from '@symbiote-native/engine/port-runtime';
 
 it('exposes a drawable child key before it is passed to Children.toArray', () => {
   const element = drawData({ type: 'view', props: { key: 2 } });

@@ -24,8 +24,8 @@ import {
   CHILD_ITEMS,
   Children as SharedChildren,
   ChildToken,
-} from './shared-runtime/children';
-import { drawData } from './shared-runtime/ported-component';
+} from '@symbiote-native/engine/port-runtime';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 
 const ALL_TARGETS = [
   PORT_TARGET.vueSfc,

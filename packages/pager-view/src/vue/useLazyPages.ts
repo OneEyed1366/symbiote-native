@@ -1,5 +1,5 @@
 import { Children } from './children';
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 import { isValidElement } from './children';
 import { runEffect } from './effect';
 import { computed, h, shallowRef } from '@vue/runtime-core';

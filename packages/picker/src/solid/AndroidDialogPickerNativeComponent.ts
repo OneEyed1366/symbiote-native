@@ -1,4 +1,4 @@
-import { type IViewBase as ViewProps } from './view-props';
+import { type IViewBase as ViewProps } from '@symbiote-native/engine/port-runtime';
 import type { IColorValue as ColorValue } from '@symbiote-native/solid';
 import type { IViewProps as NativeViewBase } from '@symbiote-native/solid';
 import type { HostComponent } from 'react-native';

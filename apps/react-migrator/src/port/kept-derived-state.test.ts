@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PortedComponent,
   renderPorted,
-} from './shared-runtime/ported-component';
+} from '@symbiote-native/engine/port-runtime';
 
 type IVisibleProps = { isVisible: boolean };
 type IVisibleState = { isVisible: boolean; showContent: boolean };

@@ -6,8 +6,8 @@ import {
   isAnchor,
   isSymbioteNode,
   propsOf,
-} from '@symbiote-native/engine';
-import type { ISymbioteNode } from '@symbiote-native/engine';
+} from '../index';
+import type { ISymbioteNode } from '../index';
 import { childKeyPath, keyPrefix, mappedChildKey } from './child-key';
 import { drawData, isDrawnElement, readElementKey } from './ported-component';
 import type { IDrawn } from './ported-component';
@@ -58,16 +58,6 @@ function elementKey(element: unknown): string | null {
   return typeof element === 'object' && element !== null
     ? readElementKey(element)
     : null;
-}
-
-function propsOfChildElement(element: unknown): object {
-  return typeof element === 'object' &&
-    element !== null &&
-    'props' in element &&
-    typeof element.props === 'object' &&
-    element.props !== null
-    ? element.props
-    : {};
 }
 
 export function cloneElement<TElement extends IElement | IHostElement>(

@@ -1,4 +1,4 @@
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 import { computed, shallowRef } from '@vue/runtime-core';
 import type * as ReactNative from 'react-native';
 import type {

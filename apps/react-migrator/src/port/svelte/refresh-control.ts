@@ -5,7 +5,7 @@ import { dataCall, elementOf } from '../kept-elements.ts';
 import { refuse } from '../ledger.ts';
 import { isNativeImport } from '../native-value-imports.ts';
 import { containsJsx } from '../react-shapes.ts';
-import { isScrollHost } from '../shared-runtime/ported-component.ts';
+import { isScrollHost } from '@symbiote-native/engine/port-runtime';
 import { takeAttributes } from '../vue-sfc/host-refs.ts';
 import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
 import {

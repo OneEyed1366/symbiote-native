@@ -114,9 +114,9 @@ describe('a ported hook with an id', () => {
 
   // Two ported packages each hold a copy of the helper, and their ids may name one native lock
   it('never repeats an id, even across two copies of the copied helper', async () => {
-    const first = await import('./shared-runtime/create-id');
+    const first = await import('@symbiote-native/engine/port-runtime');
     vi.resetModules();
-    const second = await import('./shared-runtime/create-id');
+    const second = await import('@symbiote-native/engine/port-runtime');
 
     const ids = [
       first.createId(),

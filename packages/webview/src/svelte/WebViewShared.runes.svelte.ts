@@ -1,4 +1,4 @@
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 import { drawData } from './ported-component';
 import escapeStringRegexp from 'escape-string-regexp';
 import { Linking, Platform } from '@symbiote-native/svelte';

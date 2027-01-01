@@ -1,7 +1,7 @@
 import type { CallExpression } from '@babel/types';
 import { babelTypes as t } from '../../source-graph.ts';
 import { optionalPropType } from '../codegen.ts';
-import { isScrollHost } from '../shared-runtime/ported-component.ts';
+import { isScrollHost } from '@symbiote-native/engine/port-runtime';
 import { PORT_TARGET } from '../targets.ts';
 import { relativeSpecifier } from '../vue-sfc/sfc-imports.ts';
 import type { IPackageState } from '../vue-sfc/sfc-imports.ts';
