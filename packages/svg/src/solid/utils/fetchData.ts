@@ -1,15 +1,17 @@
 import { Platform } from '@symbiote-native/solid';
+
+declare function atob(encoded: string): string;
 export async function fetchText(uri?: string): Promise<string | null> {
   if (!uri) {
     return null;
   }
   if (uri.startsWith('data:image/svg+xml;utf8') && Platform.OS === 'android') {
     return dataUriToXml(uri);
-  } else if (uri.startsWith('data:image/svg+xml;base64')) {
-    return decodeBase64Image(uri);
-  } else {
-    return fetchUriData(uri);
   }
+  if (uri.startsWith('data:image/svg+xml;base64')) {
+    return decodeBase64Image(uri);
+  }
+  return fetchUriData(uri);
 }
 const decodeBase64Image = (uri: string) => {
   const decoded = decodeURIComponent(uri);

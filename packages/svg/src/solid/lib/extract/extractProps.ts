@@ -14,25 +14,18 @@ import type {
   StrokeProps,
   TransformProps,
 } from '../../../core/lib/extract/types';
-const clipRules: {
-  evenodd: number;
-  nonzero: number;
-} = {
-  evenodd: 0,
-  nonzero: 1,
-};
 export function propsAndStyles(
   props: object & {
     style?: [] | unknown;
   },
 ) {
   const { style } = props;
-  return !style
-    ? props
-    : {
+  return style
+    ? {
         ...(Array.isArray(style) ? Object.assign({}, ...style) : style),
         ...props,
-      };
+      }
+    : props;
 }
 function getMarker(marker?: string) {
   if (!marker) {
@@ -65,23 +58,7 @@ export default function extractProps(
     ClipProps,
   ref: object,
 ) {
-  const {
-    id,
-    opacity,
-    onLayout,
-    clipPath,
-    clipRule,
-    display,
-    mask,
-    filter,
-    marker,
-    markerStart = marker,
-    markerMid = marker,
-    markerEnd = marker,
-    testID,
-    accessibilityLabel,
-    accessible,
-  } = props;
+  const { opacity, onLayout, display } = props;
   const extracted: extractedProps = {};
   const inherited: string[] = [];
   extractResponder(extracted, props, ref);
@@ -106,6 +83,14 @@ export default function extractProps(
   if (onLayout) {
     extracted.onSvgLayout = onLayout;
   }
+  extractMetadata(extracted, props);
+  extractReferences(extracted, props);
+  return extracted;
+}
+// Keep optional metadata and references separate so their rules stay readable
+function extractMetadata(extracted: extractedProps, props: Parameters<typeof extractProps>[0]) {
+  const { id, marker, markerStart = marker, markerMid = marker, markerEnd = marker,
+    testID, accessibilityLabel, accessible } = props;
   if (markerStart) {
     extracted.markerStart = getMarker(markerStart);
   }
@@ -127,8 +112,12 @@ export default function extractProps(
   if (accessible) {
     extracted.accessible = accessible;
   }
+}
+
+function extractReferences(extracted: extractedProps, props: Parameters<typeof extractProps>[0]) {
+  const { clipRule, clipPath, mask, filter } = props;
   if (clipRule) {
-    extracted.clipRule = clipRules[clipRule] === 0 ? 0 : 1;
+    extracted.clipRule = clipRule === 'evenodd' ? 0 : 1;
   }
   if (clipPath) {
     const matched = clipPath.match(idPattern);
@@ -166,8 +155,8 @@ export default function extractProps(
       );
     }
   }
-  return extracted;
 }
+
 export function extract(
   instance: object,
   props: object & {

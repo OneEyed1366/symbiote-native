@@ -357,7 +357,7 @@ export
   imports: [DescriptorOutlet, NgTemplateOutlet, SvgAst],
   schemas: [NO_ERRORS_SCHEMA],
   template:
-    '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgAst [forwardedProps]="scope.drawn1Props()"></SvgAst> }',
+    '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgAst [ast]="scope.drawn1Props().ast" [forwardedProps]="scope.drawn1Props()"></SvgAst> }',
 })
 class SvgXml extends PortedElement<XmlProps, ReturnType<typeof setupSvgXml>> {
   @Input()
@@ -571,7 +571,7 @@ export
   imports: [DescriptorOutlet, NgTemplateOutlet, SvgXml],
   schemas: [NO_ERRORS_SCHEMA],
   template:
-    '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgXml [forwardedProps]="scope.drawn1Props()"></SvgXml> }',
+    '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgXml [xml]="scope.drawn1Props().xml" [forwardedProps]="scope.drawn1Props()"></SvgXml> }',
 })
 class SvgUri extends PortedElement<UriProps, ReturnType<typeof setupSvgUri>> {
   @Input()
