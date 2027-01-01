@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, untrack } from 'solid-js';
 import type { Ref } from 'solid-js';
-import type { IHostInstance } from '@symbiote-native/solid';
+import type { IHostInstance } from '../index';
 
 export function forwardHostRefProp(
   ref: Ref<IHostInstance> | null | undefined,

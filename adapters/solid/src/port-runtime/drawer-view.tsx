@@ -1,8 +1,8 @@
 import { createMemo, createSignal, onCleanup, splitProps } from 'solid-js';
-import type { JSX } from '@symbiote-native/solid/jsx-runtime';
+import type { JSX } from '../jsx-runtime';
 import { Platform, type ISymbioteNode } from '@symbiote-native/engine';
-import { StatusBar } from '@symbiote-native/solid';
-import { drawerCommands, drawerHostBag, drawerStyles } from './drawer-state';
+import { StatusBar } from '../index';
+import { drawerCommands, drawerHostBag, drawerStyles } from '@symbiote-native/engine/port-runtime';
 import { NativeView } from './native-view';
 import { DrawNode } from './draw-node';
 

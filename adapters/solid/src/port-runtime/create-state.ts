@@ -1,7 +1,7 @@
 // React's `useState` over a signal for a value of any type, a function stored in it included
 import { createSignal, untrack } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import { createSetter } from './create-setter';
+import { createSetter } from '@symbiote-native/engine/port-runtime';
 
 type ICreatedState<TValue> = [
   Accessor<TValue>,
