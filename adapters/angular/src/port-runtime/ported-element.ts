@@ -11,6 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import type {
+  AfterViewChecked,
   DoCheck,
   OnChanges,
   OnInit,
@@ -21,16 +22,21 @@ import {
   SymbioteElement,
   SymbioteHostPropsDirective,
   anchorHostStyle,
-} from '@symbiote-native/angular';
+} from '../index';
 import { whenCommitted, type ISymbioteNode } from '@symbiote-native/engine';
-import { handOver, requiredInput, withChanges } from './ported-props';
+import {
+  collectProjectedNodes,
+  handOver,
+  requiredInput,
+  withChanges,
+} from './ported-props';
 import type { PortedChild } from './ported-props';
 
 // `SymbioteElement` declares the inputs every tag takes, which stands in for React's `...props`
 @Directive()
 export abstract class PortedElement<TProps extends object, TScope>
   extends SymbioteElement
-  implements DoCheck, OnChanges, OnInit
+  implements AfterViewChecked, DoCheck, OnChanges, OnInit
 {
   private readonly bound = signal<Partial<TProps>>({});
   private readonly anchorStyle = signal<unknown>(undefined);
@@ -58,24 +64,56 @@ export abstract class PortedElement<TProps extends object, TScope>
 
   protected readonly handOver = handOver;
 
-  protected hostRef(attach: (node: ISymbioteNode) => void) {
+  protected hostRef(attach: (node: ISymbioteNode | null) => void) {
     let current: ISymbioteNode | null = null;
     let cancel: (() => void) | undefined;
-    inject(DestroyRef).onDestroy(() => cancel?.());
+    let isAttached = false;
+    const detach = () => {
+      cancel?.();
+      cancel = undefined;
+      current = null;
+      if (!isAttached) return;
+      isAttached = false;
+      attach(null);
+    };
+    inject(DestroyRef).onDestroy(detach);
     return (node: ISymbioteNode | null) => {
       if (current === node) return;
+      if (node === null) {
+        detach();
+        return;
+      }
       cancel?.();
+      cancel = undefined;
       current = node;
-      if (node) cancel = whenCommitted(node, () => attach(node));
+      cancel = whenCommitted(node, () => {
+        isAttached = true;
+        attach(node);
+      });
     };
   }
 
   // A reader of its children overrides this with a query of them
   protected readonly registered: Signal<readonly PortedChild[]> = signal([]);
 
+  protected readonly tracksProjected: boolean = false;
+  private readonly projected = signal<readonly ISymbioteNode[]>([]);
+  private lastProjected: readonly ISymbioteNode[] = [];
+
+  private syncProjected(): void {
+    const nodes = collectProjectedNodes(this.host.nativeElement);
+    const same =
+      nodes.length === this.lastProjected.length &&
+      nodes.every((node, index) => node === this.lastProjected[index]);
+    if (same) return;
+    this.lastProjected = nodes;
+    this.projected.set(nodes);
+  }
+
   protected abstract setup(
     props: Signal<Partial<TProps>>,
     registered: Signal<readonly PortedChild[]>,
+    projected: Signal<readonly ISymbioteNode[]>,
   ): TScope;
 
   // The native view a parent reaches, as React's forwarded ref did
@@ -90,8 +128,9 @@ export abstract class PortedElement<TProps extends object, TScope>
 
   // Here, not in the constructor: React's first render already holds the props
   ngOnInit(): void {
+    if (this.tracksProjected) this.syncProjected();
     this.scope = runInInjectionContext(this.injector, () =>
-      this.setup(this.props, this.registered),
+      this.setup(this.props, this.registered, this.projected),
     );
   }
 
@@ -99,5 +138,10 @@ export abstract class PortedElement<TProps extends object, TScope>
   // until the class changes, so comparing it by reference settles
   ngDoCheck(): void {
     this.anchorStyle.set(anchorHostStyle(this.host));
+    if (this.tracksProjected) this.syncProjected();
+  }
+
+  ngAfterViewChecked(): void {
+    if (this.tracksProjected) this.syncProjected();
   }
 }

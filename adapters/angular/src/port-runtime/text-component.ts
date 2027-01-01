@@ -7,7 +7,7 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import type { OnInit } from '@angular/core';
-import { DescriptorOutlet } from '@symbiote-native/angular';
+import { DescriptorOutlet } from '../index';
 
 type ISetup<P> = () => (props: P) => {
   ref: unknown;
