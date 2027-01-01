@@ -247,14 +247,18 @@ const commentStart = /<!--/;
 const whitespace = /[\s\t\r\n]/;
 const quotemarks = /['"]/;
 export type Middleware = (ast: XmlAST) => XmlAST;
+type IParseContext = {
+  root: XmlAST | undefined;
+  stack: XmlAST[];
+};
 export function parse(source: string, middleware?: Middleware): JsxAST | null {
   const length = source.length;
-  let currentElement: XmlAST | null = null;
-  let state = metadata;
-  let children = null;
-  let root: XmlAST | undefined;
-  const stack: XmlAST[] = [];
-  function error(message: string) {
+  const ctx: IParseContext = {
+    root: undefined,
+    stack: [],
+  };
+  const current = () => ctx.stack.at(-1) ?? null;
+  function error(message: string): never {
     const { line, column, snippet } = locate(source, i);
     throw new Error(
       `${message} (${line}:${column}). If this is valid SVG, it's probably a bug. Please raise an issue\n\n${snippet}`,
@@ -275,13 +279,16 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
   }
   function neutral() {
     let text = '';
-    let char;
-    while (i < length && (char = source[i]) !== '<') {
-      text += char;
+    while (i < length && source[i] !== '<') {
+      text += source[i];
       i += 1;
     }
     if (/\S/.test(text)) {
-      children.push(text);
+      const parent = current();
+      if (!parent) {
+        error('Unexpected text outside root element');
+      }
+      parent.children.push(text);
     }
     if (source[i] === '<') {
       return openingTag;
@@ -290,42 +297,46 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
   }
   function openingTag() {
     const char = source[i];
-    if (char === '?') {
-      return neutral;
-    }
-    if (char === '!') {
-      const start = i + 1;
-      if (source.slice(start, i + 3) === '--') {
-        return comment;
+    switch (char) {
+      case '?':
+        return neutral;
+      case '!': {
+        const start = i + 1;
+        if (source.slice(start, i + 3) === '--') {
+          return comment;
+        }
+        const end = i + 8;
+        if (source.slice(start, end) === '[CDATA[') {
+          return cdata;
+        }
+        if (/doctype/i.test(source.slice(start, end))) {
+          return doctype;
+        }
+        break;
       }
-      const end = i + 8;
-      if (source.slice(start, end) === '[CDATA[') {
-        return cdata;
-      }
-      if (/doctype/i.test(source.slice(start, end))) {
-        return doctype;
-      }
-    }
-    if (char === '/') {
-      return closingTag;
+      case '/':
+        return closingTag;
+      default:
+        break;
     }
     const tag = getName() as keyof typeof tags;
     const props: {
       [prop: string]: Styles | string | undefined;
     } = {};
+    const parent = current();
     const element: XmlAST = {
       tag,
       props,
       children: [],
-      parent: currentElement,
+      parent,
       Tag: (tags[tag] || missingTag) as Tag,
     };
-    if (currentElement) {
-      children.push(element);
+    if (parent) {
+      parent.children.push(element);
     } else {
-      root = element;
+      ctx.root = element;
     }
-    getAttributes(props);
+    applyAttributes(props);
     const { style } = props;
     if (typeof style === 'string') {
       element.styles = style;
@@ -340,9 +351,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
       error('Expected >');
     }
     if (!selfClosing) {
-      currentElement = element;
-      ({ children } = element);
-      stack.push(element);
+      ctx.stack.push(element);
     }
     return neutral;
   }
@@ -359,7 +368,11 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     if (!~index) {
       error('expected ]]>');
     }
-    children.push(source.slice(i + 7, index));
+    const parent = current();
+    if (!parent) {
+      error('Unexpected CDATA outside root element');
+    }
+    parent.children.push(source.slice(i + 7, index));
     i = index + 2;
     return neutral;
   }
@@ -376,32 +389,28 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     if (!tag) {
       error('Expected tag name');
     }
-    if (currentElement && tag !== currentElement.tag) {
+    const active = current();
+    if (active && tag !== active.tag) {
       error(
-        `Expected closing tag </${tag}> to match opening tag <${currentElement.tag}>`,
+        `Expected closing tag </${tag}> to match opening tag <${active.tag}>`,
       );
     }
     allowSpaces();
     if (source[i] !== '>') {
       error('Expected >');
     }
-    stack.pop();
-    currentElement = stack[stack.length - 1];
-    if (currentElement) {
-      ({ children } = currentElement);
-    }
+    ctx.stack.pop();
     return neutral;
   }
   function getName() {
     let name = '';
-    let char;
-    while (i < length && validNameCharacters.test((char = source[i]))) {
-      name += char;
+    while (i < length && validNameCharacters.test(source[i])) {
+      name += source[i];
       i += 1;
     }
     return name;
   }
-  function getAttributes(props: {
+  function applyAttributes(props: {
     [x: string]: Styles | string | number | boolean | undefined;
     style?: string | Styles | undefined;
   }) {
@@ -420,7 +429,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
         i += 1;
         allowSpaces();
         value = getAttributeValue();
-        if (name !== 'id' && !isNaN(+value) && value.trim() !== '') {
+        if (name !== 'id' && !Number.isNaN(+value) && value.trim() !== '') {
           value = +value;
         }
       }
@@ -467,6 +476,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
   }
   let i = 0;
+  let state = metadata;
   while (i < length) {
     if (!state) {
       error('Unexpected character');
@@ -477,8 +487,8 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
   if (state !== neutral) {
     error('Unexpected end of input');
   }
-  if (root) {
-    const xml: XmlAST = (middleware ? middleware(root) : root) || root;
+  if (ctx.root) {
+    const xml: XmlAST = (middleware ? middleware(ctx.root) : ctx.root) || ctx.root;
     const ast: (
       | Snippet
       | {

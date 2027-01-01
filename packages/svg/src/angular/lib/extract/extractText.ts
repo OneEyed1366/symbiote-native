@@ -26,7 +26,7 @@ function extractSingleFontFamily(fontFamilyString?: string) {
     : null;
 }
 function parseFontString(font: string) {
-  if (Object.prototype.hasOwnProperty.call(cachedFontObjectsFromString, font)) {
+  if (Object.hasOwn(cachedFontObjectsFromString, font)) {
     return cachedFontObjectsFromString[font];
   }
   const match = fontRegExp.exec(font);
@@ -44,7 +44,7 @@ function parseFontString(font: string) {
   };
   return cachedFontObjectsFromString[font];
 }
-interface fontProps {
+type IFontProps = {
   fontStyle?: string;
   fontVariant?: string;
   fontWeight?: NumberProp;
@@ -60,8 +60,8 @@ interface fontProps {
   fontVariantLigatures?: string;
   fontVariationSettings?: string;
   font?: string;
-}
-export function extractFont(props: fontProps) {
+};
+export function extractFont(props: IFontProps) {
   const {
     fontStyle,
     fontVariant,
@@ -128,9 +128,24 @@ function getChild(child: TextChild) {
       props: {},
       children: String(child),
     });
-  } else {
-    return child;
   }
+  return child;
+}
+function resolveTextChildren(children: TextChild, container: boolean) {
+  if (typeof children === 'string' || typeof children === 'number') {
+    if (!container) {
+      return null;
+    }
+    return drawData({
+      type: TSpan,
+      props: {},
+      children: String(children),
+    });
+  }
+  if (Children.count(children) > 1 || Array.isArray(children)) {
+    return Children.map(children, getChild);
+  }
+  return children;
 }
 export type TextProps = {
   x?: NumberArray;
@@ -143,7 +158,7 @@ export type TextProps = {
   baselineShift?: NumberProp;
   verticalAlign?: NumberProp;
   alignmentBaseline?: string;
-} & fontProps;
+} & IFontProps;
 export default function extractText(props: TextProps, container: boolean) {
   const {
     x,
@@ -157,18 +172,7 @@ export default function extractText(props: TextProps, container: boolean) {
     verticalAlign,
     alignmentBaseline,
   } = props;
-  const textChildren =
-    typeof children === 'string' || typeof children === 'number'
-      ? container
-        ? drawData({
-            type: TSpan,
-            props: {},
-            children: String(children),
-          })
-        : null
-      : Children.count(children) > 1 || Array.isArray(children)
-        ? Children.map(children, getChild)
-        : children;
+  const textChildren = resolveTextChildren(children, container);
   return {
     content: textChildren === null ? String(children) : null,
     children: textChildren,

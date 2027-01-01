@@ -48,47 +48,40 @@ const PickerIOSWithForwardedRef = defineComponent((props: Props & {
   slots,
   expose
 }) => {
+  const nativeSelectedIndex = shallowRef<{
+    value: number | null;
+  }>({
+    value: null
+  });
+  const _useMemo = computed(() => {
+    let selectedIndex = 0;
+    const items = Children.toArray(slots.default?.()).map((child, index) => {
+      if (child === null) {
+        return null;
+      }
+      if (child.props.value === props.selectedValue) {
+        selectedIndex = index;
+      }
+      return {
+        value: child.props.value,
+        label: child.props.label,
+        textColor: processColor(child.props.color),
+        testID: child.props.testID
+      };
+    });
+    return {
+      items,
+      selectedIndex
+    };
+  });
+  const parsedNumberOfLines = computed(() =>
+    Math.max(1, Math.round(props.numberOfLines ?? 1))
+  );
   const nativePickerRef: {
     current: import("@symbiote-native/vue").IHostInstance | null;
   } = {
     current: null
   };
-  const nativeSelectedIndex = shallowRef<{
-    value: number | null | undefined;
-  }>({
-    value: null
-  });
-  const _useMemo = computed(() => {
-    const [items, selectedIndex] = (() => {
-      let selectedIndex = 0;
-      const items = Children.toArray(slots.default?.()).map((child, index) => {
-        if (child === null) {
-          return null;
-        }
-        if (child.props.value === props.selectedValue) {
-          selectedIndex = index;
-        }
-        return {
-          value: child.props.value,
-          label: child.props.label,
-          textColor: processColor(child.props.color),
-          testID: child.props.testID
-        };
-      });
-      return [items, selectedIndex];
-    })();
-    return {
-      items: items,
-      selectedIndex: selectedIndex
-    };
-  });
-  const parsedNumberOfLines = computed(() => {
-    let parsedNumberOfLines = Math.round(props.numberOfLines ?? 1);
-    if (parsedNumberOfLines < 1) {
-      parsedNumberOfLines = 1;
-    }
-    return parsedNumberOfLines;
-  });
   runEffect(() => {
     let jsValue = 0;
     Children.toArray(slots.default?.()).forEach(function (child: any, index: number) {

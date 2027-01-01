@@ -16,14 +16,20 @@ const onError = $derived.by(() => _onErrorProp2 === undefined ? err : _onErrorPr
 let xml = $state.raw<string | null>(null);
 let isError = $state.raw(false);
 runEffect(() => {
-  uri ? fetchText(uri).then(data => {
-    xml = data;
-    isError && (isError = false);
-    onLoad?.();
-  }).catch(e => {
-    onError(e);
-    isError = true;
-  }) : xml = null;
+  if (uri) {
+    fetchText(uri).then(data => {
+      xml = data;
+      if (isError) {
+        isError = false;
+      }
+      onLoad?.();
+    }).catch(e => {
+      onError(e);
+      isError = true;
+    });
+  } else {
+    xml = null;
+  }
 }, [() => onError, () => uri, () => onLoad]);
 </script>
 

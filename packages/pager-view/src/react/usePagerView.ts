@@ -4,18 +4,18 @@ import type {
   OnPageSelectedEventData as PagerViewOnPageSelectedEventData,
   OnPageScrollStateChangedEventData as PageScrollStateChangedNativeEventData,
 } from '../core/PagerViewNativeComponent';
-type PageScrollStateChangedNativeEvent =
+type IPageScrollStateChangedNativeEvent =
   ReactNative.NativeSyntheticEvent<PageScrollStateChangedNativeEventData>;
 import { PagerView, type PagerViewRef, type SetPageOptions } from './PagerView';
 import { Animated } from '@symbiote-native/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 export type UsePagerViewProps = ReturnType<typeof usePagerView>;
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
-type UsePagerViewParams = {
+type IUsePagerViewParams = {
   pagesAmount: number;
 };
 export function usePagerView(
-  { pagesAmount }: UsePagerViewParams = {
+  { pagesAmount }: IUsePagerViewParams = {
     pagesAmount: 0,
   },
 ) {
@@ -32,9 +32,6 @@ export function usePagerView(
     position: 0,
     offset: 0,
   });
-  const onPageScrollOffset = useRef(new Animated.Value(0)).current;
-  const onPageScrollPosition = useRef(new Animated.Value(0)).current;
-  const onPageSelectedPosition = useRef(new Animated.Value(0)).current;
   const setPage = useCallback(
     (page: number, options?: SetPageOptions) =>
       isAnimated
@@ -52,7 +49,7 @@ export function usePagerView(
       if (prevPages.length === 1) {
         return prevPages;
       }
-      return prevPages.slice(0, prevPages.length - 1);
+      return prevPages.slice(0, -1);
     });
   }, []);
   const toggleAnimation = useCallback(
@@ -67,6 +64,8 @@ export function usePagerView(
     () => setOverdragEnabled(enabled => !enabled),
     [],
   );
+  const onPageScrollOffset = useRef(new Animated.Value(0)).current;
+  const onPageScrollPosition = useRef(new Animated.Value(0)).current;
   const onPageScroll = useMemo(
     () =>
       Animated.event<PagerViewOnPageScrollEventData>(
@@ -90,6 +89,7 @@ export function usePagerView(
       ),
     [onPageScrollOffset, onPageScrollPosition],
   );
+  const onPageSelectedPosition = useRef(new Animated.Value(0)).current;
   const onPageSelected = useMemo(
     () =>
       Animated.event<PagerViewOnPageSelectedEventData>(
@@ -110,7 +110,7 @@ export function usePagerView(
     [onPageSelectedPosition],
   );
   const onPageScrollStateChanged = useCallback(
-    (e: PageScrollStateChangedNativeEvent) => {
+    (e: IPageScrollStateChangedNativeEvent) => {
       setScrollState(e.nativeEvent.pageScrollState);
     },
     [],
