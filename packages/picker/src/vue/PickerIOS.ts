@@ -1,8 +1,6 @@
 import { defineComponent, h } from '@vue/runtime-core';
 import PickerIOSItem from './UnimplementedView';
-const PickerIOS = defineComponent((props, {
-  slots
-}) => {
+const PickerIOS = defineComponent((_props) => {
   return () => h(PickerIOSItem);
 }, {
   name: "PickerIOS",

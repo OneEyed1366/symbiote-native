@@ -30,7 +30,6 @@ import {
 import {
   type IOSWebViewProps,
   type DecelerationRateConstant,
-  type WebViewSourceUri,
 } from './WebViewTypes';
 
 import styles from '../core/WebView.styles';

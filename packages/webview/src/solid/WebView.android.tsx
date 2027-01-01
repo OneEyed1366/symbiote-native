@@ -17,7 +17,6 @@ import {
 './WebViewShared';
 import {
   type AndroidWebViewProps,
-  type WebViewSourceUri,
   type WebViewMessageEvent,
   type ShouldStartLoadRequestEvent } from
 './WebViewTypes';

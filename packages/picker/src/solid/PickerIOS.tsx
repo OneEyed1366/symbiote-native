@@ -1,5 +1,5 @@
 import PickerIOSItem from './UnimplementedView';
-const PickerIOS = (props: Record<string, unknown>) => {
+const PickerIOS = (_props: Record<string, unknown>) => {
   return <PickerIOSItem />;
 };
 export { PickerIOSItem };

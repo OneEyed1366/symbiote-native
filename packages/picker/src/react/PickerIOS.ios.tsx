@@ -45,8 +45,10 @@ type IObjectRef<T> = {
 };
 type IRef<T> = ICallbackRef<T> | IObjectRef<T>;
 function useMergeRefs<T>(...refs: ReadonlyArray<IRef<T> | null | undefined>): ICallbackRef<T> {
+  const refsRef = React.useRef(refs);
+  refsRef.current = refs;
   return React.useCallback((current: T) => {
-    for (const ref of refs) {
+    for (const ref of refsRef.current) {
       if (ref != null) {
         if (typeof ref === 'function') {
           ref(current);
@@ -55,9 +57,9 @@ function useMergeRefs<T>(...refs: ReadonlyArray<IRef<T> | null | undefined>): IC
         }
       }
     }
-  }, [...refs]);
+  }, []);
 }
-const PickerIOSItem = (props: IItemProps): null => {
+const PickerIOSItem = (_props: IItemProps): null => {
   return null;
 };
 const PickerIOSWithForwardedRef: React.ComponentType<IProps & {

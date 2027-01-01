@@ -5,9 +5,7 @@ export interface FeDistantLightProps {
   azimuth?: NumberProp;
   elevation?: NumberProp;
 }
-const FeDistantLight = defineComponent((props: FeDistantLightProps, {
-  slots
-}) => {
+const FeDistantLight = defineComponent((_props: FeDistantLightProps) => {
   warnUnimplementedFilter();
   return () => null;
 }, {

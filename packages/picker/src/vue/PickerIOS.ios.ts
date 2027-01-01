@@ -36,9 +36,7 @@ type ObjectRef<T> = {
   current: T;
 };
 export type Ref<T> = CallbackRef<T> | ObjectRef<T>;
-export const PickerIOSItem = defineComponent((props: ItemProps, {
-  slots
-}) => {
+export const PickerIOSItem = defineComponent((_props: ItemProps) => {
   return () => null;
 }, {
   name: "PickerIOSItem",

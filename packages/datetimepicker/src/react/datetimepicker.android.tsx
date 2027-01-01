@@ -65,6 +65,31 @@ export default function RNDateTimePickerAndroid(props: AndroidNativeProps): null
       startOnYearSelection
     };
     DateTimePickerAndroid.open(params);
-  }, [onChange, onValueChange, onDismiss, onNeutralButtonPress, valueTimestamp, mode, design]);
+  }, [
+    onChange,
+    onValueChange,
+    onDismiss,
+    onNeutralButtonPress,
+    valueTimestamp,
+    mode,
+    display,
+    is24Hour,
+    minimumDate,
+    maximumDate,
+    minuteInterval,
+    timeZoneOffsetInMinutes,
+    timeZoneName,
+    onError,
+    positiveButton,
+    negativeButton,
+    neutralButton,
+    testID,
+    firstDayOfWeek,
+    title,
+    initialInputMode,
+    design,
+    fullscreen,
+    startOnYearSelection,
+  ]);
   return null;
 }

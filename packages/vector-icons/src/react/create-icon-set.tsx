@@ -88,7 +88,7 @@ export function createIconSet<GM extends IGlyphMap>(glyphMap: GM, postScriptName
       return () => {
         isMounted = false;
       };
-    }, []);
+    }, [shouldLoadFontDynamically]);
     const styleDefaults = {
       fontSize: size,
       color

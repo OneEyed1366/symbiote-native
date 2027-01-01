@@ -2,9 +2,7 @@ import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { defineComponent } from '@vue/runtime-core';
 import { Platform } from "@symbiote-native/vue";
 import type { BaseProps } from '../core/types';
-const DateTimePicker = defineComponent((props: BaseProps, {
-  slots
-}) => {
+const DateTimePicker = defineComponent((_props: BaseProps) => {
   runEffect(() => {
     console.warn(`DateTimePicker is not supported on: ${Platform.OS}`);
   }, []);

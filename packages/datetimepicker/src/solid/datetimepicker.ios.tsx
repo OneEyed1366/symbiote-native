@@ -1,6 +1,6 @@
 import { NativeView } from '@symbiote-native/solid/port-runtime';
 import { runEffect } from '@symbiote-native/solid/port-runtime';
-import { createMemo, splitProps } from 'solid-js';
+import { splitProps } from 'solid-js';
 import '../core/picker';
 const RNDateTimePicker = "RNDateTimePicker";
 import { dateToMilliseconds, sharedPropsValidation, warnIfOnChangeIsUsed } from '../core/utils';

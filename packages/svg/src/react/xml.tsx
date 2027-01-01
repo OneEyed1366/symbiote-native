@@ -92,7 +92,7 @@ export function SvgUri(props: UriProps) {
     if (uri) {
       fetchText(uri).then(data => {
         setXml(data);
-        if (isError) setIsError(false);
+        setIsError(prev => (prev ? false : prev));
         onLoad?.();
       }).catch(e => {
         onError(e);

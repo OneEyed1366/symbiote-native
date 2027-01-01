@@ -11,9 +11,7 @@ export interface FeSpotLightProps {
   specularExponent?: NumberProp;
   limitingConeAngle?: NumberProp;
 }
-const FeSpotLight = defineComponent((props: FeSpotLightProps, {
-  slots
-}) => {
+const FeSpotLight = defineComponent((_props: FeSpotLightProps) => {
   warnUnimplementedFilter();
   return () => null;
 }, {

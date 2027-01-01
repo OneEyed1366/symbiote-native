@@ -51,9 +51,7 @@ export type XmlState = {
 export type AstProps = SvgProps & {
   ast: JsxAST | null;
 } & AdditionalProps;
-export const SvgAst = defineComponent((props: AstProps, {
-  slots
-}) => {
+export const SvgAst = defineComponent((props: AstProps) => {
   const innerProps = computed(() => {
     if (!props.ast) throw new Error("read behind its guard");
     return props.ast.props;
@@ -69,9 +67,7 @@ export const SvgAst = defineComponent((props: AstProps, {
   props: ["ast", "override"]
 });
 const err = console.error.bind(console);
-export const SvgXml = defineComponent((props: XmlProps, {
-  slots
-}) => {
+export const SvgXml = defineComponent((props: XmlProps) => {
   const onError = computed(() => props.onError === undefined ? err : props.onError);
   const _useMemo = computed(() => {
     const [ast, failure] = (() => {
@@ -106,9 +102,7 @@ export const SvgXml = defineComponent((props: XmlProps, {
   name: "SvgXml",
   props: ["onError", "xml", "override", "fallback"]
 });
-export const SvgUri = defineComponent((props: UriProps, {
-  slots
-}) => {
+export const SvgUri = defineComponent((props: UriProps) => {
   const onError = computed(() => props.onError === undefined ? err : props.onError);
   const xml = shallowRef<string | null>(null);
   const isError = shallowRef(false);

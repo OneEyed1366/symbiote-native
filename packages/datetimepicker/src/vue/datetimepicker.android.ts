@@ -4,9 +4,7 @@ import { ANDROID_DISPLAY, ANDROID_MODE } from '../core/constants';
 import type { AndroidNativeProps } from '../core/types';
 import { validateAndroidProps } from '../core/androidUtils';
 import { DateTimePickerAndroid } from './DateTimePickerAndroid';
-const RNDateTimePickerAndroid = defineComponent((props: AndroidNativeProps, {
-  slots
-}) => {
+const RNDateTimePickerAndroid = defineComponent((props: AndroidNativeProps) => {
   runEffect(() => {
     validateAndroidProps({
       ...props,

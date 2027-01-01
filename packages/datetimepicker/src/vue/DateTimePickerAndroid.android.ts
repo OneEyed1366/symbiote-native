@@ -14,11 +14,6 @@ import {
   materialPickers,
 } from '../core/androidUtils';
 import defaultPickers from '../core/picker.android';
-import {
-  createDateTimeSetEvtParams,
-  createDismissEvtParams,
-  createNeutralEvtParams,
-} from '../core/eventCreators';
 import { processColor } from '@symbiote-native/vue';
 import { handlePickerResponse } from '../core/picker-response';
 import { warnIfOnChangeIsUsed } from '../core/utils';
@@ -34,9 +29,9 @@ function open(props: AndroidNativeProps) {
     timeZoneOffsetInMinutes,
     timeZoneName,
     onChange,
-    onValueChange,
-    onDismiss,
-    onNeutralButtonPress,
+    onValueChange: _onValueChange,
+    onDismiss: _onDismiss,
+    onNeutralButtonPress: _onNeutralButtonPress,
     onError,
     positiveButton,
     negativeButton,

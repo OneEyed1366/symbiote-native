@@ -88,7 +88,7 @@ export function usePagerView(
           useNativeDriver: true,
         },
       ),
-    [],
+    [onPageScrollOffset, onPageScrollPosition],
   );
   const onPageSelected = useMemo(
     () =>
@@ -107,7 +107,7 @@ export function usePagerView(
           useNativeDriver: true,
         },
       ),
-    [],
+    [onPageSelectedPosition],
   );
   const onPageScrollStateChanged = useCallback(
     (e: PageScrollStateChangedNativeEvent) => {

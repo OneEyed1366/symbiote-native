@@ -62,13 +62,13 @@ interface ErrorState extends BaseState {
 }
 export type State = NormalState | ErrorState;
 type Constructor<T> = new (...args: any[]) => T;
-declare class NativeWebViewMacOSComponent {
+export declare class NativeWebViewMacOSComponent {
   props: MacOSNativeWebViewProps;
 }
 declare const NativeWebViewMacOSBase: Constructor<NativeMethodsMixin> &
   typeof NativeWebViewMacOSComponent;
 export class NativeWebViewMacOS extends NativeWebViewMacOSBase {}
-declare class NativeWebViewWindowsComponent {
+export declare class NativeWebViewWindowsComponent {
   props: WindowsNativeWebViewProps;
 }
 declare const NativeWebViewWindowsBase: Constructor<NativeMethodsMixin> &

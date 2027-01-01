@@ -6,9 +6,7 @@ export interface FePointLightProps {
   y?: NumberProp;
   z?: NumberProp;
 }
-const FePointLight = defineComponent((props: FePointLightProps, {
-  slots
-}) => {
+const FePointLight = defineComponent((_props: FePointLightProps) => {
   warnUnimplementedFilter();
   return () => null;
 }, {

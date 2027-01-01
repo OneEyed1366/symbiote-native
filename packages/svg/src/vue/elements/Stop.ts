@@ -8,9 +8,7 @@ export interface StopProps {
   offset?: NumberProp;
   parent?: PortedComponent;
 }
-const Stop = defineComponent((props: StopProps, {
-  slots,
-  expose
+const Stop = defineComponent((props: StopProps, { expose
 }) => {
   const setNativeProps = () => {
     if (props.parent) {

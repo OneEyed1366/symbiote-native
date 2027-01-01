@@ -242,7 +242,7 @@ export function getStyle(string: string): Styles {
   }
   return style;
 }
-export function astToReact(value: AST | string, index: number): JSX.Element | string {
+export function astToReact(value: AST | string, _index: number): JSX.Element | string {
   if (typeof value === 'object') {
     const {
       Tag,
