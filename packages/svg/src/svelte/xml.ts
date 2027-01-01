@@ -3,12 +3,12 @@ import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from '@symbiote-native/svelte/port-runtime';
 import type { Snippet } from 'svelte';
-import type { ComponentProps } from 'react';
 import { fetchText } from '../core/utils/fetchData';
 import {
   camelCase,
+  createXmlParser,
   getStyle,
-  parseXml,
+  normalizeXmlProps,
   type IAstNode,
   type IJsxAstNode,
   type IStyles,
@@ -21,9 +21,7 @@ function missingTag() {
   return null;
 }
 
-type ITag = import('svelte').Component<
-  ComponentProps<(typeof tags)[keyof typeof tags]>
->;
+type ITag = (typeof tags)[keyof typeof tags] | typeof missingTag;
 
 type IJsxChild =
   | Snippet
@@ -165,10 +163,7 @@ export function astToReact(
 ): IJsxChild {
   if (typeof value === 'object') {
     const { Tag, props, children } = value;
-    if (props?.class) {
-      props.className = props.class;
-      delete props.class;
-    }
+    normalizeXmlProps(props);
     return drawData({
       type: Tag,
       props: {
@@ -183,17 +178,7 @@ export function astToReact(
 
 export type IMiddleware = (ast: IXmlAST) => IXmlAST;
 
-function resolveSvelteTag(tag: string): ITag {
-  return (tags[tag as keyof typeof tags] || missingTag) as ITag;
-}
-
-export function parse(source: string, middleware?: IMiddleware): IJsxAST | null {
-  return parseXml(source, {
-    resolveTag: resolveSvelteTag,
-    toChild: astToReact,
-    middleware,
-  });
-}
+export const parse = createXmlParser(tags, missingTag, astToReact);
 
 export { tags };
 export { default as SvgAst } from './SvgAst.svelte';

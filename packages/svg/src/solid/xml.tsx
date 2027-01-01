@@ -58,7 +58,7 @@ export type {
   IStyles as Styles,
   IMiddleware as Middleware,
 };
-export const SvgAst = (props: AstProps) => {
+export const SvgAst = (props: IAstProps) => {
   const innerProps = () => {
     if (!props.ast) throw new Error("read behind its guard");
     return props.ast.props;
@@ -68,18 +68,24 @@ export const SvgAst = (props: AstProps) => {
     return props.ast.children;
   };
   const Svg = tags.svg;
-  return <>{props.ast ? <Svg {...innerProps()} {...props.override}>
-      {children()}
-    </Svg> : null}</>;
+  return (
+    <>
+      {Boolean(props.ast) && (
+        <Svg {...innerProps()} {...props.override}>
+          {children()}
+        </Svg>
+      )}
+    </>
+  );
 };
 const err = console.error.bind(console);
-export const SvgXml = (_props: XmlProps) => {
+export const SvgXml = (_props: IXmlProps) => {
   const [, props] = splitProps(_props, ["onError", "xml", "override", "fallback"]);
   const onError = createMemo(() => _props.onError === undefined ? err : _props.onError);
   const _useMemo = createMemo(() => {
     const [ast, failure] = (() => {
       try {
-        return [_props.xml !== null ? parse(_props.xml) : null, null];
+        return [_props.xml === null ? null : parse(_props.xml), null];
       } catch (error) {
         return [null, {
           error: error
@@ -98,15 +104,28 @@ export const SvgXml = (_props: XmlProps) => {
       onError()(error);
     }
   }, [() => _useMemo().failure]);
-  return <>{_useMemo().failure !== null ? _props.fallback ?? null : null}{!(_useMemo().failure !== null) ? <SvgAst ast={_useMemo().ast} override={_props.override || {
-      ...props,
-      onError: _props.onError,
-      xml: _props.xml,
-      override: _props.override,
-      fallback: _props.fallback
-    }} /> : null}</>;
+  return (
+    <>
+      {_useMemo().failure === null ? (
+        <SvgAst
+          ast={_useMemo().ast}
+          override={
+            _props.override || {
+              ...props,
+              onError: _props.onError,
+              xml: _props.xml,
+              override: _props.override,
+              fallback: _props.fallback,
+            }
+          }
+        />
+      ) : (
+        _props.fallback ?? null
+      )}
+    </>
+  );
 };
-export const SvgUri = (_props2: UriProps) => {
+export const SvgUri = (_props2: IUriProps) => {
   const [, props] = splitProps(_props2, ["onError", "uri", "onLoad", "fallback"]);
   const onError = createMemo(() => _props2.onError === undefined ? err : _props2.onError);
   const [xml, setXml] = createSignal<string | null>(null);
@@ -125,15 +144,27 @@ export const SvgUri = (_props2: UriProps) => {
       setXml(null);
     }
   }, [() => onError(), () => _props2.uri, () => _props2.onLoad]);
-  return <>{isError() ? _props2.fallback ?? null : null}{!isError() ? <SvgXml xml={xml()} override={{
-      ...props,
-      onError: _props2.onError,
-      uri: _props2.uri,
-      onLoad: _props2.onLoad,
-      fallback: _props2.fallback
-    }} fallback={_props2.fallback} /> : null}</>;
+  return (
+    <>
+      {isError() ? (
+        _props2.fallback ?? null
+      ) : (
+        <SvgXml
+          xml={xml()}
+          override={{
+            ...props,
+            onError: _props2.onError,
+            uri: _props2.uri,
+            onLoad: _props2.onLoad,
+            fallback: _props2.fallback,
+          }}
+          fallback={_props2.fallback}
+        />
+      )}
+    </>
+  );
 };
-export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
+export class SvgFromXmlElement extends PortedComponent<IXmlProps, IXmlState> {
   override state = {
     ast: null
   };
@@ -183,7 +214,7 @@ export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
   }
 }
 export const SvgFromXml = keptElement(SvgFromXmlElement);
-export class SvgFromUriElement extends PortedComponent<UriProps, UriState> {
+export class SvgFromUriElement extends PortedComponent<IUriProps, IUriState> {
   override state = {
     xml: null
   };

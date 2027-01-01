@@ -1,10 +1,11 @@
-import type { ComponentType, ComponentProps, JSX } from 'react';
+import type { ComponentProps, ComponentType, JSX } from 'react';
 import { Component, useEffect, useMemo, useState } from 'react';
 import { fetchText } from '../core/utils/fetchData';
 import {
   camelCase,
+  createXmlParser,
   getStyle,
-  parseXml,
+  normalizeXmlProps,
   type IAstNode,
   type IJsxAstNode,
   type IStyles,
@@ -57,7 +58,7 @@ export type {
 export function SvgAst({
   ast,
   override
-}: AstProps) {
+}: IAstProps) {
   if (!ast) {
     return null;
   }
@@ -71,7 +72,7 @@ export function SvgAst({
     </Svg>;
 }
 const err = console.error.bind(console);
-export function SvgXml(props: XmlProps) {
+export function SvgXml(props: IXmlProps) {
   const {
     onError = err,
     xml,
@@ -79,7 +80,7 @@ export function SvgXml(props: XmlProps) {
     fallback
   } = props;
   try {
-    const ast = useMemo<JsxAST | null>(
+    const ast = useMemo<IJsxAST | null>(
       () => (xml === null ? null : parse(xml)),
       [xml],
     );
@@ -89,7 +90,7 @@ export function SvgXml(props: XmlProps) {
     return fallback ?? null;
   }
 }
-export function SvgUri(props: UriProps) {
+export function SvgUri(props: IUriProps) {
   const {
     onError = err,
     uri,
@@ -117,7 +118,7 @@ export function SvgUri(props: UriProps) {
   }
   return <SvgXml xml={xml} override={props} fallback={fallback} />;
 }
-export class SvgFromXml extends Component<XmlProps, XmlState> {
+export class SvgFromXml extends Component<IXmlProps, IXmlState> {
   override state = {
     ast: null
   };
@@ -160,7 +161,7 @@ export class SvgFromXml extends Component<XmlProps, XmlState> {
     return <SvgAst ast={ast} override={props.override || props} />;
   }
 }
-export class SvgFromUri extends Component<UriProps, UriState> {
+export class SvgFromUri extends Component<IUriProps, IUriState> {
   override state = {
     xml: null
   };
@@ -200,10 +201,7 @@ export { camelCase, getStyle };
 export function astToReact(value: IAST | string, index: number): IJsxChild {
   if (typeof value === 'object') {
     const { Tag, props, children } = value;
-    if (props?.class) {
-      props.className = props.class;
-      delete props.class;
-    }
+    normalizeXmlProps(props);
     return (
       <Tag key={index} {...props}>
         {(children as (IAST | string)[]).map(astToReact)}
@@ -213,14 +211,9 @@ export function astToReact(value: IAST | string, index: number): IJsxChild {
   return value;
 }
 export type IMiddleware = (ast: IXmlAST) => IXmlAST;
-function resolveReactTag(tag: string): ITag {
-  return (tags[tag as keyof typeof tags] || missingTag) as ITag;
-}
-export function parse(source: string, middleware?: IMiddleware): IJsxAST | null {
-  return parseXml(source, {
-    resolveTag: resolveReactTag,
-    toChild: astToReact,
-    middleware,
-  });
-}
+export const parse = createXmlParser(
+  tags as Record<string, ITag>,
+  missingTag as ITag,
+  astToReact,
+);
 export { tags };

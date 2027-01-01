@@ -1,8 +1,8 @@
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from '@symbiote-native/vue/port-runtime';
 import { runEffect } from '@symbiote-native/vue/port-runtime';
-import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';
-import type { VNode } from '@vue/runtime-core';
+import { computed, defineComponent, h, ref } from '@vue/runtime-core';
+import type { Component, VNode } from '@vue/runtime-core';
 import { fetchText } from '../core/utils/fetchData';
 import {
   camelCase,
@@ -19,7 +19,7 @@ import { tags } from './xmlTags';
 function missingTag() {
   return null;
 }
-type ITag = (typeof tags)[keyof typeof tags] | typeof missingTag;
+type ITag = Component;
 type IJsxChild = VNode | string;
 export type IAST = IAstNode<ITag, IJsxChild>;
 export type IXmlAST = IXmlAstNode<ITag>;
@@ -58,7 +58,7 @@ export type {
   IStyles as Styles,
   IMiddleware as Middleware,
 };
-export const SvgAst = defineComponent((props: AstProps) => {
+export const SvgAst = defineComponent((props: IAstProps) => {
   const innerProps = computed(() => {
     if (!props.ast) throw new Error("read behind its guard");
     return props.ast.props;
@@ -74,7 +74,7 @@ export const SvgAst = defineComponent((props: AstProps) => {
   props: ["ast", "override"]
 });
 const err = console.error.bind(console);
-export const SvgXml = defineComponent((props: XmlProps) => {
+export const SvgXml = defineComponent((props: IXmlProps) => {
   const onError = computed(() => props.onError === undefined ? err : props.onError);
   const _useMemo = computed(() => {
     const [ast, failure] = (() => {
@@ -99,8 +99,8 @@ export const SvgXml = defineComponent((props: XmlProps) => {
     }
   }, [() => _useMemo.value.failure]);
   return () => {
-    const _failure2 = _useMemo.value.failure;
-    return _failure2 === null ? h(SvgAst, {
+    const failure = _useMemo.value.failure;
+    return failure === null ? h(SvgAst, {
       ast: _useMemo.value.ast,
       override: props.override || { ...props, onError: props.onError, xml: props.xml, override: props.override, fallback: props.fallback },
     }) : (props.fallback ?? null);
@@ -109,10 +109,10 @@ export const SvgXml = defineComponent((props: XmlProps) => {
   name: "SvgXml",
   props: ["onError", "xml", "override", "fallback"]
 });
-export const SvgUri = defineComponent((props: UriProps) => {
+export const SvgUri = defineComponent((props: IUriProps) => {
   const onError = computed(() => props.onError === undefined ? err : props.onError);
-  const xml = shallowRef<string | null>(null);
-  const isError = shallowRef(false);
+  const xml = ref<string | null>(null);
+  const isError = ref(false);
   runEffect(() => {
     if (props.uri) {
       fetchText(props.uri).then(data => {
@@ -136,7 +136,7 @@ export const SvgUri = defineComponent((props: UriProps) => {
   name: "SvgUri",
   props: ["onError", "uri", "onLoad", "fallback"]
 });
-export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
+export class SvgFromXmlElement extends PortedComponent<IXmlProps, IXmlState> {
   override state = {
     ast: null
   };
@@ -186,7 +186,7 @@ export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
   }
 }
 export const SvgFromXml = keptElement(SvgFromXmlElement);
-export class SvgFromUriElement extends PortedComponent<UriProps, UriState> {
+export class SvgFromUriElement extends PortedComponent<IUriProps, IUriState> {
   override state = {
     xml: null
   };
@@ -249,5 +249,6 @@ export function astToReact(value: IAST | string, index: number): IJsxChild {
   return value;
 }
 export type IMiddleware = (ast: IXmlAST) => IXmlAST;
-export const parse = createXmlParser(tags, missingTag, astToReact);
+const vueTags: Record<string, ITag> = tags;
+export const parse = createXmlParser(vueTags, missingTag, astToReact);
 export { tags };

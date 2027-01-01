@@ -15,12 +15,12 @@ import {
 import type { Signal } from '@angular/core';
 import { DescriptorOutlet } from '@symbiote-native/angular';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import type { ComponentProps } from 'react';
 import { fetchText } from '../core/utils/fetchData';
 import {
   camelCase,
+  createXmlParser,
   getStyle,
-  parseXml,
+  normalizeXmlProps,
   type IAstNode,
   type IJsxAstNode,
   type IStyles,
@@ -31,9 +31,7 @@ import { tags } from './xmlTags';
 function missingTag() {
   return null;
 }
-type ITag = import('@angular/core').Type<
-  Partial<ComponentProps<(typeof tags)[keyof typeof tags]>>
->;
+type ITag = (typeof tags)[keyof typeof tags] | typeof missingTag;
 type IJsxChild =
   | TemplateRef<unknown>
   | {
@@ -1180,10 +1178,7 @@ export function astToReact(
 ): IJsxChild {
   if (typeof value === 'object') {
     const { Tag, props, children } = value;
-    if (props?.class) {
-      props.className = props.class;
-      delete props.class;
-    }
+    normalizeXmlProps(props);
     return drawData({
       type: Tag,
       props: {
@@ -1196,16 +1191,7 @@ export function astToReact(
   return value;
 }
 export type IMiddleware = (ast: IXmlAST) => IXmlAST;
-function resolveAngularTag(tag: string): ITag {
-  return (tags[tag as keyof typeof tags] || missingTag) as ITag;
-}
-export function parse(source: string, middleware?: IMiddleware): IJsxAST | null {
-  return parseXml(source, {
-    resolveTag: resolveAngularTag,
-    toChild: astToReact,
-    middleware,
-  });
-}
+export const parse = createXmlParser(tags, missingTag, astToReact);
 export { tags };
 
 export type { IAST as AST };
