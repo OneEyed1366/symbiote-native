@@ -1,5 +1,5 @@
 import { createState } from './create-state';
-import { drawData } from './ported-component';
+import { drawData } from '@symbiote-native/engine/port-runtime';
 import { computed } from '@angular/core';
 import escapeStringRegexp from 'escape-string-regexp';
 import { Linking, Platform } from '@symbiote-native/angular';
