@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { emitDts } from 'svelte2tsx';
-import { listSvelteFiles } from './copy-svelte-sources.mjs';
+import { listFilesWithSuffix, listSvelteFiles } from './copy-svelte-sources.mjs';
 import { publishablePackageEntries } from './lib/publishable-packages.mjs';
 
 const require = createRequire(import.meta.url);
@@ -38,14 +38,8 @@ const DECLARATION_SUFFIX = '.d.ts';
 // the ambient fallback because it could not see the real component
 const AMBIENT_FALLBACK_MARKER = 'LegacyComponentType';
 
-function listDeclarationFiles(dir, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) listDeclarationFiles(full, out);
-    else if (entry.isFile() && entry.name.endsWith(DECLARATION_SUFFIX)) out.push(full);
-  }
-  return out;
+function listDeclarationFiles(dir) {
+  return listFilesWithSuffix(dir, DECLARATION_SUFFIX);
 }
 
 function usesAmbientFallback(file) {

@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
+import { ENGINE } from '../oracle/runtime-mock.ts';
 import { filesUnder } from '../source-graph.ts';
 import { runtimeFileOf } from './runtime-files.ts';
 import { alignHookInterfaceReturns } from './hook-interface-types.ts';
@@ -33,7 +34,90 @@ const STATIC_ASSET = /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|ttf|otf|woff2?)$/i;
 const RUNTIME_EXTENSIONS = ['.ts', '.tsx', '.svelte'] as const;
 const SHARED_RUNTIME_DIR = './shared-runtime/';
 const ENGINE_PORT_RUNTIME_DIR = '../../../../core/engine/src/port-runtime/';
-const SVELTE_PORT_RUNTIME_DIR = '../../../../adapters/svelte/src/port-runtime/';
+const ENGINE_HELPER_BY_SYMBOL: Readonly<Record<string, string>> = {
+  keyPrefix: 'child-key',
+  mappedChildKey: 'child-key',
+  childKeyPath: 'child-key',
+  CHILD_ITEMS: 'children',
+  ChildToken: 'children',
+  isToken: 'children',
+  isValidElement: 'children',
+  cloneElement: 'children',
+  indexDrawnChildren: 'children',
+  Children: 'children',
+  createId: 'create-id',
+  createSetter: 'create-setter',
+  drawerStyles: 'drawer-state',
+  drawerCommands: 'drawer-state',
+  drawerHostBag: 'drawer-state',
+  mountHandleReader: 'handle-member',
+  narrowRef: 'narrow-ref',
+  isScrollHost: 'ported-component',
+  IDrawn: 'ported-component',
+  IDrawing: 'ported-component',
+  readElementKey: 'ported-component',
+  drawData: 'ported-component',
+  isDrawnElement: 'ported-component',
+  copyStatics: 'ported-component',
+  PortedComponent: 'ported-component',
+  renderPorted: 'ported-component',
+  IViewBase: 'view-props',
+};
+
+function rewriteEngineSiblingImports(code: string): string {
+  const portRuntime = `${ENGINE}/port-runtime`;
+  const clausePattern = new RegExp(
+    `(import|export)(\\s+type)?\\s*\\{([^}]+)\\}\\s*from\\s*['"]${portRuntime}['"];?`,
+    'g',
+  );
+  return code.replace(clausePattern, (_full, keyword: string, typeMod: string | undefined, inner: string) => {
+    const byHelper = new Map<string, string[]>();
+    for (const raw of inner.split(',')) {
+      const item = raw.trim();
+      if (!item) continue;
+      const symbolName = item
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/)[0]
+        .trim();
+      const target = ENGINE_HELPER_BY_SYMBOL[symbolName];
+      if (!target) {
+        throw new Error(`Unknown engine port-runtime symbol: ${symbolName}`);
+      }
+      const list = byHelper.get(target) ?? [];
+      list.push(item);
+      byHelper.set(target, list);
+    }
+    return [...byHelper.entries()]
+      .map(
+        ([target, items]) =>
+          `${keyword}${typeMod ?? ''} { ${items.join(', ')} } from './${target}';`,
+      )
+      .join('\n');
+  });
+}
+
+function rewriteRuntimeBarrel(
+  sourcePath: string,
+  code: string,
+  runtimeDir: string,
+  adapterModule: string,
+): string {
+  const engineDir = fileURLToPath(
+    new URL(ENGINE_PORT_RUNTIME_DIR, import.meta.url),
+  );
+  if (sourcePath.startsWith(engineDir)) {
+    return code.replaceAll("from '../index'", `from '${ENGINE}'`);
+  }
+  const resolvedRuntimeDir = fileURLToPath(
+    new URL(runtimeDir, import.meta.url),
+  );
+  if (sourcePath.startsWith(resolvedRuntimeDir)) {
+    return rewriteEngineSiblingImports(
+      code.replaceAll("from '../index'", `from '${adapterModule}'`),
+    );
+  }
+  return code;
+}
 
 // Where a target's copied helpers come from
 export type IRuntimeSetup = {
@@ -175,16 +259,10 @@ export function writePort(
   for (const helper of helperFiles(ported, setup, state.target)) {
     const { path, file } = runtimeSource(setup.runtimeDir, helper);
     const code = readFileSync(path, 'utf8');
-    const engineDir = fileURLToPath(new URL(ENGINE_PORT_RUNTIME_DIR, import.meta.url));
-    const svelteDir = fileURLToPath(new URL(SVELTE_PORT_RUNTIME_DIR, import.meta.url));
     writeOut(
       outDir,
       file,
-      path.startsWith(engineDir)
-        ? code.replaceAll("from '../index'", "from '@symbiote-native/engine'")
-        : path.startsWith(svelteDir)
-          ? code.replaceAll("from '../index'", "from '@symbiote-native/svelte'")
-          : code,
+      rewriteRuntimeBarrel(path, code, setup.runtimeDir, state.adapterModule),
     );
     written.push(file);
   }

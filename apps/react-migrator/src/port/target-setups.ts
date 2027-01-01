@@ -105,7 +105,7 @@ export const TARGET_SETUP: Readonly<Record<IPortTarget, ITargetSetup>> = {
   },
   [PORT_TARGET.angular]: {
     adapterModule: '@symbiote-native/angular',
-    runtimeDir: './angular/runtime/',
+    runtimeDir: '../../../../adapters/angular/src/port-runtime/',
     // A tag takes children from the template, so Angular names its view props after the element
     typeTwins: {
       ...NATIVE_TWINS,

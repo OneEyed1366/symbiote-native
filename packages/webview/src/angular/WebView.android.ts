@@ -29,6 +29,7 @@ import invariant from 'invariant';
 
 import { Commands } from './RNCWebViewNativeComponent';
 import RNCWebViewModule from '../core/NativeRNCWebViewModule';
+import { createAndroidWebViewHandle } from '../core/android-handle';
 import {
   defaultOriginWhitelist,
   defaultRenderError,
@@ -197,7 +198,6 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
     () => _bound().injectedJavaScriptObject,
   );
   const otherProps = computed(() => _bound().otherProps);
-  const messagingModuleName: string = `WebViewMessageHandler${(uniqueRef += 1)}`;
   const webViewRef: {
     current: import('@symbiote-native/angular').IHostInstance | null;
   } = { current: null };
@@ -232,33 +232,8 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
     onShouldStartLoadWithRequestProp: onShouldStartLoadWithRequestProp(),
     onShouldStartLoadWithRequestCallback,
   });
-  const handle = {
-    goForward: () =>
-      webViewRef.current && Commands.goForward(webViewRef.current),
-    goBack: () => webViewRef.current && Commands.goBack(webViewRef.current),
-    reload: () => {
-      _useWebViewLogic().setViewState('LOADING');
-      if (webViewRef.current) {
-        Commands.reload(webViewRef.current);
-      }
-    },
-    stopLoading: () =>
-      webViewRef.current && Commands.stopLoading(webViewRef.current),
-    postMessage: (data: string) =>
-      webViewRef.current && Commands.postMessage(webViewRef.current, data),
-    injectJavaScript: (data: string) =>
-      webViewRef.current && Commands.injectJavaScript(webViewRef.current, data),
-    requestFocus: () =>
-      webViewRef.current && Commands.requestFocus(webViewRef.current),
-    clearFormData: () =>
-      webViewRef.current && Commands.clearFormData(webViewRef.current),
-    clearCache: (includeDiskFiles: boolean) =>
-      webViewRef.current &&
-      Commands.clearCache(webViewRef.current, includeDiskFiles),
-    clearHistory: () =>
-      webViewRef.current && Commands.clearHistory(webViewRef.current),
-  };
 
+  const messagingModuleName: string = `WebViewMessageHandler${(uniqueRef += 1)}`;
   runEffect(() => {
     const onShouldStartLoadWithRequestSubscription =
       directEventEmitter.addListener(
@@ -295,30 +270,30 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
     () => _useWebViewLogic().onShouldStartLoadWithRequest,
   ]);
   const otherView = computed(() => {
-    const _useWebViewLogic2 = _useWebViewLogic();
-    const _lastErrorEvent = _useWebViewLogic2.lastErrorEvent;
-    const _viewState = _useWebViewLogic2.viewState;
+    const currentLogic = _useWebViewLogic();
+    const _lastErrorEvent = currentLogic.lastErrorEvent;
+    const _viewState = currentLogic.viewState;
 
-    let otherView:
+    let fallbackView:
       | TemplateRef<unknown>
       | { type: string | object; props: object; children?: unknown }
       | undefined;
     if (_viewState === 'LOADING') {
-      otherView = (renderLoading() || defaultRenderLoading)();
+      fallbackView = (renderLoading() || defaultRenderLoading)();
     } else if (_viewState === 'ERROR') {
       invariant(
         _lastErrorEvent != null,
         'lastErrorEvent expected to be non-null',
       );
       if (_lastErrorEvent) {
-        otherView = (renderError() || defaultRenderError)(
+        fallbackView = (renderError() || defaultRenderError)(
           _lastErrorEvent.domain,
           _lastErrorEvent.code,
           _lastErrorEvent.description,
         );
       }
     }
-    return otherView;
+    return fallbackView;
   });
   const webViewStyles = computed(() => [
     styles.container,
@@ -350,32 +325,31 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
   );
   const newSource = computed(() => {
     const _sourceResolved = sourceResolved();
-    return typeof _sourceResolved === 'object'
-      ? Object.entries(_sourceResolved as WebViewSourceUri).reduce(
-          (prev, [currKey, currValue]) => {
-            return {
-              ...prev,
-              [currKey]:
-                currKey === 'headers' &&
-                currValue &&
-                typeof currValue === 'object'
-                  ? Object.entries(currValue).map(([key, value]) => {
-                      return {
-                        name: key,
-                        value,
-                      };
-                    })
-                  : currValue,
-            };
-          },
-          {},
+    return typeof _sourceResolved === 'object' && _sourceResolved !== null
+      ? Object.fromEntries(
+          Object.entries(_sourceResolved as WebViewSourceUri).map(
+            ([currKey, currValue]) => [
+              currKey,
+              currKey === 'headers' &&
+              currValue &&
+              typeof currValue === 'object'
+                ? Object.entries(currValue).map(([key, value]) => ({
+                    name: key,
+                    value,
+                  }))
+                : currValue,
+            ],
+          ),
         )
       : _sourceResolved;
   });
   return {
+    handle: createAndroidWebViewHandle(webViewRef, Commands, () =>
+      _useWebViewLogic().setViewState('LOADING'),
+    ),
     nativeProps: computed(() => ({ style: webViewContainerStyle() })),
     drawn0Props: computed(() => {
-      const _useWebViewLogic3 = _useWebViewLogic();
+      const currentLogic = _useWebViewLogic();
       const _otherProps = otherProps();
       return {
         type: NativeWebView(),
@@ -385,19 +359,19 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
           messagingEnabled: typeof onMessageProp() === 'function',
           messagingModuleName: messagingModuleName,
           hasOnScroll: !!_otherProps.onScroll,
-          onLoadingError: _useWebViewLogic3.onLoadingError,
+          onLoadingError: currentLogic.onLoadingError,
           onLoadingSubResourceError:
-            _useWebViewLogic3.onLoadingSubResourceError,
-          onLoadingFinish: _useWebViewLogic3.onLoadingFinish,
-          onLoadingProgress: _useWebViewLogic3.onLoadingProgress,
-          onLoadingStart: _useWebViewLogic3.onLoadingStart,
-          onHttpError: _useWebViewLogic3.onHttpError,
-          onRenderProcessGone: _useWebViewLogic3.onRenderProcessGone,
-          onMessage: _useWebViewLogic3.onMessage,
-          onOpenWindow: _useWebViewLogic3.onOpenWindow,
+            currentLogic.onLoadingSubResourceError,
+          onLoadingFinish: currentLogic.onLoadingFinish,
+          onLoadingProgress: currentLogic.onLoadingProgress,
+          onLoadingStart: currentLogic.onLoadingStart,
+          onHttpError: currentLogic.onHttpError,
+          onRenderProcessGone: currentLogic.onRenderProcessGone,
+          onMessage: currentLogic.onMessage,
+          onOpenWindow: currentLogic.onOpenWindow,
           hasOnOpenWindowEvent: onOpenWindowProp() !== undefined,
           onShouldStartLoadWithRequest:
-            _useWebViewLogic3.onShouldStartLoadWithRequest,
+            currentLogic.onShouldStartLoadWithRequest,
           source: sourceResolved(),
           newSource: newSource(),
           style: webViewStyles(),
@@ -422,7 +396,6 @@ function setupWebViewComponent(_inputs: Signal<Partial<AndroidWebViewProps>>) {
     }),
     drawn0Ref: computed(() => webViewRef),
     drawn1Value: computed(() => shownValue(otherView())),
-    handle: handle,
   };
 }
 export
@@ -568,7 +541,8 @@ class WebViewComponent extends PortedElement<
   drawn0Sync(): void {
     this.drawn0Attach(hostInstance(this.drawn0Outlet?.rootNode) ?? null);
   }
-  ngAfterViewChecked(): void {
+  override ngAfterViewChecked(): void {
+    super.ngAfterViewChecked();
     this.drawn0Sync();
   }
   goForward(

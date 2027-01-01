@@ -3,23 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { publishablePackageEntries } from './lib/publishable-packages.mjs';
 
-const PORT_TEMPLATES = path.resolve(
-  import.meta.dirname,
-  '../apps/react-migrator/src/port/svelte/runtime',
-);
-
-// `emit-svelte-declarations.mjs` needs the same file list to check every copied component
-export function listSvelteFiles(dir) {
-  const out = [];
+export function listFilesWithSuffix(dir, suffix, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    // The migrator copies these templates into apps alongside their generated imports
-    if (path.resolve(full) === PORT_TEMPLATES) continue;
-    if (entry.isDirectory()) out.push(...listSvelteFiles(full));
-    else if (entry.isFile() && entry.name.endsWith('.svelte')) out.push(full);
+    if (entry.isDirectory()) listFilesWithSuffix(full, suffix, out);
+    else if (entry.isFile() && entry.name.endsWith(suffix)) out.push(full);
   }
   return out;
+}
+
+// `emit-svelte-declarations.mjs` needs the same file list to check every copied component
+export function listSvelteFiles(dir) {
+  return listFilesWithSuffix(dir, '.svelte');
 }
 
 export function copySvelteSources(pkgDir) {
