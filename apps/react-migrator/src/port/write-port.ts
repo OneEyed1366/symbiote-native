@@ -173,7 +173,15 @@ export function writePort(
   }
   for (const helper of helperFiles(ported, setup, state.target)) {
     const { path, file } = runtimeSource(setup.runtimeDir, helper);
-    writeOut(outDir, file, readFileSync(path, 'utf8'));
+    const code = readFileSync(path, 'utf8');
+    const engineDir = fileURLToPath(new URL(ENGINE_PORT_RUNTIME_DIR, import.meta.url));
+    writeOut(
+      outDir,
+      file,
+      path.startsWith(engineDir)
+        ? code.replaceAll("from '../index'", "from '@symbiote-native/engine'")
+        : code,
+    );
     written.push(file);
   }
   const entries = ported.flatMap(file =>
