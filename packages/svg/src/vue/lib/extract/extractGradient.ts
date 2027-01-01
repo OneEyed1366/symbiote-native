@@ -1,5 +1,5 @@
-import { Children } from '../../children';
-import { cloneElement } from '../../children';
+import { Children } from '@symbiote-native/vue/port-runtime';
+import { cloneElement } from '@symbiote-native/vue/port-runtime';
 import type { VNode } from '@vue/runtime-core';
 import { processColor } from '@symbiote-native/vue';
 import extractOpacity from '../../../core/lib/extract/extractOpacity';

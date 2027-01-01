@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import { type NativeMethods } from 'react-native';
 import {
   extractFeBlend,

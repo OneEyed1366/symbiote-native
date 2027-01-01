@@ -47,7 +47,7 @@ const NATIVE_TWINS = {
 const vueTarget = {
   adapterModule: VUE_ADAPTER_MODULE,
   typeTwins: { ...NATIVE_TWINS, ScrollViewProps: 'IScrollViewWrapperProps' },
-  runtimeDir: './vue-sfc/',
+  runtimeDir: '../../../../adapters/vue/src/port-runtime/',
   companions: {
     ...childCompanions(CHILD_KEY_FILES),
     keptElement: KEPT_ELEMENT_FILES,

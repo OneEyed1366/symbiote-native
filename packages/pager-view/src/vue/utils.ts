@@ -1,5 +1,5 @@
-import { Children } from './children';
-import { cloneElement } from './children';
+import { Children } from '@symbiote-native/vue/port-runtime';
+import { cloneElement } from '@symbiote-native/vue/port-runtime';
 import { h } from '@vue/runtime-core';
 import type { VNodeChild } from '@vue/runtime-core';
 import { StyleSheet } from '@symbiote-native/vue';

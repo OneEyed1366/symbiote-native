@@ -1,7 +1,7 @@
-import { Children } from './children';
+import { Children } from '@symbiote-native/vue/port-runtime';
 import { createSetter } from '@symbiote-native/engine/port-runtime';
-import { isValidElement } from './children';
-import { runEffect } from './effect';
+import { isValidElement } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, h, shallowRef } from '@vue/runtime-core';
 import type { ComputedRef, VNodeChild } from '@vue/runtime-core';
 type LazyPagesOptions = {

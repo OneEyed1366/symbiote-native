@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import { extract } from '../lib/extract/extractProps';
 import Shape from './Shape';
 import '../fabric/PathNativeComponent';

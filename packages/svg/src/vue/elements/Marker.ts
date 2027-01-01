@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import type { VNodeChild } from '@vue/runtime-core';
 import extractViewBox from '../../core/lib/extract/extractViewBox';
 import type { NumberProp } from '../../core/lib/extract/types';

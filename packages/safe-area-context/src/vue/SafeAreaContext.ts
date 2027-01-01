@@ -1,4 +1,4 @@
-import { createContextBridge } from './context-bridge';
+import { createContextBridge } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';
 import type { Component, ComputedRef } from '@vue/runtime-core';
 import { Dimensions, StyleSheet } from "@symbiote-native/vue";

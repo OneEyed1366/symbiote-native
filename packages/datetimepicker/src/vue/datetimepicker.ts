@@ -1,4 +1,4 @@
-import { runEffect } from './effect';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { defineComponent } from '@vue/runtime-core';
 import { Platform } from "@symbiote-native/vue";
 import type { BaseProps } from '../core/types';

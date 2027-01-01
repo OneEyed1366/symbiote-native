@@ -1,5 +1,5 @@
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import FilterPrimitive from './FilterPrimitive';
 export interface FeMergeNodeProps {
   in?: string;

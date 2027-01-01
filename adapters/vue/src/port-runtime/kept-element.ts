@@ -9,13 +9,16 @@ import { onBeforeUpdate, shallowReactive, useAttrs } from '@vue/runtime-core';
 import { onBeforeUnmount, onMounted, onUpdated } from '@vue/runtime-core';
 import type { Component, DefineSetupFnComponent } from '@vue/runtime-core';
 import type { Slots, VNode, VNodeChild } from '@vue/runtime-core';
-import { flushScheduledCommits, hostInstance } from '@symbiote-native/vue';
+import { flushScheduledCommits, hostInstance } from '../index';
 
-import { narrowRef } from './narrow-ref';
-import { copyStatics, isDrawnElement, renderPorted } from './ported-component';
-import type { IDrawing, IDrawn } from './ported-component';
+import {
+  copyStatics,
+  isDrawnElement,
+  narrowRef,
+  renderPorted,
+} from '@symbiote-native/engine/port-runtime';
+import type { IDrawing, IDrawn } from '@symbiote-native/engine/port-runtime';
 
-const CHILDREN = 'children';
 const FORWARDS_REF_PROP = 'forwardsRefProp';
 const REF_KEY = 'ref';
 const noopRef = (): void => {};
@@ -99,7 +102,7 @@ function useLiveProps(
     Object.assign(
       live,
       attrs,
-      slots.default && { [CHILDREN]: slots.default },
+      slots.default && { children: slots.default },
       forwardsRef && { [REF_KEY]: refProp },
     );
   };
@@ -124,9 +127,9 @@ function resolve(content: unknown): VNodeChild {
 }
 
 function draw(element: IDrawn): VNode {
-  const { [CHILDREN]: spread, ...props } = element.props;
+  const { children: spread, ...props } = element.props;
   // Written ones first, else the ones a `{...this.props}` carried
-  const inside = CHILDREN in element ? element.children : spread;
+  const inside = 'children' in element ? element.children : spread;
   const filled = inside === undefined ? undefined : () => resolve(inside);
   const { type } = element;
   // The `ref` of a component is its instance, only a host one is narrowed to the engine node

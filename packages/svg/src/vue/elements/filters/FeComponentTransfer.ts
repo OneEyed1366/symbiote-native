@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import type { VNode } from '@vue/runtime-core';
 import FilterPrimitive from './FilterPrimitive';
 import { warnUnimplementedFilter } from '../../../core/lib/util';

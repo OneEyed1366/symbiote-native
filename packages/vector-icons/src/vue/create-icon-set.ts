@@ -1,5 +1,5 @@
-import { bindHostRefProp } from './host-ref-prop';
-import { runEffect } from './effect';
+import { bindHostRefProp } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { defineComponent, h, shallowRef } from '@vue/runtime-core';
 import type { Ref } from 'react';
 import { Platform } from '@symbiote-native/vue';

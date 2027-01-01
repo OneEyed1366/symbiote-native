@@ -1,6 +1,6 @@
 import { deduceLayoutDirection as resolveLayoutDirection } from '../core/utils';
-import { hostInstance } from './host-instance';
-import { mountHandle } from './native-handle';
+import { hostInstance } from '@symbiote-native/vue/port-runtime';
+import { mountHandle } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h } from '@vue/runtime-core';
 import type { VNodeChild } from '@vue/runtime-core';
 import type React from "react";

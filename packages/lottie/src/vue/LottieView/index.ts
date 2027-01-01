@@ -1,6 +1,6 @@
-import { committedRef } from '../host-instance';
-import { hostInstance } from '../host-instance';
-import { runEffect } from '../effect';
+import { committedRef } from '@symbiote-native/vue/port-runtime';
+import { hostInstance } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h } from '@vue/runtime-core';
 import { processColor } from "@symbiote-native/vue";
 import type { INativeSyntheticEvent as NativeSyntheticEvent, IStyleProp as StyleProp, IViewStyle as ViewStyle } from "@symbiote-native/vue";

@@ -1,4 +1,4 @@
-import { runEffect } from './effect';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h } from '@vue/runtime-core';
 import '../core/picker';
 const RNDateTimePicker = "RNDateTimePicker";

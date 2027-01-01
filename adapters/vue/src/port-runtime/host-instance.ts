@@ -1,7 +1,7 @@
 // Copied next to a port whose function ref has to narrow what Vue hands it to the engine node
 import { whenCommitted } from '@symbiote-native/engine';
-import type { IHostInstance } from '@symbiote-native/vue';
-export { hostInstance } from '@symbiote-native/vue';
+import type { IHostInstance } from '../index';
+export { hostInstance } from '../index';
 
 export function committedRef(
   attach: (node: IHostInstance) => void,

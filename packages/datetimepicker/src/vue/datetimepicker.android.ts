@@ -1,4 +1,4 @@
-import { runEffect } from './effect';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent } from '@vue/runtime-core';
 import { ANDROID_DISPLAY, ANDROID_MODE } from '../core/constants';
 import type { AndroidNativeProps } from '../core/types';

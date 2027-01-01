@@ -1,6 +1,6 @@
-import { Children } from './children';
-import { hostInstance } from './host-instance';
-import { runEffect } from './effect';
+import { Children } from '@symbiote-native/vue/port-runtime';
+import { hostInstance } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';
 import type { VNodeChild } from '@vue/runtime-core';
 import { processColor, StyleSheet } from "@symbiote-native/vue";

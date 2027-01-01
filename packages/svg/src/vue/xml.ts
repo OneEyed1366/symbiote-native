@@ -1,6 +1,6 @@
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
-import { keptElement } from './kept-element';
-import { runEffect } from './effect';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';
 import type { VNode } from '@vue/runtime-core';
 import type { ComponentProps } from 'react';

@@ -1,5 +1,5 @@
-import { hostInstance } from './host-instance';
-import { runEffect } from './effect';
+import { hostInstance } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h } from '@vue/runtime-core';
 import type { ComputedRef, VNode } from '@vue/runtime-core';import { type ImageSourcePropType } from 'react-native';import { Image } from "@symbiote-native/vue";import { renderWebViewOverlay } from '../core/render-webview-overlay';
 import { Commands } from './RNCWebViewNativeComponent';const RNCWebView = "RNCWebView";

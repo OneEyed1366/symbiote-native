@@ -1,4 +1,4 @@
-import { Children } from '../../children';
+import { Children } from '@symbiote-native/vue/port-runtime';
 import { h } from '@vue/runtime-core';
 import type { VNode } from '@vue/runtime-core';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';

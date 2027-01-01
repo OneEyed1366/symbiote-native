@@ -9,7 +9,7 @@ import {
   isVNode,
 } from '@vue/runtime-core';
 import type { VNode, VNodeArrayChildren } from '@vue/runtime-core';
-import { childKeyPath, mappedChildKey } from './child-key';
+import { childKeyPath, mappedChildKey } from '@symbiote-native/engine/port-runtime';
 
 // React reads `element.props`, so unlike a VNode's they are never null
 export type IElement = VNode & { props: NonNullable<VNode['props']> };

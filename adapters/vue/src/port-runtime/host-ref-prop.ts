@@ -1,4 +1,4 @@
-import { hostInstance, type IHostInstance } from '@symbiote-native/vue';
+import { hostInstance, type IHostInstance } from '../index';
 
 type IRef =
   | ((node: IHostInstance | null) => unknown)

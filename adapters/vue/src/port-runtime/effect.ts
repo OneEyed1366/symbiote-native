@@ -1,5 +1,5 @@
 // React's `useEffect(run, deps)` as Vue lifecycle: copied next to every port that runs an effect
-import { flushScheduledCommits } from '@symbiote-native/vue';
+import { flushScheduledCommits } from '../index';
 import { onMounted, onUnmounted, onUpdated, watch } from '@vue/runtime-core';
 
 // First run after mount, as React's; again when a dep changes, or after every render without deps

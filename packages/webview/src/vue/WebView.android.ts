@@ -1,6 +1,6 @@
 import { registerCallableModule as reactNativeRegisterCallableModule } from 'react-native';
-import { hostInstance } from './host-instance';
-import { runEffect } from './effect';
+import { hostInstance } from '@symbiote-native/vue/port-runtime';
+import { runEffect } from '@symbiote-native/vue/port-runtime';
 import { computed, defineComponent, h } from '@vue/runtime-core';
 import type { VNode } from '@vue/runtime-core';
 

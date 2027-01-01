@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import type { NativeMethods, ImageLoadEventData } from 'react-native';
 import type {
   IImageProps as RNImageProps,

@@ -1,4 +1,4 @@
-import { keptElement } from '../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import type { VNodeChild } from '@vue/runtime-core';
 import { withoutXY } from '../lib/extract/extractProps';
 import type {

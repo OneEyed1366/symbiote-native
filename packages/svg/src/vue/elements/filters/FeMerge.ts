@@ -1,4 +1,4 @@
-import { keptElement } from '../../kept-element';
+import { keptElement } from '@symbiote-native/vue/port-runtime';
 import type { VNode } from '@vue/runtime-core';
 import { type NativeMethods } from 'react-native';
 import '../../fabric/FeMergeNativeComponent';
