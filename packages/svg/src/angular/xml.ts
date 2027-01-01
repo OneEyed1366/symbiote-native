@@ -1,10 +1,10 @@
-import { KeptComponent } from './kept-component';
+import { KeptComponent } from '@symbiote-native/angular/port-runtime';
 import { PortedComponent } from '@symbiote-native/engine/port-runtime';
-import { PortedElement } from './ported-element';
-import { createState } from './create-state';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { createState } from '@symbiote-native/angular/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
-import { runEffect } from './effect';
-import { shownValue } from './drawn-descriptor';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
+import { shownValue } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   Input,

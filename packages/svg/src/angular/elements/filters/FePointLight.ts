@@ -1,5 +1,5 @@
-import { PortedChild } from '../../ported-props';
-import { PortedHeadless } from '../../ported-headless';
+import { PortedChild } from '@symbiote-native/angular/port-runtime';
+import { PortedHeadless } from '@symbiote-native/angular/port-runtime';
 import { Component, Input, NO_ERRORS_SCHEMA, forwardRef } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { type NumberProp } from '../../../core/lib/extract/types';

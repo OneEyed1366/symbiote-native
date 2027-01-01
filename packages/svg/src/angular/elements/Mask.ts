@@ -1,4 +1,4 @@
-import { KeptComponent } from '../kept-component';
+import { KeptComponent } from '@symbiote-native/angular/port-runtime';
 import { Component, Input, NO_ERRORS_SCHEMA, TemplateRef } from '@angular/core';
 import { DescriptorOutlet } from '@symbiote-native/angular';
 import { withoutXY } from '../lib/extract/extractProps';
