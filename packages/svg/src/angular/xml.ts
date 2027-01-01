@@ -22,17 +22,17 @@ import { tags } from './xmlTags';
 function missingTag() {
   return null;
 }
-type Tag = import('@angular/core').Type<
+type ITag = import('@angular/core').Type<
   Partial<ComponentProps<(typeof tags)[keyof typeof tags]>>
 >;
-export interface AST {
+export type IAST = {
   tag: string;
-  style?: Styles;
+  style?: IStyles;
   styles?: string;
   priority?: Map<string, boolean | undefined>;
-  parent: AST | null;
+  parent: IAST | null;
   children:
-    | (AST | string)[]
+    | (IAST | string)[]
     | (
         | TemplateRef<unknown>
         | {
@@ -43,15 +43,15 @@ export interface AST {
         | string
       )[];
   props: {
-    [prop: string]: Styles | string | undefined;
+    [prop: string]: IStyles | string | undefined;
   };
-  Tag: Tag;
-}
-export interface XmlAST extends AST {
-  children: (XmlAST | string)[];
-  parent: XmlAST | null;
-}
-export interface JsxAST extends AST {
+  Tag: ITag;
+};
+export type IXmlAST = IAST & {
+  children: (IXmlAST | string)[];
+  parent: IXmlAST | null;
+};
+export type IJsxAST = IAST & {
   children: (
     | TemplateRef<unknown>
     | {
@@ -61,8 +61,8 @@ export interface JsxAST extends AST {
       }
     | string
   )[];
-}
-export type AdditionalProps = {
+};
+export type IAdditionalProps = {
   onError?: (error: Error) => void;
   override?: object;
   onLoad?: () => void;
@@ -74,22 +74,22 @@ export type AdditionalProps = {
         children?: unknown;
       };
 };
-export type UriProps = SvgProps & {
+export type IUriProps = SvgProps & {
   uri: string | null;
-} & AdditionalProps;
-export type UriState = {
+} & IAdditionalProps;
+export type IUriState = {
   xml: string | null;
 };
-export type XmlProps = SvgProps & {
+export type IXmlProps = SvgProps & {
   xml: string | null;
-} & AdditionalProps;
-export type XmlState = {
-  ast: JsxAST | null;
+} & IAdditionalProps;
+export type IXmlState = {
+  ast: IJsxAST | null;
 };
-export type AstProps = SvgProps & {
-  ast: JsxAST | null;
-} & AdditionalProps;
-function setupSvgAst(_inputs: Signal<Partial<AstProps>>) {
+export type IAstProps = SvgProps & {
+  ast: IJsxAST | null;
+} & IAdditionalProps;
+function setupSvgAst(_inputs: Signal<Partial<IAstProps>>) {
   const _bound = computed(() => {
     const { ast, override } = _inputs();
     return {
@@ -136,149 +136,149 @@ export
   template:
     '@if (scope.drawn0Outlet(); as local) { <ng-container [ngComponentOutlet]="local.type" [ngComponentOutletInputs]="local.inputs" /> }',
 })
-class SvgAst extends PortedElement<AstProps, ReturnType<typeof setupSvgAst>> {
+class SvgAst extends PortedElement<IAstProps, ReturnType<typeof setupSvgAst>> {
   @Input()
-  color?: AstProps['color'] = undefined;
+  color?: IAstProps['color'] = undefined;
   @Input()
-  fill?: AstProps['fill'] = undefined;
+  fill?: IAstProps['fill'] = undefined;
   @Input()
-  fillOpacity?: AstProps['fillOpacity'] = undefined;
+  fillOpacity?: IAstProps['fillOpacity'] = undefined;
   @Input()
-  fillRule?: AstProps['fillRule'] = undefined;
+  fillRule?: IAstProps['fillRule'] = undefined;
   @Input()
-  stroke?: AstProps['stroke'] = undefined;
+  stroke?: IAstProps['stroke'] = undefined;
   @Input()
-  strokeWidth?: AstProps['strokeWidth'] = undefined;
+  strokeWidth?: IAstProps['strokeWidth'] = undefined;
   @Input()
-  strokeOpacity?: AstProps['strokeOpacity'] = undefined;
+  strokeOpacity?: IAstProps['strokeOpacity'] = undefined;
   @Input()
-  strokeDasharray?: AstProps['strokeDasharray'] = undefined;
+  strokeDasharray?: IAstProps['strokeDasharray'] = undefined;
   @Input()
-  strokeDashoffset?: AstProps['strokeDashoffset'] = undefined;
+  strokeDashoffset?: IAstProps['strokeDashoffset'] = undefined;
   @Input()
-  strokeLinecap?: AstProps['strokeLinecap'] = undefined;
+  strokeLinecap?: IAstProps['strokeLinecap'] = undefined;
   @Input()
-  strokeLinejoin?: AstProps['strokeLinejoin'] = undefined;
+  strokeLinejoin?: IAstProps['strokeLinejoin'] = undefined;
   @Input()
-  strokeMiterlimit?: AstProps['strokeMiterlimit'] = undefined;
+  strokeMiterlimit?: IAstProps['strokeMiterlimit'] = undefined;
   @Input()
-  vectorEffect?: AstProps['vectorEffect'] = undefined;
+  vectorEffect?: IAstProps['vectorEffect'] = undefined;
   @Input()
-  clipRule?: AstProps['clipRule'] = undefined;
+  clipRule?: IAstProps['clipRule'] = undefined;
   @Input()
-  clipPath?: AstProps['clipPath'] = undefined;
+  clipPath?: IAstProps['clipPath'] = undefined;
   @Input()
-  translate?: AstProps['translate'] = undefined;
+  translate?: IAstProps['translate'] = undefined;
   @Input()
-  translateX?: AstProps['translateX'] = undefined;
+  translateX?: IAstProps['translateX'] = undefined;
   @Input()
-  translateY?: AstProps['translateY'] = undefined;
+  translateY?: IAstProps['translateY'] = undefined;
   @Input()
-  origin?: AstProps['origin'] = undefined;
+  origin?: IAstProps['origin'] = undefined;
   @Input()
-  originX?: AstProps['originX'] = undefined;
+  originX?: IAstProps['originX'] = undefined;
   @Input()
-  originY?: AstProps['originY'] = undefined;
+  originY?: IAstProps['originY'] = undefined;
   @Input()
-  scale?: AstProps['scale'] = undefined;
+  scale?: IAstProps['scale'] = undefined;
   @Input()
-  scaleX?: AstProps['scaleX'] = undefined;
+  scaleX?: IAstProps['scaleX'] = undefined;
   @Input()
-  scaleY?: AstProps['scaleY'] = undefined;
+  scaleY?: IAstProps['scaleY'] = undefined;
   @Input()
-  skew?: AstProps['skew'] = undefined;
+  skew?: IAstProps['skew'] = undefined;
   @Input()
-  skewX?: AstProps['skewX'] = undefined;
+  skewX?: IAstProps['skewX'] = undefined;
   @Input()
-  skewY?: AstProps['skewY'] = undefined;
+  skewY?: IAstProps['skewY'] = undefined;
   @Input()
-  rotation?: AstProps['rotation'] = undefined;
+  rotation?: IAstProps['rotation'] = undefined;
   @Input()
-  x?: AstProps['x'] = undefined;
+  x?: IAstProps['x'] = undefined;
   @Input()
-  y?: AstProps['y'] = undefined;
+  y?: IAstProps['y'] = undefined;
   @Input()
-  transform?: AstProps['transform'] = undefined;
+  transform?: IAstProps['transform'] = undefined;
   @Input()
-  disabled?: AstProps['disabled'] = undefined;
+  disabled?: IAstProps['disabled'] = undefined;
   @Input()
-  touchSoundDisabled?: AstProps['touchSoundDisabled'] = undefined;
+  touchSoundDisabled?: IAstProps['touchSoundDisabled'] = undefined;
   @Input()
-  delayPressIn?: AstProps['delayPressIn'] = undefined;
+  delayPressIn?: IAstProps['delayPressIn'] = undefined;
   @Input()
-  delayPressOut?: AstProps['delayPressOut'] = undefined;
+  delayPressOut?: IAstProps['delayPressOut'] = undefined;
   @Input()
-  delayLongPress?: AstProps['delayLongPress'] = undefined;
+  delayLongPress?: IAstProps['delayLongPress'] = undefined;
   @Input()
-  marker?: AstProps['marker'] = undefined;
+  marker?: IAstProps['marker'] = undefined;
   @Input()
-  markerStart?: AstProps['markerStart'] = undefined;
+  markerStart?: IAstProps['markerStart'] = undefined;
   @Input()
-  markerMid?: AstProps['markerMid'] = undefined;
+  markerMid?: IAstProps['markerMid'] = undefined;
   @Input()
-  markerEnd?: AstProps['markerEnd'] = undefined;
+  markerEnd?: IAstProps['markerEnd'] = undefined;
   @Input()
-  mask?: AstProps['mask'] = undefined;
+  mask?: IAstProps['mask'] = undefined;
   @Input()
-  filter?: AstProps['filter'] = undefined;
+  filter?: IAstProps['filter'] = undefined;
   @Input()
-  fontStyle?: AstProps['fontStyle'] = undefined;
+  fontStyle?: IAstProps['fontStyle'] = undefined;
   @Input()
-  fontVariant?: AstProps['fontVariant'] = undefined;
+  fontVariant?: IAstProps['fontVariant'] = undefined;
   @Input()
-  fontWeight?: AstProps['fontWeight'] = undefined;
+  fontWeight?: IAstProps['fontWeight'] = undefined;
   @Input()
-  fontStretch?: AstProps['fontStretch'] = undefined;
+  fontStretch?: IAstProps['fontStretch'] = undefined;
   @Input()
-  fontSize?: AstProps['fontSize'] = undefined;
+  fontSize?: IAstProps['fontSize'] = undefined;
   @Input()
-  fontFamily?: AstProps['fontFamily'] = undefined;
+  fontFamily?: IAstProps['fontFamily'] = undefined;
   @Input()
-  textAnchor?: AstProps['textAnchor'] = undefined;
+  textAnchor?: IAstProps['textAnchor'] = undefined;
   @Input()
-  textDecoration?: AstProps['textDecoration'] = undefined;
+  textDecoration?: IAstProps['textDecoration'] = undefined;
   @Input()
-  letterSpacing?: AstProps['letterSpacing'] = undefined;
+  letterSpacing?: IAstProps['letterSpacing'] = undefined;
   @Input()
-  wordSpacing?: AstProps['wordSpacing'] = undefined;
+  wordSpacing?: IAstProps['wordSpacing'] = undefined;
   @Input()
-  kerning?: AstProps['kerning'] = undefined;
+  kerning?: IAstProps['kerning'] = undefined;
   @Input()
-  fontFeatureSettings?: AstProps['fontFeatureSettings'] = undefined;
+  fontFeatureSettings?: IAstProps['fontFeatureSettings'] = undefined;
   @Input()
-  fontVariantLigatures?: AstProps['fontVariantLigatures'] = undefined;
+  fontVariantLigatures?: IAstProps['fontVariantLigatures'] = undefined;
   @Input()
-  fontVariationSettings?: AstProps['fontVariationSettings'] = undefined;
+  fontVariationSettings?: IAstProps['fontVariationSettings'] = undefined;
   @Input()
-  font?: AstProps['font'] = undefined;
+  font?: IAstProps['font'] = undefined;
   @Input()
-  opacity?: AstProps['opacity'] = undefined;
+  opacity?: IAstProps['opacity'] = undefined;
   @Input()
-  width?: AstProps['width'] = undefined;
+  width?: IAstProps['width'] = undefined;
   @Input()
-  height?: AstProps['height'] = undefined;
+  height?: IAstProps['height'] = undefined;
   @Input()
-  viewBox?: AstProps['viewBox'] = undefined;
+  viewBox?: IAstProps['viewBox'] = undefined;
   @Input()
-  preserveAspectRatio?: AstProps['preserveAspectRatio'] = undefined;
+  preserveAspectRatio?: IAstProps['preserveAspectRatio'] = undefined;
   @Input()
-  title?: AstProps['title'] = undefined;
+  title?: IAstProps['title'] = undefined;
   @Input({
     required: true,
   })
-  ast?: AstProps['ast'] = undefined;
+  ast?: IAstProps['ast'] = undefined;
   @Input()
-  onError?: AstProps['onError'] = undefined;
+  onError?: IAstProps['onError'] = undefined;
   @Input()
-  override?: AstProps['override'] = undefined;
+  override?: IAstProps['override'] = undefined;
   @Input()
-  onLoad?: AstProps['onLoad'] = undefined;
+  onLoad?: IAstProps['onLoad'] = undefined;
   @Input()
-  fallback?: AstProps['fallback'] = undefined;
+  fallback?: IAstProps['fallback'] = undefined;
   protected readonly setup = setupSvgAst;
 }
 const err = console.error.bind(console);
-function setupSvgXml(_inputs2: Signal<Partial<XmlProps>>) {
+function setupSvgXml(_inputs2: Signal<Partial<IXmlProps>>) {
   const _bound2 = computed(() => {
     const {
       onError: _onErrorProp,
@@ -359,148 +359,148 @@ export
   template:
     '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgAst [ast]="scope.drawn1Props().ast" [forwardedProps]="scope.drawn1Props()"></SvgAst> }',
 })
-class SvgXml extends PortedElement<XmlProps, ReturnType<typeof setupSvgXml>> {
+class SvgXml extends PortedElement<IXmlProps, ReturnType<typeof setupSvgXml>> {
   @Input()
-  color?: XmlProps['color'] = undefined;
+  color?: IXmlProps['color'] = undefined;
   @Input()
-  fill?: XmlProps['fill'] = undefined;
+  fill?: IXmlProps['fill'] = undefined;
   @Input()
-  fillOpacity?: XmlProps['fillOpacity'] = undefined;
+  fillOpacity?: IXmlProps['fillOpacity'] = undefined;
   @Input()
-  fillRule?: XmlProps['fillRule'] = undefined;
+  fillRule?: IXmlProps['fillRule'] = undefined;
   @Input()
-  stroke?: XmlProps['stroke'] = undefined;
+  stroke?: IXmlProps['stroke'] = undefined;
   @Input()
-  strokeWidth?: XmlProps['strokeWidth'] = undefined;
+  strokeWidth?: IXmlProps['strokeWidth'] = undefined;
   @Input()
-  strokeOpacity?: XmlProps['strokeOpacity'] = undefined;
+  strokeOpacity?: IXmlProps['strokeOpacity'] = undefined;
   @Input()
-  strokeDasharray?: XmlProps['strokeDasharray'] = undefined;
+  strokeDasharray?: IXmlProps['strokeDasharray'] = undefined;
   @Input()
-  strokeDashoffset?: XmlProps['strokeDashoffset'] = undefined;
+  strokeDashoffset?: IXmlProps['strokeDashoffset'] = undefined;
   @Input()
-  strokeLinecap?: XmlProps['strokeLinecap'] = undefined;
+  strokeLinecap?: IXmlProps['strokeLinecap'] = undefined;
   @Input()
-  strokeLinejoin?: XmlProps['strokeLinejoin'] = undefined;
+  strokeLinejoin?: IXmlProps['strokeLinejoin'] = undefined;
   @Input()
-  strokeMiterlimit?: XmlProps['strokeMiterlimit'] = undefined;
+  strokeMiterlimit?: IXmlProps['strokeMiterlimit'] = undefined;
   @Input()
-  vectorEffect?: XmlProps['vectorEffect'] = undefined;
+  vectorEffect?: IXmlProps['vectorEffect'] = undefined;
   @Input()
-  clipRule?: XmlProps['clipRule'] = undefined;
+  clipRule?: IXmlProps['clipRule'] = undefined;
   @Input()
-  clipPath?: XmlProps['clipPath'] = undefined;
+  clipPath?: IXmlProps['clipPath'] = undefined;
   @Input()
-  translate?: XmlProps['translate'] = undefined;
+  translate?: IXmlProps['translate'] = undefined;
   @Input()
-  translateX?: XmlProps['translateX'] = undefined;
+  translateX?: IXmlProps['translateX'] = undefined;
   @Input()
-  translateY?: XmlProps['translateY'] = undefined;
+  translateY?: IXmlProps['translateY'] = undefined;
   @Input()
-  origin?: XmlProps['origin'] = undefined;
+  origin?: IXmlProps['origin'] = undefined;
   @Input()
-  originX?: XmlProps['originX'] = undefined;
+  originX?: IXmlProps['originX'] = undefined;
   @Input()
-  originY?: XmlProps['originY'] = undefined;
+  originY?: IXmlProps['originY'] = undefined;
   @Input()
-  scale?: XmlProps['scale'] = undefined;
+  scale?: IXmlProps['scale'] = undefined;
   @Input()
-  scaleX?: XmlProps['scaleX'] = undefined;
+  scaleX?: IXmlProps['scaleX'] = undefined;
   @Input()
-  scaleY?: XmlProps['scaleY'] = undefined;
+  scaleY?: IXmlProps['scaleY'] = undefined;
   @Input()
-  skew?: XmlProps['skew'] = undefined;
+  skew?: IXmlProps['skew'] = undefined;
   @Input()
-  skewX?: XmlProps['skewX'] = undefined;
+  skewX?: IXmlProps['skewX'] = undefined;
   @Input()
-  skewY?: XmlProps['skewY'] = undefined;
+  skewY?: IXmlProps['skewY'] = undefined;
   @Input()
-  rotation?: XmlProps['rotation'] = undefined;
+  rotation?: IXmlProps['rotation'] = undefined;
   @Input()
-  x?: XmlProps['x'] = undefined;
+  x?: IXmlProps['x'] = undefined;
   @Input()
-  y?: XmlProps['y'] = undefined;
+  y?: IXmlProps['y'] = undefined;
   @Input()
-  transform?: XmlProps['transform'] = undefined;
+  transform?: IXmlProps['transform'] = undefined;
   @Input()
-  disabled?: XmlProps['disabled'] = undefined;
+  disabled?: IXmlProps['disabled'] = undefined;
   @Input()
-  touchSoundDisabled?: XmlProps['touchSoundDisabled'] = undefined;
+  touchSoundDisabled?: IXmlProps['touchSoundDisabled'] = undefined;
   @Input()
-  delayPressIn?: XmlProps['delayPressIn'] = undefined;
+  delayPressIn?: IXmlProps['delayPressIn'] = undefined;
   @Input()
-  delayPressOut?: XmlProps['delayPressOut'] = undefined;
+  delayPressOut?: IXmlProps['delayPressOut'] = undefined;
   @Input()
-  delayLongPress?: XmlProps['delayLongPress'] = undefined;
+  delayLongPress?: IXmlProps['delayLongPress'] = undefined;
   @Input()
-  marker?: XmlProps['marker'] = undefined;
+  marker?: IXmlProps['marker'] = undefined;
   @Input()
-  markerStart?: XmlProps['markerStart'] = undefined;
+  markerStart?: IXmlProps['markerStart'] = undefined;
   @Input()
-  markerMid?: XmlProps['markerMid'] = undefined;
+  markerMid?: IXmlProps['markerMid'] = undefined;
   @Input()
-  markerEnd?: XmlProps['markerEnd'] = undefined;
+  markerEnd?: IXmlProps['markerEnd'] = undefined;
   @Input()
-  mask?: XmlProps['mask'] = undefined;
+  mask?: IXmlProps['mask'] = undefined;
   @Input()
-  filter?: XmlProps['filter'] = undefined;
+  filter?: IXmlProps['filter'] = undefined;
   @Input()
-  fontStyle?: XmlProps['fontStyle'] = undefined;
+  fontStyle?: IXmlProps['fontStyle'] = undefined;
   @Input()
-  fontVariant?: XmlProps['fontVariant'] = undefined;
+  fontVariant?: IXmlProps['fontVariant'] = undefined;
   @Input()
-  fontWeight?: XmlProps['fontWeight'] = undefined;
+  fontWeight?: IXmlProps['fontWeight'] = undefined;
   @Input()
-  fontStretch?: XmlProps['fontStretch'] = undefined;
+  fontStretch?: IXmlProps['fontStretch'] = undefined;
   @Input()
-  fontSize?: XmlProps['fontSize'] = undefined;
+  fontSize?: IXmlProps['fontSize'] = undefined;
   @Input()
-  fontFamily?: XmlProps['fontFamily'] = undefined;
+  fontFamily?: IXmlProps['fontFamily'] = undefined;
   @Input()
-  textAnchor?: XmlProps['textAnchor'] = undefined;
+  textAnchor?: IXmlProps['textAnchor'] = undefined;
   @Input()
-  textDecoration?: XmlProps['textDecoration'] = undefined;
+  textDecoration?: IXmlProps['textDecoration'] = undefined;
   @Input()
-  letterSpacing?: XmlProps['letterSpacing'] = undefined;
+  letterSpacing?: IXmlProps['letterSpacing'] = undefined;
   @Input()
-  wordSpacing?: XmlProps['wordSpacing'] = undefined;
+  wordSpacing?: IXmlProps['wordSpacing'] = undefined;
   @Input()
-  kerning?: XmlProps['kerning'] = undefined;
+  kerning?: IXmlProps['kerning'] = undefined;
   @Input()
-  fontFeatureSettings?: XmlProps['fontFeatureSettings'] = undefined;
+  fontFeatureSettings?: IXmlProps['fontFeatureSettings'] = undefined;
   @Input()
-  fontVariantLigatures?: XmlProps['fontVariantLigatures'] = undefined;
+  fontVariantLigatures?: IXmlProps['fontVariantLigatures'] = undefined;
   @Input()
-  fontVariationSettings?: XmlProps['fontVariationSettings'] = undefined;
+  fontVariationSettings?: IXmlProps['fontVariationSettings'] = undefined;
   @Input()
-  font?: XmlProps['font'] = undefined;
+  font?: IXmlProps['font'] = undefined;
   @Input()
-  opacity?: XmlProps['opacity'] = undefined;
+  opacity?: IXmlProps['opacity'] = undefined;
   @Input()
-  width?: XmlProps['width'] = undefined;
+  width?: IXmlProps['width'] = undefined;
   @Input()
-  height?: XmlProps['height'] = undefined;
+  height?: IXmlProps['height'] = undefined;
   @Input()
-  viewBox?: XmlProps['viewBox'] = undefined;
+  viewBox?: IXmlProps['viewBox'] = undefined;
   @Input()
-  preserveAspectRatio?: XmlProps['preserveAspectRatio'] = undefined;
+  preserveAspectRatio?: IXmlProps['preserveAspectRatio'] = undefined;
   @Input()
-  title?: XmlProps['title'] = undefined;
+  title?: IXmlProps['title'] = undefined;
   @Input({
     required: true,
   })
-  xml?: XmlProps['xml'] = undefined;
+  xml?: IXmlProps['xml'] = undefined;
   @Input()
-  onError?: XmlProps['onError'] = undefined;
+  onError?: IXmlProps['onError'] = undefined;
   @Input()
-  override?: XmlProps['override'] = undefined;
+  override?: IXmlProps['override'] = undefined;
   @Input()
-  onLoad?: XmlProps['onLoad'] = undefined;
+  onLoad?: IXmlProps['onLoad'] = undefined;
   @Input()
-  fallback?: XmlProps['fallback'] = undefined;
+  fallback?: IXmlProps['fallback'] = undefined;
   protected readonly setup = setupSvgXml;
 }
-function setupSvgUri(_inputs3: Signal<Partial<UriProps>>) {
+function setupSvgUri(_inputs3: Signal<Partial<IUriProps>>) {
   const _bound3 = computed(() => {
     const {
       onError: _onErrorProp2,
@@ -575,148 +575,148 @@ export
   template:
     '@for (shown of scope.drawn0Value(); track shown.key) { @if (shown.node) { <symbiote-descriptor-outlet [node]="shown.node" /> } @else if (shown.template) { <ng-container [ngTemplateOutlet]="shown.template" /> } @else { {{ shown.text }} } }@if (scope.drawn1Shown()) { <SvgXml [xml]="scope.drawn1Props().xml" [forwardedProps]="scope.drawn1Props()"></SvgXml> }',
 })
-class SvgUri extends PortedElement<UriProps, ReturnType<typeof setupSvgUri>> {
+class SvgUri extends PortedElement<IUriProps, ReturnType<typeof setupSvgUri>> {
   @Input()
-  color?: UriProps['color'] = undefined;
+  color?: IUriProps['color'] = undefined;
   @Input()
-  fill?: UriProps['fill'] = undefined;
+  fill?: IUriProps['fill'] = undefined;
   @Input()
-  fillOpacity?: UriProps['fillOpacity'] = undefined;
+  fillOpacity?: IUriProps['fillOpacity'] = undefined;
   @Input()
-  fillRule?: UriProps['fillRule'] = undefined;
+  fillRule?: IUriProps['fillRule'] = undefined;
   @Input()
-  stroke?: UriProps['stroke'] = undefined;
+  stroke?: IUriProps['stroke'] = undefined;
   @Input()
-  strokeWidth?: UriProps['strokeWidth'] = undefined;
+  strokeWidth?: IUriProps['strokeWidth'] = undefined;
   @Input()
-  strokeOpacity?: UriProps['strokeOpacity'] = undefined;
+  strokeOpacity?: IUriProps['strokeOpacity'] = undefined;
   @Input()
-  strokeDasharray?: UriProps['strokeDasharray'] = undefined;
+  strokeDasharray?: IUriProps['strokeDasharray'] = undefined;
   @Input()
-  strokeDashoffset?: UriProps['strokeDashoffset'] = undefined;
+  strokeDashoffset?: IUriProps['strokeDashoffset'] = undefined;
   @Input()
-  strokeLinecap?: UriProps['strokeLinecap'] = undefined;
+  strokeLinecap?: IUriProps['strokeLinecap'] = undefined;
   @Input()
-  strokeLinejoin?: UriProps['strokeLinejoin'] = undefined;
+  strokeLinejoin?: IUriProps['strokeLinejoin'] = undefined;
   @Input()
-  strokeMiterlimit?: UriProps['strokeMiterlimit'] = undefined;
+  strokeMiterlimit?: IUriProps['strokeMiterlimit'] = undefined;
   @Input()
-  vectorEffect?: UriProps['vectorEffect'] = undefined;
+  vectorEffect?: IUriProps['vectorEffect'] = undefined;
   @Input()
-  clipRule?: UriProps['clipRule'] = undefined;
+  clipRule?: IUriProps['clipRule'] = undefined;
   @Input()
-  clipPath?: UriProps['clipPath'] = undefined;
+  clipPath?: IUriProps['clipPath'] = undefined;
   @Input()
-  translate?: UriProps['translate'] = undefined;
+  translate?: IUriProps['translate'] = undefined;
   @Input()
-  translateX?: UriProps['translateX'] = undefined;
+  translateX?: IUriProps['translateX'] = undefined;
   @Input()
-  translateY?: UriProps['translateY'] = undefined;
+  translateY?: IUriProps['translateY'] = undefined;
   @Input()
-  origin?: UriProps['origin'] = undefined;
+  origin?: IUriProps['origin'] = undefined;
   @Input()
-  originX?: UriProps['originX'] = undefined;
+  originX?: IUriProps['originX'] = undefined;
   @Input()
-  originY?: UriProps['originY'] = undefined;
+  originY?: IUriProps['originY'] = undefined;
   @Input()
-  scale?: UriProps['scale'] = undefined;
+  scale?: IUriProps['scale'] = undefined;
   @Input()
-  scaleX?: UriProps['scaleX'] = undefined;
+  scaleX?: IUriProps['scaleX'] = undefined;
   @Input()
-  scaleY?: UriProps['scaleY'] = undefined;
+  scaleY?: IUriProps['scaleY'] = undefined;
   @Input()
-  skew?: UriProps['skew'] = undefined;
+  skew?: IUriProps['skew'] = undefined;
   @Input()
-  skewX?: UriProps['skewX'] = undefined;
+  skewX?: IUriProps['skewX'] = undefined;
   @Input()
-  skewY?: UriProps['skewY'] = undefined;
+  skewY?: IUriProps['skewY'] = undefined;
   @Input()
-  rotation?: UriProps['rotation'] = undefined;
+  rotation?: IUriProps['rotation'] = undefined;
   @Input()
-  x?: UriProps['x'] = undefined;
+  x?: IUriProps['x'] = undefined;
   @Input()
-  y?: UriProps['y'] = undefined;
+  y?: IUriProps['y'] = undefined;
   @Input()
-  transform?: UriProps['transform'] = undefined;
+  transform?: IUriProps['transform'] = undefined;
   @Input()
-  disabled?: UriProps['disabled'] = undefined;
+  disabled?: IUriProps['disabled'] = undefined;
   @Input()
-  touchSoundDisabled?: UriProps['touchSoundDisabled'] = undefined;
+  touchSoundDisabled?: IUriProps['touchSoundDisabled'] = undefined;
   @Input()
-  delayPressIn?: UriProps['delayPressIn'] = undefined;
+  delayPressIn?: IUriProps['delayPressIn'] = undefined;
   @Input()
-  delayPressOut?: UriProps['delayPressOut'] = undefined;
+  delayPressOut?: IUriProps['delayPressOut'] = undefined;
   @Input()
-  delayLongPress?: UriProps['delayLongPress'] = undefined;
+  delayLongPress?: IUriProps['delayLongPress'] = undefined;
   @Input()
-  marker?: UriProps['marker'] = undefined;
+  marker?: IUriProps['marker'] = undefined;
   @Input()
-  markerStart?: UriProps['markerStart'] = undefined;
+  markerStart?: IUriProps['markerStart'] = undefined;
   @Input()
-  markerMid?: UriProps['markerMid'] = undefined;
+  markerMid?: IUriProps['markerMid'] = undefined;
   @Input()
-  markerEnd?: UriProps['markerEnd'] = undefined;
+  markerEnd?: IUriProps['markerEnd'] = undefined;
   @Input()
-  mask?: UriProps['mask'] = undefined;
+  mask?: IUriProps['mask'] = undefined;
   @Input()
-  filter?: UriProps['filter'] = undefined;
+  filter?: IUriProps['filter'] = undefined;
   @Input()
-  fontStyle?: UriProps['fontStyle'] = undefined;
+  fontStyle?: IUriProps['fontStyle'] = undefined;
   @Input()
-  fontVariant?: UriProps['fontVariant'] = undefined;
+  fontVariant?: IUriProps['fontVariant'] = undefined;
   @Input()
-  fontWeight?: UriProps['fontWeight'] = undefined;
+  fontWeight?: IUriProps['fontWeight'] = undefined;
   @Input()
-  fontStretch?: UriProps['fontStretch'] = undefined;
+  fontStretch?: IUriProps['fontStretch'] = undefined;
   @Input()
-  fontSize?: UriProps['fontSize'] = undefined;
+  fontSize?: IUriProps['fontSize'] = undefined;
   @Input()
-  fontFamily?: UriProps['fontFamily'] = undefined;
+  fontFamily?: IUriProps['fontFamily'] = undefined;
   @Input()
-  textAnchor?: UriProps['textAnchor'] = undefined;
+  textAnchor?: IUriProps['textAnchor'] = undefined;
   @Input()
-  textDecoration?: UriProps['textDecoration'] = undefined;
+  textDecoration?: IUriProps['textDecoration'] = undefined;
   @Input()
-  letterSpacing?: UriProps['letterSpacing'] = undefined;
+  letterSpacing?: IUriProps['letterSpacing'] = undefined;
   @Input()
-  wordSpacing?: UriProps['wordSpacing'] = undefined;
+  wordSpacing?: IUriProps['wordSpacing'] = undefined;
   @Input()
-  kerning?: UriProps['kerning'] = undefined;
+  kerning?: IUriProps['kerning'] = undefined;
   @Input()
-  fontFeatureSettings?: UriProps['fontFeatureSettings'] = undefined;
+  fontFeatureSettings?: IUriProps['fontFeatureSettings'] = undefined;
   @Input()
-  fontVariantLigatures?: UriProps['fontVariantLigatures'] = undefined;
+  fontVariantLigatures?: IUriProps['fontVariantLigatures'] = undefined;
   @Input()
-  fontVariationSettings?: UriProps['fontVariationSettings'] = undefined;
+  fontVariationSettings?: IUriProps['fontVariationSettings'] = undefined;
   @Input()
-  font?: UriProps['font'] = undefined;
+  font?: IUriProps['font'] = undefined;
   @Input()
-  opacity?: UriProps['opacity'] = undefined;
+  opacity?: IUriProps['opacity'] = undefined;
   @Input()
-  width?: UriProps['width'] = undefined;
+  width?: IUriProps['width'] = undefined;
   @Input()
-  height?: UriProps['height'] = undefined;
+  height?: IUriProps['height'] = undefined;
   @Input()
-  viewBox?: UriProps['viewBox'] = undefined;
+  viewBox?: IUriProps['viewBox'] = undefined;
   @Input()
-  preserveAspectRatio?: UriProps['preserveAspectRatio'] = undefined;
+  preserveAspectRatio?: IUriProps['preserveAspectRatio'] = undefined;
   @Input()
-  title?: UriProps['title'] = undefined;
+  title?: IUriProps['title'] = undefined;
   @Input({
     required: true,
   })
-  uri?: UriProps['uri'] = undefined;
+  uri?: IUriProps['uri'] = undefined;
   @Input()
-  onError?: UriProps['onError'] = undefined;
+  onError?: IUriProps['onError'] = undefined;
   @Input()
-  override?: UriProps['override'] = undefined;
+  override?: IUriProps['override'] = undefined;
   @Input()
-  onLoad?: UriProps['onLoad'] = undefined;
+  onLoad?: IUriProps['onLoad'] = undefined;
   @Input()
-  fallback?: UriProps['fallback'] = undefined;
+  fallback?: IUriProps['fallback'] = undefined;
   protected readonly setup = setupSvgUri;
 }
-export class SvgFromXmlElement extends PortedComponent<XmlProps, XmlState> {
+export class SvgFromXmlElement extends PortedComponent<IXmlProps, IXmlState> {
   override state = {
     ast: null,
   };
@@ -768,194 +768,194 @@ export
 })
 class SvgFromXml extends KeptComponent {
   @Input()
-  color?: XmlProps['color'] = undefined;
+  color?: IXmlProps['color'] = undefined;
   @Input()
-  fill?: XmlProps['fill'] = undefined;
+  fill?: IXmlProps['fill'] = undefined;
   @Input()
-  fillOpacity?: XmlProps['fillOpacity'] = undefined;
+  fillOpacity?: IXmlProps['fillOpacity'] = undefined;
   @Input()
-  fillRule?: XmlProps['fillRule'] = undefined;
+  fillRule?: IXmlProps['fillRule'] = undefined;
   @Input()
-  stroke?: XmlProps['stroke'] = undefined;
+  stroke?: IXmlProps['stroke'] = undefined;
   @Input()
-  strokeWidth?: XmlProps['strokeWidth'] = undefined;
+  strokeWidth?: IXmlProps['strokeWidth'] = undefined;
   @Input()
-  strokeOpacity?: XmlProps['strokeOpacity'] = undefined;
+  strokeOpacity?: IXmlProps['strokeOpacity'] = undefined;
   @Input()
-  strokeDasharray?: XmlProps['strokeDasharray'] = undefined;
+  strokeDasharray?: IXmlProps['strokeDasharray'] = undefined;
   @Input()
-  strokeDashoffset?: XmlProps['strokeDashoffset'] = undefined;
+  strokeDashoffset?: IXmlProps['strokeDashoffset'] = undefined;
   @Input()
-  strokeLinecap?: XmlProps['strokeLinecap'] = undefined;
+  strokeLinecap?: IXmlProps['strokeLinecap'] = undefined;
   @Input()
-  strokeLinejoin?: XmlProps['strokeLinejoin'] = undefined;
+  strokeLinejoin?: IXmlProps['strokeLinejoin'] = undefined;
   @Input()
-  strokeMiterlimit?: XmlProps['strokeMiterlimit'] = undefined;
+  strokeMiterlimit?: IXmlProps['strokeMiterlimit'] = undefined;
   @Input()
-  vectorEffect?: XmlProps['vectorEffect'] = undefined;
+  vectorEffect?: IXmlProps['vectorEffect'] = undefined;
   @Input()
-  clipRule?: XmlProps['clipRule'] = undefined;
+  clipRule?: IXmlProps['clipRule'] = undefined;
   @Input()
-  clipPath?: XmlProps['clipPath'] = undefined;
+  clipPath?: IXmlProps['clipPath'] = undefined;
   @Input()
-  translate?: XmlProps['translate'] = undefined;
+  translate?: IXmlProps['translate'] = undefined;
   @Input()
-  translateX?: XmlProps['translateX'] = undefined;
+  translateX?: IXmlProps['translateX'] = undefined;
   @Input()
-  translateY?: XmlProps['translateY'] = undefined;
+  translateY?: IXmlProps['translateY'] = undefined;
   @Input()
-  origin?: XmlProps['origin'] = undefined;
+  origin?: IXmlProps['origin'] = undefined;
   @Input()
-  originX?: XmlProps['originX'] = undefined;
+  originX?: IXmlProps['originX'] = undefined;
   @Input()
-  originY?: XmlProps['originY'] = undefined;
+  originY?: IXmlProps['originY'] = undefined;
   @Input()
-  scale?: XmlProps['scale'] = undefined;
+  scale?: IXmlProps['scale'] = undefined;
   @Input()
-  scaleX?: XmlProps['scaleX'] = undefined;
+  scaleX?: IXmlProps['scaleX'] = undefined;
   @Input()
-  scaleY?: XmlProps['scaleY'] = undefined;
+  scaleY?: IXmlProps['scaleY'] = undefined;
   @Input()
-  skew?: XmlProps['skew'] = undefined;
+  skew?: IXmlProps['skew'] = undefined;
   @Input()
-  skewX?: XmlProps['skewX'] = undefined;
+  skewX?: IXmlProps['skewX'] = undefined;
   @Input()
-  skewY?: XmlProps['skewY'] = undefined;
+  skewY?: IXmlProps['skewY'] = undefined;
   @Input()
-  rotation?: XmlProps['rotation'] = undefined;
+  rotation?: IXmlProps['rotation'] = undefined;
   @Input()
-  x?: XmlProps['x'] = undefined;
+  x?: IXmlProps['x'] = undefined;
   @Input()
-  y?: XmlProps['y'] = undefined;
+  y?: IXmlProps['y'] = undefined;
   @Input()
-  transform?: XmlProps['transform'] = undefined;
+  transform?: IXmlProps['transform'] = undefined;
   @Input()
-  onStartShouldSetResponder?: XmlProps['onStartShouldSetResponder'] = undefined;
+  onStartShouldSetResponder?: IXmlProps['onStartShouldSetResponder'] = undefined;
   @Input()
-  onStartShouldSetResponderCapture?: XmlProps['onStartShouldSetResponderCapture'] =
+  onStartShouldSetResponderCapture?: IXmlProps['onStartShouldSetResponderCapture'] =
     undefined;
   @Input()
-  onMoveShouldSetResponder?: XmlProps['onMoveShouldSetResponder'] = undefined;
+  onMoveShouldSetResponder?: IXmlProps['onMoveShouldSetResponder'] = undefined;
   @Input()
-  onMoveShouldSetResponderCapture?: XmlProps['onMoveShouldSetResponderCapture'] =
+  onMoveShouldSetResponderCapture?: IXmlProps['onMoveShouldSetResponderCapture'] =
     undefined;
   @Input()
-  onResponderGrant?: XmlProps['onResponderGrant'] = undefined;
+  onResponderGrant?: IXmlProps['onResponderGrant'] = undefined;
   @Input()
-  onResponderReject?: XmlProps['onResponderReject'] = undefined;
+  onResponderReject?: IXmlProps['onResponderReject'] = undefined;
   @Input()
-  onResponderStart?: XmlProps['onResponderStart'] = undefined;
+  onResponderStart?: IXmlProps['onResponderStart'] = undefined;
   @Input()
-  onResponderMove?: XmlProps['onResponderMove'] = undefined;
+  onResponderMove?: IXmlProps['onResponderMove'] = undefined;
   @Input()
-  onResponderEnd?: XmlProps['onResponderEnd'] = undefined;
+  onResponderEnd?: IXmlProps['onResponderEnd'] = undefined;
   @Input()
-  onResponderRelease?: XmlProps['onResponderRelease'] = undefined;
+  onResponderRelease?: IXmlProps['onResponderRelease'] = undefined;
   @Input()
-  onResponderTerminate?: XmlProps['onResponderTerminate'] = undefined;
+  onResponderTerminate?: IXmlProps['onResponderTerminate'] = undefined;
   @Input()
-  onResponderTerminationRequest?: XmlProps['onResponderTerminationRequest'] =
+  onResponderTerminationRequest?: IXmlProps['onResponderTerminationRequest'] =
     undefined;
   @Input()
-  pointerEvents?: XmlProps['pointerEvents'] = undefined;
+  pointerEvents?: IXmlProps['pointerEvents'] = undefined;
   @Input()
-  disabled?: XmlProps['disabled'] = undefined;
+  disabled?: IXmlProps['disabled'] = undefined;
   @Input()
-  touchSoundDisabled?: XmlProps['touchSoundDisabled'] = undefined;
+  touchSoundDisabled?: IXmlProps['touchSoundDisabled'] = undefined;
   @Input()
-  onPress?: XmlProps['onPress'] = undefined;
+  onPress?: IXmlProps['onPress'] = undefined;
   @Input()
-  onPressIn?: XmlProps['onPressIn'] = undefined;
+  onPressIn?: IXmlProps['onPressIn'] = undefined;
   @Input()
-  onPressOut?: XmlProps['onPressOut'] = undefined;
+  onPressOut?: IXmlProps['onPressOut'] = undefined;
   @Input()
-  onLongPress?: XmlProps['onLongPress'] = undefined;
+  onLongPress?: IXmlProps['onLongPress'] = undefined;
   @Input()
-  delayPressIn?: XmlProps['delayPressIn'] = undefined;
+  delayPressIn?: IXmlProps['delayPressIn'] = undefined;
   @Input()
-  delayPressOut?: XmlProps['delayPressOut'] = undefined;
+  delayPressOut?: IXmlProps['delayPressOut'] = undefined;
   @Input()
-  delayLongPress?: XmlProps['delayLongPress'] = undefined;
+  delayLongPress?: IXmlProps['delayLongPress'] = undefined;
   @Input()
-  id?: XmlProps['id'] = undefined;
+  id?: IXmlProps['id'] = undefined;
   @Input()
-  marker?: XmlProps['marker'] = undefined;
+  marker?: IXmlProps['marker'] = undefined;
   @Input()
-  markerStart?: XmlProps['markerStart'] = undefined;
+  markerStart?: IXmlProps['markerStart'] = undefined;
   @Input()
-  markerMid?: XmlProps['markerMid'] = undefined;
+  markerMid?: IXmlProps['markerMid'] = undefined;
   @Input()
-  markerEnd?: XmlProps['markerEnd'] = undefined;
+  markerEnd?: IXmlProps['markerEnd'] = undefined;
   @Input()
-  mask?: XmlProps['mask'] = undefined;
+  mask?: IXmlProps['mask'] = undefined;
   @Input()
-  filter?: XmlProps['filter'] = undefined;
+  filter?: IXmlProps['filter'] = undefined;
   @Input()
-  onLayout?: XmlProps['onLayout'] = undefined;
+  onLayout?: IXmlProps['onLayout'] = undefined;
   @Input()
-  accessibilityLabel?: XmlProps['accessibilityLabel'] = undefined;
+  accessibilityLabel?: IXmlProps['accessibilityLabel'] = undefined;
   @Input()
-  accessible?: XmlProps['accessible'] = undefined;
+  accessible?: IXmlProps['accessible'] = undefined;
   @Input()
-  testID?: XmlProps['testID'] = undefined;
+  testID?: IXmlProps['testID'] = undefined;
   @Input()
-  fontStyle?: XmlProps['fontStyle'] = undefined;
+  fontStyle?: IXmlProps['fontStyle'] = undefined;
   @Input()
-  fontVariant?: XmlProps['fontVariant'] = undefined;
+  fontVariant?: IXmlProps['fontVariant'] = undefined;
   @Input()
-  fontWeight?: XmlProps['fontWeight'] = undefined;
+  fontWeight?: IXmlProps['fontWeight'] = undefined;
   @Input()
-  fontStretch?: XmlProps['fontStretch'] = undefined;
+  fontStretch?: IXmlProps['fontStretch'] = undefined;
   @Input()
-  fontSize?: XmlProps['fontSize'] = undefined;
+  fontSize?: IXmlProps['fontSize'] = undefined;
   @Input()
-  fontFamily?: XmlProps['fontFamily'] = undefined;
+  fontFamily?: IXmlProps['fontFamily'] = undefined;
   @Input()
-  textAnchor?: XmlProps['textAnchor'] = undefined;
+  textAnchor?: IXmlProps['textAnchor'] = undefined;
   @Input()
-  textDecoration?: XmlProps['textDecoration'] = undefined;
+  textDecoration?: IXmlProps['textDecoration'] = undefined;
   @Input()
-  letterSpacing?: XmlProps['letterSpacing'] = undefined;
+  letterSpacing?: IXmlProps['letterSpacing'] = undefined;
   @Input()
-  wordSpacing?: XmlProps['wordSpacing'] = undefined;
+  wordSpacing?: IXmlProps['wordSpacing'] = undefined;
   @Input()
-  kerning?: XmlProps['kerning'] = undefined;
+  kerning?: IXmlProps['kerning'] = undefined;
   @Input()
-  fontFeatureSettings?: XmlProps['fontFeatureSettings'] = undefined;
+  fontFeatureSettings?: IXmlProps['fontFeatureSettings'] = undefined;
   @Input()
-  fontVariantLigatures?: XmlProps['fontVariantLigatures'] = undefined;
+  fontVariantLigatures?: IXmlProps['fontVariantLigatures'] = undefined;
   @Input()
-  fontVariationSettings?: XmlProps['fontVariationSettings'] = undefined;
+  fontVariationSettings?: IXmlProps['fontVariationSettings'] = undefined;
   @Input()
-  font?: XmlProps['font'] = undefined;
+  font?: IXmlProps['font'] = undefined;
   @Input()
-  opacity?: XmlProps['opacity'] = undefined;
+  opacity?: IXmlProps['opacity'] = undefined;
   @Input()
-  hitSlop?: XmlProps['hitSlop'] = undefined;
+  hitSlop?: IXmlProps['hitSlop'] = undefined;
   @Input()
-  width?: XmlProps['width'] = undefined;
+  width?: IXmlProps['width'] = undefined;
   @Input()
-  height?: XmlProps['height'] = undefined;
+  height?: IXmlProps['height'] = undefined;
   @Input()
-  viewBox?: XmlProps['viewBox'] = undefined;
+  viewBox?: IXmlProps['viewBox'] = undefined;
   @Input()
-  preserveAspectRatio?: XmlProps['preserveAspectRatio'] = undefined;
+  preserveAspectRatio?: IXmlProps['preserveAspectRatio'] = undefined;
   @Input()
-  title?: XmlProps['title'] = undefined;
+  title?: IXmlProps['title'] = undefined;
   @Input()
-  xml?: XmlProps['xml'] = undefined;
+  xml?: IXmlProps['xml'] = undefined;
   @Input()
-  onError?: XmlProps['onError'] = undefined;
+  onError?: IXmlProps['onError'] = undefined;
   @Input()
-  override?: XmlProps['override'] = undefined;
+  override?: IXmlProps['override'] = undefined;
   @Input()
-  onLoad?: XmlProps['onLoad'] = undefined;
+  onLoad?: IXmlProps['onLoad'] = undefined;
   @Input()
-  fallback?: XmlProps['fallback'] = undefined;
+  fallback?: IXmlProps['fallback'] = undefined;
   static readonly Kept: KeptComponent['Kept'] = SvgFromXmlElement;
   override readonly Kept = SvgFromXml.Kept;
 }
-export class SvgFromUriElement extends PortedComponent<UriProps, UriState> {
+export class SvgFromUriElement extends PortedComponent<IUriProps, IUriState> {
   override state = {
     xml: null,
   };
@@ -1003,201 +1003,201 @@ export
 })
 class SvgFromUri extends KeptComponent {
   @Input()
-  color?: UriProps['color'] = undefined;
+  color?: IUriProps['color'] = undefined;
   @Input()
-  fill?: UriProps['fill'] = undefined;
+  fill?: IUriProps['fill'] = undefined;
   @Input()
-  fillOpacity?: UriProps['fillOpacity'] = undefined;
+  fillOpacity?: IUriProps['fillOpacity'] = undefined;
   @Input()
-  fillRule?: UriProps['fillRule'] = undefined;
+  fillRule?: IUriProps['fillRule'] = undefined;
   @Input()
-  stroke?: UriProps['stroke'] = undefined;
+  stroke?: IUriProps['stroke'] = undefined;
   @Input()
-  strokeWidth?: UriProps['strokeWidth'] = undefined;
+  strokeWidth?: IUriProps['strokeWidth'] = undefined;
   @Input()
-  strokeOpacity?: UriProps['strokeOpacity'] = undefined;
+  strokeOpacity?: IUriProps['strokeOpacity'] = undefined;
   @Input()
-  strokeDasharray?: UriProps['strokeDasharray'] = undefined;
+  strokeDasharray?: IUriProps['strokeDasharray'] = undefined;
   @Input()
-  strokeDashoffset?: UriProps['strokeDashoffset'] = undefined;
+  strokeDashoffset?: IUriProps['strokeDashoffset'] = undefined;
   @Input()
-  strokeLinecap?: UriProps['strokeLinecap'] = undefined;
+  strokeLinecap?: IUriProps['strokeLinecap'] = undefined;
   @Input()
-  strokeLinejoin?: UriProps['strokeLinejoin'] = undefined;
+  strokeLinejoin?: IUriProps['strokeLinejoin'] = undefined;
   @Input()
-  strokeMiterlimit?: UriProps['strokeMiterlimit'] = undefined;
+  strokeMiterlimit?: IUriProps['strokeMiterlimit'] = undefined;
   @Input()
-  vectorEffect?: UriProps['vectorEffect'] = undefined;
+  vectorEffect?: IUriProps['vectorEffect'] = undefined;
   @Input()
-  clipRule?: UriProps['clipRule'] = undefined;
+  clipRule?: IUriProps['clipRule'] = undefined;
   @Input()
-  clipPath?: UriProps['clipPath'] = undefined;
+  clipPath?: IUriProps['clipPath'] = undefined;
   @Input()
-  translate?: UriProps['translate'] = undefined;
+  translate?: IUriProps['translate'] = undefined;
   @Input()
-  translateX?: UriProps['translateX'] = undefined;
+  translateX?: IUriProps['translateX'] = undefined;
   @Input()
-  translateY?: UriProps['translateY'] = undefined;
+  translateY?: IUriProps['translateY'] = undefined;
   @Input()
-  origin?: UriProps['origin'] = undefined;
+  origin?: IUriProps['origin'] = undefined;
   @Input()
-  originX?: UriProps['originX'] = undefined;
+  originX?: IUriProps['originX'] = undefined;
   @Input()
-  originY?: UriProps['originY'] = undefined;
+  originY?: IUriProps['originY'] = undefined;
   @Input()
-  scale?: UriProps['scale'] = undefined;
+  scale?: IUriProps['scale'] = undefined;
   @Input()
-  scaleX?: UriProps['scaleX'] = undefined;
+  scaleX?: IUriProps['scaleX'] = undefined;
   @Input()
-  scaleY?: UriProps['scaleY'] = undefined;
+  scaleY?: IUriProps['scaleY'] = undefined;
   @Input()
-  skew?: UriProps['skew'] = undefined;
+  skew?: IUriProps['skew'] = undefined;
   @Input()
-  skewX?: UriProps['skewX'] = undefined;
+  skewX?: IUriProps['skewX'] = undefined;
   @Input()
-  skewY?: UriProps['skewY'] = undefined;
+  skewY?: IUriProps['skewY'] = undefined;
   @Input()
-  rotation?: UriProps['rotation'] = undefined;
+  rotation?: IUriProps['rotation'] = undefined;
   @Input()
-  x?: UriProps['x'] = undefined;
+  x?: IUriProps['x'] = undefined;
   @Input()
-  y?: UriProps['y'] = undefined;
+  y?: IUriProps['y'] = undefined;
   @Input()
-  transform?: UriProps['transform'] = undefined;
+  transform?: IUriProps['transform'] = undefined;
   @Input()
-  onStartShouldSetResponder?: UriProps['onStartShouldSetResponder'] = undefined;
+  onStartShouldSetResponder?: IUriProps['onStartShouldSetResponder'] = undefined;
   @Input()
-  onStartShouldSetResponderCapture?: UriProps['onStartShouldSetResponderCapture'] =
+  onStartShouldSetResponderCapture?: IUriProps['onStartShouldSetResponderCapture'] =
     undefined;
   @Input()
-  onMoveShouldSetResponder?: UriProps['onMoveShouldSetResponder'] = undefined;
+  onMoveShouldSetResponder?: IUriProps['onMoveShouldSetResponder'] = undefined;
   @Input()
-  onMoveShouldSetResponderCapture?: UriProps['onMoveShouldSetResponderCapture'] =
+  onMoveShouldSetResponderCapture?: IUriProps['onMoveShouldSetResponderCapture'] =
     undefined;
   @Input()
-  onResponderGrant?: UriProps['onResponderGrant'] = undefined;
+  onResponderGrant?: IUriProps['onResponderGrant'] = undefined;
   @Input()
-  onResponderReject?: UriProps['onResponderReject'] = undefined;
+  onResponderReject?: IUriProps['onResponderReject'] = undefined;
   @Input()
-  onResponderStart?: UriProps['onResponderStart'] = undefined;
+  onResponderStart?: IUriProps['onResponderStart'] = undefined;
   @Input()
-  onResponderMove?: UriProps['onResponderMove'] = undefined;
+  onResponderMove?: IUriProps['onResponderMove'] = undefined;
   @Input()
-  onResponderEnd?: UriProps['onResponderEnd'] = undefined;
+  onResponderEnd?: IUriProps['onResponderEnd'] = undefined;
   @Input()
-  onResponderRelease?: UriProps['onResponderRelease'] = undefined;
+  onResponderRelease?: IUriProps['onResponderRelease'] = undefined;
   @Input()
-  onResponderTerminate?: UriProps['onResponderTerminate'] = undefined;
+  onResponderTerminate?: IUriProps['onResponderTerminate'] = undefined;
   @Input()
-  onResponderTerminationRequest?: UriProps['onResponderTerminationRequest'] =
+  onResponderTerminationRequest?: IUriProps['onResponderTerminationRequest'] =
     undefined;
   @Input()
-  pointerEvents?: UriProps['pointerEvents'] = undefined;
+  pointerEvents?: IUriProps['pointerEvents'] = undefined;
   @Input()
-  disabled?: UriProps['disabled'] = undefined;
+  disabled?: IUriProps['disabled'] = undefined;
   @Input()
-  touchSoundDisabled?: UriProps['touchSoundDisabled'] = undefined;
+  touchSoundDisabled?: IUriProps['touchSoundDisabled'] = undefined;
   @Input()
-  onPress?: UriProps['onPress'] = undefined;
+  onPress?: IUriProps['onPress'] = undefined;
   @Input()
-  onPressIn?: UriProps['onPressIn'] = undefined;
+  onPressIn?: IUriProps['onPressIn'] = undefined;
   @Input()
-  onPressOut?: UriProps['onPressOut'] = undefined;
+  onPressOut?: IUriProps['onPressOut'] = undefined;
   @Input()
-  onLongPress?: UriProps['onLongPress'] = undefined;
+  onLongPress?: IUriProps['onLongPress'] = undefined;
   @Input()
-  delayPressIn?: UriProps['delayPressIn'] = undefined;
+  delayPressIn?: IUriProps['delayPressIn'] = undefined;
   @Input()
-  delayPressOut?: UriProps['delayPressOut'] = undefined;
+  delayPressOut?: IUriProps['delayPressOut'] = undefined;
   @Input()
-  delayLongPress?: UriProps['delayLongPress'] = undefined;
+  delayLongPress?: IUriProps['delayLongPress'] = undefined;
   @Input()
-  id?: UriProps['id'] = undefined;
+  id?: IUriProps['id'] = undefined;
   @Input()
-  marker?: UriProps['marker'] = undefined;
+  marker?: IUriProps['marker'] = undefined;
   @Input()
-  markerStart?: UriProps['markerStart'] = undefined;
+  markerStart?: IUriProps['markerStart'] = undefined;
   @Input()
-  markerMid?: UriProps['markerMid'] = undefined;
+  markerMid?: IUriProps['markerMid'] = undefined;
   @Input()
-  markerEnd?: UriProps['markerEnd'] = undefined;
+  markerEnd?: IUriProps['markerEnd'] = undefined;
   @Input()
-  mask?: UriProps['mask'] = undefined;
+  mask?: IUriProps['mask'] = undefined;
   @Input()
-  filter?: UriProps['filter'] = undefined;
+  filter?: IUriProps['filter'] = undefined;
   @Input()
-  onLayout?: UriProps['onLayout'] = undefined;
+  onLayout?: IUriProps['onLayout'] = undefined;
   @Input()
-  accessibilityLabel?: UriProps['accessibilityLabel'] = undefined;
+  accessibilityLabel?: IUriProps['accessibilityLabel'] = undefined;
   @Input()
-  accessible?: UriProps['accessible'] = undefined;
+  accessible?: IUriProps['accessible'] = undefined;
   @Input()
-  testID?: UriProps['testID'] = undefined;
+  testID?: IUriProps['testID'] = undefined;
   @Input()
-  fontStyle?: UriProps['fontStyle'] = undefined;
+  fontStyle?: IUriProps['fontStyle'] = undefined;
   @Input()
-  fontVariant?: UriProps['fontVariant'] = undefined;
+  fontVariant?: IUriProps['fontVariant'] = undefined;
   @Input()
-  fontWeight?: UriProps['fontWeight'] = undefined;
+  fontWeight?: IUriProps['fontWeight'] = undefined;
   @Input()
-  fontStretch?: UriProps['fontStretch'] = undefined;
+  fontStretch?: IUriProps['fontStretch'] = undefined;
   @Input()
-  fontSize?: UriProps['fontSize'] = undefined;
+  fontSize?: IUriProps['fontSize'] = undefined;
   @Input()
-  fontFamily?: UriProps['fontFamily'] = undefined;
+  fontFamily?: IUriProps['fontFamily'] = undefined;
   @Input()
-  textAnchor?: UriProps['textAnchor'] = undefined;
+  textAnchor?: IUriProps['textAnchor'] = undefined;
   @Input()
-  textDecoration?: UriProps['textDecoration'] = undefined;
+  textDecoration?: IUriProps['textDecoration'] = undefined;
   @Input()
-  letterSpacing?: UriProps['letterSpacing'] = undefined;
+  letterSpacing?: IUriProps['letterSpacing'] = undefined;
   @Input()
-  wordSpacing?: UriProps['wordSpacing'] = undefined;
+  wordSpacing?: IUriProps['wordSpacing'] = undefined;
   @Input()
-  kerning?: UriProps['kerning'] = undefined;
+  kerning?: IUriProps['kerning'] = undefined;
   @Input()
-  fontFeatureSettings?: UriProps['fontFeatureSettings'] = undefined;
+  fontFeatureSettings?: IUriProps['fontFeatureSettings'] = undefined;
   @Input()
-  fontVariantLigatures?: UriProps['fontVariantLigatures'] = undefined;
+  fontVariantLigatures?: IUriProps['fontVariantLigatures'] = undefined;
   @Input()
-  fontVariationSettings?: UriProps['fontVariationSettings'] = undefined;
+  fontVariationSettings?: IUriProps['fontVariationSettings'] = undefined;
   @Input()
-  font?: UriProps['font'] = undefined;
+  font?: IUriProps['font'] = undefined;
   @Input()
-  opacity?: UriProps['opacity'] = undefined;
+  opacity?: IUriProps['opacity'] = undefined;
   @Input()
-  hitSlop?: UriProps['hitSlop'] = undefined;
+  hitSlop?: IUriProps['hitSlop'] = undefined;
   @Input()
-  width?: UriProps['width'] = undefined;
+  width?: IUriProps['width'] = undefined;
   @Input()
-  height?: UriProps['height'] = undefined;
+  height?: IUriProps['height'] = undefined;
   @Input()
-  viewBox?: UriProps['viewBox'] = undefined;
+  viewBox?: IUriProps['viewBox'] = undefined;
   @Input()
-  preserveAspectRatio?: UriProps['preserveAspectRatio'] = undefined;
+  preserveAspectRatio?: IUriProps['preserveAspectRatio'] = undefined;
   @Input()
-  title?: UriProps['title'] = undefined;
+  title?: IUriProps['title'] = undefined;
   @Input()
-  uri?: UriProps['uri'] = undefined;
+  uri?: IUriProps['uri'] = undefined;
   @Input()
-  onError?: UriProps['onError'] = undefined;
+  onError?: IUriProps['onError'] = undefined;
   @Input()
-  override?: UriProps['override'] = undefined;
+  override?: IUriProps['override'] = undefined;
   @Input()
-  onLoad?: UriProps['onLoad'] = undefined;
+  onLoad?: IUriProps['onLoad'] = undefined;
   @Input()
-  fallback?: UriProps['fallback'] = undefined;
+  fallback?: IUriProps['fallback'] = undefined;
   static readonly Kept: KeptComponent['Kept'] = SvgFromUriElement;
   override readonly Kept = SvgFromUri.Kept;
 }
 const upperCase = (_match: string, letter: string) => letter.toUpperCase();
 export const camelCase = (phrase: string) =>
   phrase.replace(/[:-]([a-z])/g, upperCase);
-export type Styles = {
+export type IStyles = {
   [property: string]: string;
 };
-export function getStyle(string: string): Styles {
-  const style: Styles = {};
+export function getStyle(string: string): IStyles {
+  const style: IStyles = {};
   const declarations = string.split(';').filter(v => v.trim());
   const { length } = declarations;
   for (let i = 0; i < length; i++) {
@@ -1212,7 +1212,7 @@ export function getStyle(string: string): Styles {
   return style;
 }
 export function astToReact(
-  value: AST | string,
+  value: IAST | string,
   index: number,
 ):
   | TemplateRef<unknown>
@@ -1234,7 +1234,7 @@ export function astToReact(
         key: index,
         ...props,
       },
-      children: (children as (AST | string)[]).map(astToReact),
+      children: (children as (IAST | string)[]).map(astToReact),
     });
   }
   return value;
@@ -1278,8 +1278,8 @@ const validNameCharacters = /[a-zA-Z0-9:_-]/;
 const commentStart = /<!--/;
 const whitespace = /[\s\t\r\n]/;
 const quotemarks = /['"]/;
-export type Middleware = (ast: XmlAST) => XmlAST;
-export function parse(source: string, middleware?: Middleware): JsxAST | null {
+export type IMiddleware = (ast: IXmlAST) => IXmlAST;
+export function parse(source: string, middleware?: IMiddleware): IJsxAST | null {
   const length = source.length;
   function error(message: string) {
     const { line, column, snippet } = locate(source, i);
@@ -1315,9 +1315,9 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
     return neutral;
   }
-    let currentElement: XmlAST | null = null;
-  let root: XmlAST | undefined;
-  const stack: XmlAST[] = [];
+    let currentElement: IXmlAST | null = null;
+  let root: IXmlAST | undefined;
+  const stack: IXmlAST[] = [];
   function openingTag() {
     const char = source[i];
     if (char === '?') {
@@ -1341,14 +1341,14 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     }
     const tag = getName() as keyof typeof tags;
     const props: {
-      [prop: string]: Styles | string | undefined;
+      [prop: string]: IStyles | string | undefined;
     } = {};
-    const element: XmlAST = {
+    const element: IXmlAST = {
       tag,
       props,
       children: [],
       parent: currentElement,
-      Tag: (tags[tag] || missingTag) as Tag,
+      Tag: (tags[tag] || missingTag) as ITag,
     };
     if (currentElement) {
       children.push(element);
@@ -1431,8 +1431,8 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     return name;
   }
   function parseAttributes(props: {
-    [x: string]: Styles | string | number | boolean | undefined;
-    style?: string | Styles | undefined;
+    [x: string]: IStyles | string | number | boolean | undefined;
+    style?: string | IStyles | undefined;
   }) {
     while (i < length) {
       if (!whitespace.test(source[i])) {
@@ -1508,7 +1508,7 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
     error('Unexpected end of input');
   }
   if (root) {
-    const xml: XmlAST = (middleware ? middleware(root) : root) || root;
+    const xml: IXmlAST = (middleware ? middleware(root) : root) || root;
     const ast: (
       | TemplateRef<unknown>
       | {
@@ -1518,10 +1518,32 @@ export function parse(source: string, middleware?: Middleware): JsxAST | null {
         }
       | string
     )[] = xml.children.map(astToReact);
-    const jsx: JsxAST = xml as JsxAST;
+    const jsx: IJsxAST = xml as IJsxAST;
     jsx.children = ast;
     return jsx;
   }
   return null;
 }
 export { tags };
+
+export type { IAST as AST };
+
+export type { IXmlAST as XmlAST };
+
+export type { IJsxAST as JsxAST };
+
+export type { IAdditionalProps as AdditionalProps };
+
+export type { IUriProps as UriProps };
+
+export type { IUriState as UriState };
+
+export type { IXmlProps as XmlProps };
+
+export type { IXmlState as XmlState };
+
+export type { IAstProps as AstProps };
+
+export type { IStyles as Styles };
+
+export type { IMiddleware as Middleware };
