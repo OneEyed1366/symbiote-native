@@ -1,6 +1,6 @@
-import { PortedElement } from './ported-element';
-import { createContextBridge } from './context-bridge';
-import { createState } from './create-state';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { createContextBridge } from '@symbiote-native/angular/port-runtime';
+import { createState } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   ContentChild,

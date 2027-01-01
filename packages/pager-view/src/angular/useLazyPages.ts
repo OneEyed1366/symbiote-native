@@ -1,8 +1,8 @@
 import { Children } from '@symbiote-native/engine/port-runtime';
-import { createState } from './create-state';
+import { createState } from '@symbiote-native/angular/port-runtime';
 import { drawData } from '@symbiote-native/engine/port-runtime';
 import { isValidElement } from '@symbiote-native/engine/port-runtime';
-import { runEffect } from './effect';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import { TemplateRef, computed } from '@angular/core';
 import type { Signal } from '@angular/core';
 type LazyPagesOptions = {

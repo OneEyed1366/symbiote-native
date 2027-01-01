@@ -1,4 +1,4 @@
-import { createState } from './create-state';
+import { createState } from '@symbiote-native/angular/port-runtime';
 import { computed } from '@angular/core';
 import type * as ReactNative from 'react-native';
 import type {

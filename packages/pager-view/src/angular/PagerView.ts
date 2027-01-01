@@ -1,7 +1,7 @@
 import { deduceLayoutDirection as resolveLayoutDirection } from '../core/utils';
-import { PortedElement } from './ported-element';
-import { mountHandle } from './native-handle';
-import { shownValue } from './drawn-descriptor';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { mountHandle } from '@symbiote-native/angular/port-runtime';
+import { shownValue } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   ElementRef,
