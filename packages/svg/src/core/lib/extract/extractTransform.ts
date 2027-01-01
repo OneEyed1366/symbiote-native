@@ -39,7 +39,8 @@ function universal2axis(
   let x;
   let y;
   if (typeof universal === 'number') {
-    x = y = universal;
+    x = universal;
+    y = universal;
   } else if (typeof universal === 'string') {
     const coords = universal.split(/\s*,\s*/);
     if (coords.length === 2) {
@@ -148,7 +149,9 @@ export function transformToMatrix(
     return null;
   }
   reset();
-  props && appendTransformProps(props);
+  if (props) {
+    appendTransformProps(props);
+  }
 
   if (transform) {
     if (Array.isArray(transform)) {
@@ -168,20 +171,26 @@ export function transformToMatrix(
           transform as TransformsStyleArray,
         );
 
-        const t = parse(stringifiedTransform);
-        append(t[0], t[3], t[1], t[4], t[2], t[5]);
+        const matrix = parse(stringifiedTransform);
+        if (matrix) {
+          append(matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]);
+        }
       }
     } else if (typeof transform === 'string') {
       try {
-        const t = parse(transform);
-        append(t[0], t[3], t[1], t[4], t[2], t[5]);
+        const matrix = parse(transform);
+        if (matrix) {
+          append(matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]);
+        }
       } catch (e) {
         console.error(e);
       }
     } else {
       // @ts-expect-error FIXME
       const transformProps = props2transform(transform);
-      transformProps && appendTransformProps(transformProps);
+      if (transformProps) {
+        appendTransformProps(transformProps);
+      }
     }
   }
 
@@ -196,8 +205,9 @@ export default function extractTransform(
   }
   if (typeof props === 'string') {
     try {
-      const t = parse(props);
-      return [t[0], t[3], t[1], t[4], t[2], t[5]];
+      const matrix = parse(props);
+      if (!matrix) return identity;
+      return [matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]];
     } catch (e) {
       console.error(e);
       return identity;
