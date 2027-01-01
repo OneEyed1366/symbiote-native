@@ -3,8 +3,8 @@
   import type { Component } from 'svelte';
   import { captureHost, hostInstance, hostProps } from '@symbiote-native/svelte/native-view-bridge';
   import { isChildHandle, isToken } from './child-token';
-  import { indexDrawnChildren } from './children';
-  import { isDrawnElement } from './ported-component';
+  import { indexDrawnChildren } from '@symbiote-native/engine/port-runtime';
+  import { isDrawnElement } from '@symbiote-native/engine/port-runtime';
 
   let { value }: { value: unknown } = $props();
 
