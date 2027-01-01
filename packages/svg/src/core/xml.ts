@@ -384,3 +384,44 @@ export function parseXml<TTag, TChild>(
     children: xml.children.map(options.toChild),
   };
 }
+
+function isTagName<TTags extends Record<string, unknown>>(
+  tags: TTags,
+  tag: string,
+): tag is Extract<keyof TTags, string> {
+  return Object.hasOwn(tags, tag);
+}
+
+export function createXmlParser<
+  TTags extends Record<string, unknown>,
+  TFallback,
+  TChild,
+>(
+  tags: TTags,
+  missingTag: TFallback,
+  toChild: (
+    value: IXmlAstNode<TTags[keyof TTags] | TFallback> | string,
+    index: number,
+  ) => TChild,
+) {
+  return (
+    source: string,
+    middleware?: (
+      ast: IXmlAstNode<TTags[keyof TTags] | TFallback>,
+    ) => IXmlAstNode<TTags[keyof TTags] | TFallback>,
+  ): IJsxAstNode<TTags[keyof TTags] | TFallback, TChild> | null =>
+    parseXml(source, {
+      resolveTag: (tag: string): TTags[keyof TTags] | TFallback =>
+        isTagName(tags, tag) ? tags[tag] : missingTag,
+      toChild,
+      middleware,
+    });
+}
+
+export function normalizeXmlProps(props: IXmlProps): IXmlProps {
+  if (props?.class) {
+    props.className = props.class;
+    delete props.class;
+  }
+  return props;
+}
