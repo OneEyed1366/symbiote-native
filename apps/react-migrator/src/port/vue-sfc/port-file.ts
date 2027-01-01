@@ -136,7 +136,7 @@ function addModuleImports(scope: IFileScope, sfcs: ISfcOutput[]): void {
       ({ name }) =>
         `import ${name} from './${sfcFileName(name, outPath, scope.state.sfcExtension)}';`,
     ),
-    ...runtimeImportLines(run.runtime, outPath, scope.state.target),
+    ...runtimeImportLines(run.runtime, scope.state.target),
     ...frameworkImportLines(run.moduleApis, VUE_TYPE_APIS, VUE_RUNTIME),
     ...run.importLines(),
   ]);

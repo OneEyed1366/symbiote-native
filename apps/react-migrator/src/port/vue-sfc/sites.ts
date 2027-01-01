@@ -121,10 +121,10 @@ function componentScript(
   },
   imported: string[],
 ): string {
-  const { dialect, outPath, target } = site;
+  const { dialect, target } = site;
   const lines = [
     ...dialect.importLines(helpers.vueApis, port.typeNames),
-    ...runtimeImportLines(helpers.runtime, outPath, target),
+    ...runtimeImportLines(helpers.runtime, target),
     ...imported,
   ];
   const render =

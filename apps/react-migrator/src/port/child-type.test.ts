@@ -24,9 +24,7 @@ it.each([PORT_TARGET.solid, PORT_TARGET.svelte, PORT_TARGET.angular])(
     const { childName } = await import(
       /* @vite-ignore */ `${port.outDir}/index.ts`
     );
-    const { drawData } = await import(
-      /* @vite-ignore */ `${port.outDir}/ported-component.ts`
-    );
+    const { drawData } = await import('@symbiote-native/engine/port-runtime');
     installRecordingFabric();
     const node = createElement('view');
     expect(childName(node)).toBe(node.component);

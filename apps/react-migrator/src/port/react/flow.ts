@@ -24,11 +24,10 @@ export function projectFlowViewImports({
   file,
   program,
   state,
-  outPath,
 }: IModuleFile): Set<IPortRuntime> {
   const runtime = new Set<IPortRuntime>();
   addFlowRuntime(file, program.node, runtime);
-  const imports = runtimeImportLines(runtime, outPath, state.target);
+  const imports = runtimeImportLines(runtime, state.target);
   if (imports.length) {
     const { body } = parseSource(imports.join('\n'), 'runtime.ts').program;
     program.node.body.unshift(...body);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeProps } from './runtime/merge-props';
+import { mergeProps } from '../../../../../adapters/svelte/src/port-runtime/merge-props';
 
 describe('lazy prop spreads', () => {
   it('retains only enumerable own fields and lets the last source win', () => {

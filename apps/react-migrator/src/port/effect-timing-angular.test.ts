@@ -3,6 +3,7 @@
 import '@angular/compiler';
 import { Component, ViewChild, signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import {
   SYMBIOTE_ELEMENTS,
   mount,
@@ -14,28 +15,6 @@ import {
   createLiveTree,
   installRecordingFabric,
 } from '@symbiote-native/test-utils';
-import { join } from 'node:path';
-import { PORT_TARGET } from './port-package';
-import { portSource } from './rules-harness';
-
-// Any ported effect brings the runtime along, with what the runtime imports
-const COPIES_RUNTIME = {
-  'index.tsx': [
-    "import * as React from 'react';",
-    'export const Idle = () => {',
-    '  React.useEffect(() => {}, []);',
-    '  return null;',
-    '};',
-  ].join('\n'),
-};
-const ported = portSource(
-  'effect-timing-angular',
-  COPIES_RUNTIME,
-  PORT_TARGET.angular,
-);
-const { runEffect } = await import(
-  /* @vite-ignore */ join(ported.outDir, 'effect.ts')
-);
 
 const ROOT_TAG = 90_793;
 const fabric = installRecordingFabric();

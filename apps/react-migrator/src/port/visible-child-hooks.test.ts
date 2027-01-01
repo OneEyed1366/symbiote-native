@@ -1,4 +1,5 @@
 import '../slow-compile.fixture';
+import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { typecheckPort } from '../oracle/typecheck';
 import { PORT_TARGET } from './port-package';
@@ -66,11 +67,8 @@ describe('children returned from a hook for display', () => {
     const { injectVisiblePages } = await import(
       /* @vite-ignore */ `${result.outDir}/index.ts`
     );
-    const { drawData } = await import(
-      /* @vite-ignore */ `${result.outDir}/ported-component.ts`
-    );
-    const { isValidElement } = await import(
-      /* @vite-ignore */ `${result.outDir}/children.ts`
+    const { drawData, isValidElement } = await import(
+      '@symbiote-native/engine/port-runtime'
     );
     const page = drawData({
       type: 'view',

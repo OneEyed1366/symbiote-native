@@ -1,4 +1,4 @@
-// Puts a port on disk: its files, the helpers they import and the ledger of what was ported
+// Puts a port on disk: its files and the ledger of what was ported
 import {
   existsSync,
   mkdirSync,
@@ -8,10 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { URL, fileURLToPath } from 'node:url';
-import { ENGINE } from '../oracle/runtime-mock.ts';
 import { filesUnder } from '../source-graph.ts';
-import { runtimeFileOf } from './runtime-files.ts';
 import { alignHookInterfaceReturns } from './hook-interface-types.ts';
 import { bundleExternalJson } from './external-json.ts';
 import { reconcilePublicClassFields } from './public-class-fields.ts';
@@ -20,8 +17,6 @@ import {
   publicDeclarations,
   typeNamedObjects,
 } from './public-declarations.ts';
-import type { IPortTarget } from './targets.ts';
-import type { IPortRuntime } from './vue-sfc/hooks.ts';
 import type { IPortedFile } from './vue-sfc/port-file.ts';
 import type { IPackageState } from './vue-sfc/sfc-imports.ts';
 
@@ -31,99 +26,6 @@ const LEDGER_FILE = 'ledger.json';
 const DECLARATION_FILE = '.d.ts';
 const AMBIENT_DECLARATION = /^\s*declare\s+(?:module\s+['"]|global\s*\{)/m;
 const STATIC_ASSET = /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|ttf|otf|woff2?)$/i;
-const RUNTIME_EXTENSIONS = ['.ts', '.tsx', '.svelte'] as const;
-const ENGINE_PORT_RUNTIME_DIR = '../../../../core/engine/src/port-runtime/';
-const ENGINE_HELPER_BY_SYMBOL: Readonly<Record<string, string>> = {
-  keyPrefix: 'child-key',
-  mappedChildKey: 'child-key',
-  childKeyPath: 'child-key',
-  CHILD_ITEMS: 'children',
-  ChildToken: 'children',
-  isToken: 'children',
-  isValidElement: 'children',
-  cloneElement: 'children',
-  indexDrawnChildren: 'children',
-  Children: 'children',
-  createId: 'create-id',
-  createSetter: 'create-setter',
-  drawerStyles: 'drawer-state',
-  drawerCommands: 'drawer-state',
-  drawerHostBag: 'drawer-state',
-  mountHandleReader: 'handle-member',
-  narrowRef: 'narrow-ref',
-  isScrollHost: 'ported-component',
-  IDrawn: 'ported-component',
-  IDrawing: 'ported-component',
-  readElementKey: 'ported-component',
-  drawData: 'ported-component',
-  isDrawnElement: 'ported-component',
-  copyStatics: 'ported-component',
-  PortedComponent: 'ported-component',
-  renderPorted: 'ported-component',
-  IViewBase: 'view-props',
-};
-
-function rewriteEngineSiblingImports(code: string): string {
-  const portRuntime = `${ENGINE}/port-runtime`;
-  const clausePattern = new RegExp(
-    `(import|export)(\\s+type)?\\s*\\{([^}]+)\\}\\s*from\\s*['"]${portRuntime}['"];?`,
-    'g',
-  );
-  return code.replace(clausePattern, (_full, keyword: string, typeMod: string | undefined, inner: string) => {
-    const byHelper = new Map<string, string[]>();
-    for (const raw of inner.split(',')) {
-      const item = raw.trim();
-      if (!item) continue;
-      const symbolName = item
-        .replace(/^type\s+/, '')
-        .split(/\s+as\s+/)[0]
-        .trim();
-      const target = ENGINE_HELPER_BY_SYMBOL[symbolName];
-      if (!target) {
-        throw new Error(`Unknown engine port-runtime symbol: ${symbolName}`);
-      }
-      const list = byHelper.get(target) ?? [];
-      list.push(item);
-      byHelper.set(target, list);
-    }
-    return [...byHelper.entries()]
-      .map(
-        ([target, items]) =>
-          `${keyword}${typeMod ?? ''} { ${items.join(', ')} } from './${target}';`,
-      )
-      .join('\n');
-  });
-}
-
-function rewriteRuntimeBarrel(
-  sourcePath: string,
-  code: string,
-  runtimeDir: string,
-  adapterModule: string,
-): string {
-  const engineDir = fileURLToPath(
-    new URL(ENGINE_PORT_RUNTIME_DIR, import.meta.url),
-  );
-  if (sourcePath.startsWith(engineDir)) {
-    return code.replaceAll("from '../index'", `from '${ENGINE}'`);
-  }
-  const resolvedRuntimeDir = fileURLToPath(
-    new URL(runtimeDir, import.meta.url),
-  );
-  if (sourcePath.startsWith(resolvedRuntimeDir)) {
-    return rewriteEngineSiblingImports(
-      code.replaceAll("from '../index'", `from '${adapterModule}'`),
-    );
-  }
-  return code;
-}
-
-// Where a target's copied helpers come from
-export type IRuntimeSetup = {
-  runtimeDir: string;
-  // The files a copied helper imports, copied beside it
-  companions?: Partial<Record<IPortRuntime, readonly string[]>>;
-};
 
 // A line that reaches another file, which a verbatim copy would leave pointing at upstream's
 const REACHES_OUT =
@@ -168,40 +70,6 @@ export function writeOut(
   writeFileSync(target, code);
 }
 
-// A copied helper keeps its own extension: Solid's needs JSX where Vue's is plain TypeScript.
-// One that targets spell alike sits in the shared folder
-function runtimeSource(
-  runtimeDir: string,
-  name: string,
-): { path: string; file: string } {
-  for (const dir of [runtimeDir, ENGINE_PORT_RUNTIME_DIR]) {
-    const sourceDir = fileURLToPath(new URL(dir, import.meta.url));
-    const extension = RUNTIME_EXTENSIONS.find(each =>
-      existsSync(join(sourceDir, `${name}${each}`)),
-    );
-    if (extension === undefined) continue;
-    return {
-      path: join(sourceDir, `${name}${extension}`),
-      file: `${name}${extension}`,
-    };
-  }
-  throw new Error(`no copied helper ${name} in ${runtimeDir}`);
-}
-
-function helperFiles(
-  ported: IPortedFile[],
-  setup: IRuntimeSetup,
-  target: IPortTarget,
-): Set<string> {
-  const names = ported.flatMap(file => [...file.runtime]);
-  return new Set(
-    names.flatMap(name => [
-      runtimeFileOf(name, target),
-      ...(setup.companions?.[name] ?? []),
-    ]),
-  );
-}
-
 // No file imports ambient declaration files, so the walk from the entry never meets one
 function copyAmbient(root: string, outDir: string): string[] {
   const declaring = filesUnder(root).filter(
@@ -231,7 +99,6 @@ export function writePort(
   outDir: string,
   ported: IPortedFile[],
   state: IPackageState,
-  setup: IRuntimeSetup,
 ): string[] {
   alignHookInterfaceReturns(ported, state.target);
   typeNamedObjects(ported);
@@ -254,16 +121,6 @@ export function writePort(
       writeOut(outDir, sfc.outPath, sfc.code);
       written.push(sfc.outPath);
     }
-  }
-  for (const helper of helperFiles(ported, setup, state.target)) {
-    const { path, file } = runtimeSource(setup.runtimeDir, helper);
-    const code = readFileSync(path, 'utf8');
-    writeOut(
-      outDir,
-      file,
-      rewriteRuntimeBarrel(path, code, setup.runtimeDir, state.adapterModule),
-    );
-    written.push(file);
   }
   const entries = ported.flatMap(file =>
     file.entries.map(entry => ({

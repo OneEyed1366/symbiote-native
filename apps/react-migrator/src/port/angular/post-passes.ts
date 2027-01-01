@@ -37,5 +37,5 @@ export function runAngularPostPasses(
   snapshotSignalParamReads(program);
   typeForwardedEvents(program);
   restoreAngularRefMembers(program, file, readFile);
-  retypeAmbientAngularComponentInstances(program, file);
+  retypeAmbientAngularComponentInstances(program);
 }

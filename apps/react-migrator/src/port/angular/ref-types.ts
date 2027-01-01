@@ -1,6 +1,4 @@
 // Restores non-props `ref` fields dropped for template refs and retypes ambient `React.Component`
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
 import type { NodePath } from '@babel/traverse';
 import type {
   Node,
@@ -12,6 +10,8 @@ import type {
 } from '@babel/types';
 import { babelTypes as t, type IReadFile } from '../../source-graph.ts';
 import { importOf } from '../native-views.ts';
+import { runtimeModuleOf } from '../runtime-files.ts';
+import { PORT_TARGET } from '../targets.ts';
 import { PORT_RUNTIME } from '../vue-sfc/runtime-names.ts';
 
 const COMPONENT_BASE_NAMES = ['Component', 'PureComponent'] as const;
@@ -109,33 +109,8 @@ export function restoreAngularRefMembers(
   }
 }
 
-function packageSourceDir(file: string): string {
-  let dir = dirname(file);
-  while (true) {
-    const manifestPath = join(dir, 'package.json');
-    if (!existsSync(manifestPath)) {
-      const parent = dirname(dir);
-      if (parent === dir) return dirname(file);
-      dir = parent;
-      continue;
-    }
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
-      const isObject = parsed !== null && typeof parsed === 'object';
-      if (isObject && 'source' in parsed && typeof parsed.source === 'string') {
-        return dirname(resolve(dir, parsed.source));
-      }
-    } catch {
-      // Fall through to src/ check
-    }
-    const srcDir = join(dir, 'src');
-    return existsSync(srcDir) ? srcDir : dir;
-  }
-}
-
 export function retypeAmbientAngularComponentInstances(
   program: NodePath<Program>,
-  file: string,
 ): void {
   if (importOf(program.node.body, 'React') !== undefined) return;
   let retyped = false;
@@ -163,12 +138,10 @@ export function retypeAmbientAngularComponentInstances(
   if (importOf(program.node.body, PORT_RUNTIME.portedComponent) !== undefined) {
     return;
   }
-  const rel = relative(dirname(file), packageSourceDir(file)).replace(
-    /\\/g,
-    '/',
+  const sourcePath = runtimeModuleOf(
+    PORT_RUNTIME.portedComponent,
+    PORT_TARGET.angular,
   );
-  const sourcePath =
-    rel === '' ? './ported-component' : `${rel}/ported-component`;
   const imp = t.importDeclaration(
     [
       t.importSpecifier(

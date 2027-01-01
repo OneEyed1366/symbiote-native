@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { typecheckPort } from '../../oracle/typecheck';
 import { portSource, statusOf } from '../rules-harness';
 import { PORT_TARGET } from '../targets';
-import { mergeProps } from './runtime/merge-props';
+import { mergeProps } from '../../../../../adapters/svelte/src/port-runtime/merge-props';
 
 const source = `
   import * as React from 'react';

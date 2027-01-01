@@ -320,7 +320,7 @@ describe('the Angular port of a component over a native view', () => {
   // A dynamically created component skips the template check, so the read itself has to fail
   it('fails a read of a required input nobody set, naming it', async () => {
     const { PortedElement } = await import(
-      /* @vite-ignore */ `${aotDir}/ported-element.js`
+      '@symbiote-native/angular/port-runtime'
     );
 
     expect(() => PortedElement.required(undefined, 'onValue')).toThrow(

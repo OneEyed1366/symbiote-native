@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const ADAPTER = '@symbiote-native/angular';
-const BUILD = '../build/angular';
 const ELEMENT_BASE = 'element-base.js';
 // The compiled declaration of the class, whose `inputs` object holds a name and an alias per input
 const INPUT_MAP = /type: SymbioteElement,[^{]*inputs: \{([^}]*)\}/;
@@ -20,9 +19,8 @@ export const responderInputNames = (): string[] =>
 
 export function baseInputNames(): ReadonlySet<string> {
   if (cached !== undefined) return cached;
-  // The package's `main` is its source, next to the build the ports type-check against
-  const source = dirname(createRequire(import.meta.url).resolve(ADAPTER));
-  const code = readFileSync(join(source, BUILD, ELEMENT_BASE), 'utf8');
+  const buildDir = dirname(createRequire(import.meta.url).resolve(ADAPTER));
+  const code = readFileSync(join(buildDir, ELEMENT_BASE), 'utf8');
   const map = INPUT_MAP.exec(code)?.[1];
   if (map === undefined)
     throw new Error(`no input map of SymbioteElement in ${ELEMENT_BASE}`);

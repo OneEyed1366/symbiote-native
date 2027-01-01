@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { portSource } from '../../../../apps/react-migrator/src/port/rules-harness';
@@ -41,8 +42,9 @@ it('preserves static defaultProps on the component returned by keptElement', () 
     source,
     PORT_TARGET.svelte,
   );
+  expect(existsSync(join(result.outDir, 'kept-element.ts'))).toBe(false);
   const keptElementCode = readFileSync(
-    join(result.outDir, 'kept-element.ts'),
+    join(dirname(fileURLToPath(import.meta.url)), 'kept-element.ts'),
     'utf8',
   );
 

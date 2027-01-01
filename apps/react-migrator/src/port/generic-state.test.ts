@@ -29,18 +29,12 @@ describe('a state typed by a type parameter', () => {
     },
   );
 
-  // Read off the copied helper: a memo of node's `solid-js` build never reruns
   it("takes a value or an updater in the solid port, as React's setter", async () => {
-    const port = portSource('generic-value', GENERIC, PORT_TARGET.solid);
-    const copied: {
-      createState: (
-        initial: number,
-      ) => [
-        () => number,
-        (next: number | ((previous: number) => number)) => void,
-      ];
-    } = await import(/* @vite-ignore */ join(port.outDir, 'create-state.ts'));
-    const [read, set] = copied.createState(1);
+    portSource('generic-value', GENERIC, PORT_TARGET.solid);
+    const { createState } = await import(
+      '../../../../adapters/solid/src/port-runtime/create-state.ts'
+    );
+    const [read, set] = createState<number>(1);
 
     set(5);
     expect(read()).toBe(5);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { portSource, statusOf } from '../rules-harness';
 import { PORT_TARGET } from '../targets';
-import { mergeProps } from './runtime/merge-props';
+import { mergeProps } from '../../../../../adapters/svelte/src/port-runtime/merge-props';
 import { typecheckPort } from '../../oracle/typecheck';
 
 function portSvelte(

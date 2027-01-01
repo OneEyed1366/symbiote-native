@@ -445,7 +445,6 @@ export function portPackage(
     outDir,
     [...ported, ...support],
     state,
-    TARGET_SETUP[target],
   );
   const entries = ported.flatMap(file => file.entries);
   return {

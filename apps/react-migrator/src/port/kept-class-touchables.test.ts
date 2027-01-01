@@ -20,12 +20,13 @@ import '../slow-compile.fixture';
 import { typecheckPort } from '../oracle/typecheck';
 import { portSource, statusOf } from './rules-harness';
 import { PORT_TARGET } from './targets';
+import * as enginePortRuntime from '@symbiote-native/engine/port-runtime';
 import {
   CHILD_ITEMS,
   Children as SharedChildren,
   ChildToken,
+  drawData,
 } from '@symbiote-native/engine/port-runtime';
-import { drawData } from '@symbiote-native/engine/port-runtime';
 
 const ALL_TARGETS = [
   PORT_TARGET.vueSfc,
@@ -159,6 +160,17 @@ function loadKeptModule(file: string): Record<string, unknown> {
       exports: module.exports,
       require: (name: string) => {
         if (name === 'solid-js') return solid;
+        if (name === '@symbiote-native/engine/port-runtime')
+          return enginePortRuntime;
+        if (
+          name === '@symbiote-native/solid/port-runtime' ||
+          name === '@symbiote-native/svelte/port-runtime'
+        ) {
+          return {
+            keptElement: (Kept: object) =>
+              enginePortRuntime.copyStatics(() => null, Kept),
+          };
+        }
         if (!name.startsWith('.')) return {};
         const base = resolve(dirname(path), name);
         if (base.endsWith('.svelte')) return { default: () => null };
