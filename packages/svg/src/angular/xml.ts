@@ -17,6 +17,15 @@ import { DescriptorOutlet } from '@symbiote-native/angular';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import type { ComponentProps } from 'react';
 import { fetchText } from '../core/utils/fetchData';
+import {
+  camelCase,
+  getStyle,
+  parseXml,
+  type IAstNode,
+  type IJsxAstNode,
+  type IStyles,
+  type IXmlAstNode,
+} from '../core/xml';
 import type { SvgProps } from './elements/Svg';
 import { tags } from './xmlTags';
 function missingTag() {
@@ -25,43 +34,17 @@ function missingTag() {
 type ITag = import('@angular/core').Type<
   Partial<ComponentProps<(typeof tags)[keyof typeof tags]>>
 >;
-export type IAST = {
-  tag: string;
-  style?: IStyles;
-  styles?: string;
-  priority?: Map<string, boolean | undefined>;
-  parent: IAST | null;
-  children:
-    | (IAST | string)[]
-    | (
-        | TemplateRef<unknown>
-        | {
-            type: string | object;
-            props: object;
-            children?: unknown;
-          }
-        | string
-      )[];
-  props: {
-    [prop: string]: IStyles | string | undefined;
-  };
-  Tag: ITag;
-};
-export type IXmlAST = IAST & {
-  children: (IXmlAST | string)[];
-  parent: IXmlAST | null;
-};
-export type IJsxAST = IAST & {
-  children: (
-    | TemplateRef<unknown>
-    | {
-        type: string | object;
-        props: object;
-        children?: unknown;
-      }
-    | string
-  )[];
-};
+type IJsxChild =
+  | TemplateRef<unknown>
+  | {
+      type: string | object;
+      props: object;
+      children?: unknown;
+    }
+  | string;
+export type IAST = IAstNode<ITag, IJsxChild>;
+export type IXmlAST = IXmlAstNode<ITag>;
+export type IJsxAST = IJsxAstNode<ITag, IJsxChild>;
 export type IAdditionalProps = {
   onError?: (error: Error) => void;
   override?: object;
@@ -1190,38 +1173,11 @@ class SvgFromUri extends KeptComponent {
   static readonly Kept: KeptComponent['Kept'] = SvgFromUriElement;
   override readonly Kept = SvgFromUri.Kept;
 }
-const upperCase = (_match: string, letter: string) => letter.toUpperCase();
-export const camelCase = (phrase: string) =>
-  phrase.replace(/[:-]([a-z])/g, upperCase);
-export type IStyles = {
-  [property: string]: string;
-};
-export function getStyle(string: string): IStyles {
-  const style: IStyles = {};
-  const declarations = string.split(';').filter(v => v.trim());
-  const { length } = declarations;
-  for (let i = 0; i < length; i++) {
-    const declaration = declarations[i];
-    if (declaration.length !== 0) {
-      const split = declaration.split(':');
-      const property = split[0];
-      const value = split[1];
-      style[camelCase(property.trim())] = value.trim();
-    }
-  }
-  return style;
-}
+export { camelCase, getStyle };
 export function astToReact(
   value: IAST | string,
   index: number,
-):
-  | TemplateRef<unknown>
-  | {
-      type: string | object;
-      props: object;
-      children?: unknown;
-    }
-  | string {
+): IJsxChild {
   if (typeof value === 'object') {
     const { Tag, props, children } = value;
     if (props?.class) {
@@ -1239,299 +1195,16 @@ export function astToReact(
   }
   return value;
 }
-function repeat(str: string, i: number) {
-  let result = '';
-  while (i--) {
-    result += str;
-  }
-  return result;
-}
-const toSpaces = (tabs: string) => repeat('  ', tabs.length);
-function locate(source: string, i: number) {
-  const lines = source.split('\n');
-  const nLines = lines.length;
-  let column = i;
-  let line = 0;
-  for (; line < nLines; line++) {
-    const { length } = lines[line];
-    if (column >= length) {
-      column -= length;
-    } else {
-      break;
-    }
-  }
-  const before = source.slice(0, i).replace(/^\t+/, toSpaces);
-  const beforeExec = /(^|\n).*$/.exec(before);
-  const beforeLine = (beforeExec && beforeExec[0]) || '';
-  const after = source.slice(i);
-  const afterExec = /.*(\n|$)/.exec(after);
-  const afterLine = afterExec && afterExec[0];
-  const pad = repeat(' ', beforeLine.length);
-  const snippet = `${beforeLine}${afterLine}\n${pad}^`;
-  return {
-    line,
-    column,
-    snippet,
-  };
-}
-const validNameCharacters = /[a-zA-Z0-9:_-]/;
-const commentStart = /<!--/;
-const whitespace = /[\s\t\r\n]/;
-const quotemarks = /['"]/;
 export type IMiddleware = (ast: IXmlAST) => IXmlAST;
+function resolveAngularTag(tag: string): ITag {
+  return (tags[tag as keyof typeof tags] || missingTag) as ITag;
+}
 export function parse(source: string, middleware?: IMiddleware): IJsxAST | null {
-  const length = source.length;
-  function error(message: string) {
-    const { line, column, snippet } = locate(source, i);
-    throw new Error(
-      `${message} (${line}:${column}). If this is valid SVG, it's probably a bug. Please raise an issue\n\n${snippet}`,
-    );
-  }
-  function metadata() {
-    while (
-      i + 1 < length &&
-      (source[i] !== '<' ||
-        !(
-          validNameCharacters.test(source[i + 1]) ||
-          commentStart.test(source.slice(i, i + 4))
-        ))
-    ) {
-      i++;
-    }
-    return neutral();
-  }
-    let children = null;
-  function neutral() {
-    let text = '';
-    while (i < length && source[i] !== '<') {
-      text += source[i];
-      i += 1;
-    }
-    if (/\S/.test(text)) {
-      children.push(text);
-    }
-    if (source[i] === '<') {
-      return openingTag;
-    }
-    return neutral;
-  }
-  let currentElement: IXmlAST | null = null;
-  let root: IXmlAST | undefined;
-  const stack: IXmlAST[] = [];
-
-  // Keep tree bookkeeping together while the tag reader handles XML syntax
-  function attachElement(element: IXmlAST) {
-    if (currentElement) {
-      children.push(element);
-    } else {
-      root = element;
-    }
-  }
-  function enterElement(element: IXmlAST) {
-    currentElement = element;
-    ({ children } = element);
-    stack.push(element);
-  }
-  function openingTag() {
-    const char = source[i];
-    switch (char) {
-      case '?':
-        return neutral;
-      case '!': {
-        const start = i + 1;
-        if (source.slice(start, i + 3) === '--') {
-          return comment;
-        }
-        const end = i + 8;
-        if (source.slice(start, end) === '[CDATA[') {
-          return cdata;
-        }
-        if (/doctype/i.test(source.slice(start, end))) {
-          return doctype;
-        }
-        break;
-      }
-      case '/':
-        return closingTag;
-    }
-    const tag = getName() as keyof typeof tags;
-    const props: {
-      [prop: string]: IStyles | string | undefined;
-    } = {};
-    const element: IXmlAST = {
-      tag,
-      props,
-      children: [],
-      parent: currentElement,
-      Tag: (tags[tag] || missingTag) as ITag,
-    };
-    attachElement(element);
-    parseAttributes(props);
-    const { style } = props;
-    if (typeof style === 'string') {
-      element.styles = style;
-      props.style = getStyle(style);
-    }
-    let selfClosing = false;
-    if (source[i] === '/') {
-      i += 1;
-      selfClosing = true;
-    }
-    if (source[i] !== '>') {
-      error('Expected >');
-    }
-    if (!selfClosing) {
-      enterElement(element);
-    }
-    return neutral;
-  }
-  function comment() {
-    const index = source.indexOf('-->', i);
-    if (!~index) {
-      error('expected -->');
-    }
-    i = index + 2;
-    return neutral;
-  }
-  function cdata() {
-    const index = source.indexOf(']]>', i);
-    if (!~index) {
-      error('expected ]]>');
-    }
-    children.push(source.slice(i + 7, index));
-    i = index + 2;
-    return neutral;
-  }
-  function doctype() {
-    const index = source.indexOf('>', i);
-    if (index === -1) {
-      error('expected >');
-    }
-    i = index;
-    return neutral;
-  }
-  function closingTag() {
-    const tag = getName();
-    if (!tag) {
-      error('Expected tag name');
-    }
-    if (currentElement && tag !== currentElement.tag) {
-      error(
-        `Expected closing tag </${tag}> to match opening tag <${currentElement.tag}>`,
-      );
-    }
-    allowSpaces();
-    if (source[i] !== '>') {
-      error('Expected >');
-    }
-    stack.pop();
-    currentElement = stack[stack.length - 1];
-    if (currentElement) {
-      ({ children } = currentElement);
-    }
-    return neutral;
-  }
-  function getName() {
-    let name = '';
-    while (i < length && validNameCharacters.test(source[i])) {
-      name += source[i];
-      i += 1;
-    }
-    return name;
-  }
-  function parseAttributes(props: {
-    [x: string]: IStyles | string | number | boolean | undefined;
-    style?: string | IStyles | undefined;
-  }) {
-    while (i < length) {
-      if (!whitespace.test(source[i])) {
-        return;
-      }
-      allowSpaces();
-      const name = getName();
-      if (!name) {
-        return;
-      }
-      let value: boolean | number | string = true;
-      allowSpaces();
-      if (source[i] === '=') {
-        i += 1;
-        allowSpaces();
-        value = getAttributeValue();
-        if (name !== 'id' && !isNaN(+value) && value.trim() !== '') {
-          value = +value;
-        }
-      }
-      props[camelCase(name)] = value;
-    }
-  }
-  function getAttributeValue(): string {
-    return quotemarks.test(source[i])
-      ? getQuotedAttributeValue()
-      : getUnquotedAttributeValue();
-  }
-  function getUnquotedAttributeValue() {
-    let value = '';
-    do {
-      const char = source[i];
-      if (char === ' ' || char === '>' || char === '/') {
-        return value;
-      }
-      value += char;
-      i += 1;
-    } while (i < length);
-    return value;
-  }
-  function getQuotedAttributeValue() {
-    const quotemark = source[i++];
-    let value = '';
-    let escaped = false;
-    while (i < length) {
-      const char = source[i++];
-      if (char === quotemark && !escaped) {
-        return value;
-      }
-      if (char === '\\' && !escaped) {
-        escaped = true;
-      }
-      value += escaped ? `\\${char}` : char;
-      escaped = false;
-    }
-    return value;
-  }
-  function allowSpaces() {
-    while (i < length && whitespace.test(source[i])) {
-      i += 1;
-    }
-  }
-  let i = 0;
-    let state = metadata;
-  while (i < length) {
-    if (!state) {
-      error('Unexpected character');
-    }
-    state = state();
-    i += 1;
-  }
-  if (state !== neutral) {
-    error('Unexpected end of input');
-  }
-  if (root) {
-    const xml: IXmlAST = (middleware ? middleware(root) : root) || root;
-    const ast: (
-      | TemplateRef<unknown>
-      | {
-          type: string | object;
-          props: object;
-          children?: unknown;
-        }
-      | string
-    )[] = xml.children.map(astToReact);
-    const jsx: IJsxAST = xml as IJsxAST;
-    jsx.children = ast;
-    return jsx;
-  }
-  return null;
+  return parseXml(source, {
+    resolveTag: resolveAngularTag,
+    toChild: astToReact,
+    middleware,
+  });
 }
 export { tags };
 
