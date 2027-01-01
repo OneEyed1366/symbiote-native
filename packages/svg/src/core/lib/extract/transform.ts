@@ -156,7 +156,7 @@ peg$SyntaxError.buildMessage = function (expected, found) {
   );
 };
 
-function peg$parse(input, options) {
+function peg$parse(input: string, options?: { startRule?: string }): number[] {
   options = options !== void 0 ? options : {};
 
   var peg$FAILED = {},

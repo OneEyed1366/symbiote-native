@@ -203,7 +203,7 @@ peg$SyntaxError.buildMessage = function (expected, found) {
   );
 };
 
-function peg$parse(input, options) {
+function peg$parse(input: string, options?: { startRule?: string }): import('react-native').TransformsStyle['transform'] {
   options = options !== undefined ? options : {};
 
   var peg$FAILED = {};
