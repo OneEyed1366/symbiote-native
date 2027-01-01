@@ -32,6 +32,7 @@ const AMBIENT_DECLARATION = /^\s*declare\s+(?:module\s+['"]|global\s*\{)/m;
 const STATIC_ASSET = /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|ttf|otf|woff2?)$/i;
 const RUNTIME_EXTENSIONS = ['.ts', '.tsx', '.svelte'] as const;
 const SHARED_RUNTIME_DIR = './shared-runtime/';
+const ENGINE_PORT_RUNTIME_DIR = '../../../../core/engine/src/port-runtime/';
 
 // Where a target's copied helpers come from
 export type IRuntimeSetup = {
@@ -89,7 +90,7 @@ function runtimeSource(
   runtimeDir: string,
   name: string,
 ): { path: string; file: string } {
-  for (const dir of [runtimeDir, SHARED_RUNTIME_DIR]) {
+  for (const dir of [runtimeDir, SHARED_RUNTIME_DIR, ENGINE_PORT_RUNTIME_DIR]) {
     const sourceDir = fileURLToPath(new URL(dir, import.meta.url));
     const extension = RUNTIME_EXTENSIONS.find(each =>
       existsSync(join(sourceDir, `${name}${each}`)),

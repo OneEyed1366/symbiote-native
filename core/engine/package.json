@@ -29,7 +29,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./mutation-buffer": "./src/mutation-buffer.ts"
+    "./mutation-buffer": "./src/mutation-buffer.ts",
+    "./port-runtime": "./src/port-runtime/index.ts"
   },
   "files": [
     "build",
@@ -67,6 +68,10 @@
       "./mutation-buffer": {
         "types": "./build/mutation-buffer.d.ts",
         "default": "./build/mutation-buffer.js"
+      },
+      "./port-runtime": {
+        "types": "./build/port-runtime/index.d.ts",
+        "default": "./build/port-runtime/index.js"
       }
     }
   },

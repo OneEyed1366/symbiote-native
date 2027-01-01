@@ -9,6 +9,7 @@ import {
 const barHeight = statusBarCurrentHeight();
 const isDev = Reflect.get(globalThis, '__DEV__') !== false;
 const DRAWER_STATES = ['Idle', 'Dragging', 'Settling'] as const;
+const DISMISS_ON_DRAG = 'on-drag';
 type IDrawerStateName = (typeof DRAWER_STATES)[number];
 
 type IDrawerBagProps = {
@@ -75,7 +76,7 @@ export function drawerHostBag(
     },
     onDrawerSlide: (event: ISymbioteEvent) => {
       callDrawer(source.onDrawerSlide, event);
-      if (source.keyboardDismissMode === 'on-drag') Keyboard.dismiss();
+      if (source.keyboardDismissMode === DISMISS_ON_DRAG) Keyboard.dismiss();
     },
     onDrawerStateChanged: (event: ISymbioteEvent) => {
       const rawState = fieldOf(fieldOf(event, 'nativeEvent'), 'drawerState');

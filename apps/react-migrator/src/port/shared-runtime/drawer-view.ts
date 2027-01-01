@@ -11,7 +11,7 @@ import {
 import type { Component, VNodeChild } from '@vue/runtime-core';
 import { Platform, isSymbioteNode } from '@symbiote-native/engine';
 import type { ISymbioteNode } from '@symbiote-native/engine';
-import { drawerCommands, drawerHostBag, drawerStyles } from './drawer-state';
+import { drawerCommands, drawerHostBag, drawerStyles } from '@symbiote-native/engine/port-runtime';
 
 const ANDROID = 'android';
 const DRAWER_TAG = 'AndroidDrawerLayout';
@@ -102,13 +102,6 @@ function renderAndroidDrawer(
     color === undefined
       ? []
       : [h('view', { style: [st.statusBar, { backgroundColor: color }] })];
-  const overlay =
-    color === undefined ? [] : [h('view', { style: st.drawerStatusBar })];
-  const renderNav: unknown = attrs.renderNavigationView;
-  const navigation =
-    typeof renderNav === 'function'
-      ? Reflect.apply(renderNav, undefined, [])
-      : undefined;
   const bag = drawerHostBag(
     omitBag(attrs),
     next => {
@@ -116,6 +109,13 @@ function renderAndroidDrawer(
     },
     color,
   );
+  const renderNav: unknown = attrs.renderNavigationView;
+  const navigation =
+    typeof renderNav === 'function'
+      ? Reflect.apply(renderNav, undefined, [])
+      : undefined;
+  const overlay =
+    color === undefined ? [] : [h('view', { style: st.drawerStatusBar })];
   return h(DRAWER_TAG, { ...bag, ref: trackNativeNode }, [
     h('view', { style: st.main, collapsable: false }, [...spacer, ...children]),
     h(

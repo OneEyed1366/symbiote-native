@@ -60,6 +60,12 @@ function elementKey(element: unknown): string | null {
     : null;
 }
 
+function propsOfChildElement(element: unknown): object {
+  if (typeof element !== 'object' || element === null) return {};
+  const props: unknown = Reflect.get(element, 'props');
+  return typeof props === 'object' && props !== null ? props : {};
+}
+
 export function cloneElement<TElement extends IElement | IHostElement>(
   element: TElement,
   extra?: TElement extends IElement
