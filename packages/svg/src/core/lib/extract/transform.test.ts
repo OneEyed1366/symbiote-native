@@ -6,6 +6,14 @@ describe('SVG transform parsing', () => {
     expect(parse('matrix(1,2,3,4,5,6)')).toEqual([1, 3, 5, 2, 4, 6]);
   });
 
+  it('accepts whitespace between matrix coefficients', () => {
+    expect(parse('matrix(1 2 3 4 5 6)')).toEqual([1, 3, 5, 2, 4, 6]);
+  });
+
+  it('rejects a matrix with too few coefficients', () => {
+    expect(() => parse('matrix(1,2,3,4,5)')).toThrow();
+  });
+
   it('parses a transform with surrounding whitespace', () => {
     expect(parse('  translate(4, 5)  ')).toEqual([1, 0, 4, 0, 1, 5]);
   });
