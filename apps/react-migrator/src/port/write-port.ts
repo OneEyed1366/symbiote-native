@@ -33,6 +33,7 @@ const STATIC_ASSET = /\.(?:png|jpe?g|gif|webp|bmp|ico|avif|ttf|otf|woff2?)$/i;
 const RUNTIME_EXTENSIONS = ['.ts', '.tsx', '.svelte'] as const;
 const SHARED_RUNTIME_DIR = './shared-runtime/';
 const ENGINE_PORT_RUNTIME_DIR = '../../../../core/engine/src/port-runtime/';
+const SVELTE_PORT_RUNTIME_DIR = '../../../../adapters/svelte/src/port-runtime/';
 
 // Where a target's copied helpers come from
 export type IRuntimeSetup = {
@@ -175,12 +176,15 @@ export function writePort(
     const { path, file } = runtimeSource(setup.runtimeDir, helper);
     const code = readFileSync(path, 'utf8');
     const engineDir = fileURLToPath(new URL(ENGINE_PORT_RUNTIME_DIR, import.meta.url));
+    const svelteDir = fileURLToPath(new URL(SVELTE_PORT_RUNTIME_DIR, import.meta.url));
     writeOut(
       outDir,
       file,
       path.startsWith(engineDir)
         ? code.replaceAll("from '../index'", "from '@symbiote-native/engine'")
-        : code,
+        : path.startsWith(svelteDir)
+          ? code.replaceAll("from '../index'", "from '@symbiote-native/svelte'")
+          : code,
     );
     written.push(file);
   }

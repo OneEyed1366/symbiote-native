@@ -63,7 +63,7 @@ export const TARGET_SETUP: Readonly<Record<IPortTarget, ITargetSetup>> = {
   [PORT_TARGET.svelte]: {
     adapterModule: '@symbiote-native/svelte',
     typeTwins: NATIVE_TWINS,
-    runtimeDir: './svelte/runtime/',
+    runtimeDir: '../../../../adapters/svelte/src/port-runtime/',
     companions: {
       ...drawnChildCompanions,
       createContextBridge: [

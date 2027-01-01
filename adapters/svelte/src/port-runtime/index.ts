@@ -8,3 +8,4 @@ export * from './native-handle.svelte';
 export * from './native-view';
 export * from './ported-props.svelte';
 export * from './text-component';
+export * from './drawer-layout';

@@ -1,5 +1,5 @@
 // React's `useEffect(run, deps)` over a Svelte effect: copied next to every port that runs one
-import { flushScheduledCommits } from '@symbiote-native/svelte';
+import { flushScheduledCommits } from '../index';
 import { untrack } from 'svelte';
 
 // A derived per dep reruns the effect only when that dep's value changes, as React compares deps.

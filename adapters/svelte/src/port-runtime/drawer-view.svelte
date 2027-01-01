@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Platform, type ISymbioteNode } from '@symbiote-native/engine';
-  import { StatusBar } from '@symbiote-native/svelte';
+  import { StatusBar } from '../index';
   import { captureHost, forwardAttachments, hostProps } from '@symbiote-native/svelte/native-view-bridge';
   import DrawNode from './drawn-value.svelte';
-  import { drawerCommands, drawerHostBag, drawerStyles } from './drawer-state';
+  import { drawerCommands, drawerHostBag, drawerStyles } from '@symbiote-native/engine/port-runtime';
 
   let { children, renderNavigationView, ref, statusBarBackgroundColor, ...props }: {
     children?: unknown;
