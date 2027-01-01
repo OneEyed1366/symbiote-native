@@ -1,6 +1,7 @@
 export * from './context-bridge';
 export * from './create-state';
-export * from './drawn-descriptor';
+export { drawnDescriptor, PROJECTED_SLOT } from './drawn-descriptor';
+export type { IProjection } from './drawn-descriptor';
 export * from './effect';
 export * from './host-ref-prop';
 export * from './kept-component';
