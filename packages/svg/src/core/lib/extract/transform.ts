@@ -159,113 +159,12 @@ peg$SyntaxError.buildMessage = function (expected, found) {
 function peg$parse(input: string, options?: { startRule?: string }): number[] {
   options = options === void 0 ? {} : options;
 
-  let peg$FAILED = {},
-    peg$startRuleFunctions = { transformList: peg$parsetransformList },
-    peg$startRuleFunction = peg$parsetransformList,
-    peg$grammar = {
-      c0: function (ts) {
-      return ts;
-    },
-      c1: function (t, ts) {
-      return multiply_matrices(t, ts);
-    },
-      c2: 'matrix',
-      c3: peg$literalExpectation('matrix', false),
-      c4: '(',
-      c5: peg$literalExpectation('(', false),
-      c6: ')',
-      c7: peg$literalExpectation(')', false),
-      c8: function ({ a, b, c, d, e, f }) {
-      return [a, c, e, b, d, f];
-    },
-      c9: 'translate',
-      c10: peg$literalExpectation('translate', false),
-      c11: function (tx, ty) {
-      return [1, 0, tx, 0, 1, ty || 0];
-    },
-      c12: 'scale',
-      c13: peg$literalExpectation('scale', false),
-      c14: function (sx, sy) {
-      return [sx, 0, 0, 0, sy === null ? sx : sy, 0];
-    },
-      c15: 'rotate',
-      c16: peg$literalExpectation('rotate', false),
-      c17: function (angle, center) {
-      let cos = Math.cos(deg2rad * angle);
-      let sin = Math.sin(deg2rad * angle);
-      if (center !== null) {
-        let centerX = center[0];
-        let centerY = center[1];
-        return [
-          cos,
-          -sin,
-          cos * -centerX + -sin * -centerY + centerX,
-          sin,
-          cos,
-          sin * -centerX + cos * -centerY + centerY,
-        ];
-      }
-      return [cos, -sin, 0, sin, cos, 0];
-    },
-      c18: 'skewX',
-      c19: peg$literalExpectation('skewX', false),
-      c20: function (angle) {
-      return [1, Math.tan(deg2rad * angle), 0, 0, 1, 0];
-    },
-      c21: 'skewY',
-      c22: peg$literalExpectation('skewY', false),
-      c23: function (angle) {
-      return [1, 0, 0, Math.tan(deg2rad * angle), 1, 0];
-    },
-      c24: function (f) {
-      return parseFloat(f.join(''));
-    },
-      c25: function (i) {
-      return parseInt(i.join(''));
-    },
-      c26: function (n) {
-      return n;
-    },
-      c27: function (n1, n2) {
-      return [n1, n2];
-    },
-      c28: ',',
-      c29: peg$literalExpectation(',', false),
-      c30: function (ds) {
-      return ds.join('');
-    },
-      c31: function (f) {
-      return f.join('');
-    },
-      c32: function (d) {
-      return d.join('');
-    },
-      c33: peg$otherExpectation('fractionalConstant'),
-      c34: '.',
-      c35: peg$literalExpectation('.', false),
-      c36: function (d1, d2) {
-      return [d1 ? d1.join('') : null, '.', d2.join('')].join('');
-    },
-      c37: /^[eE]/,
-      c38: peg$classExpectation(['e', 'E'], { inverted: false, ignoreCase: false }),
-      c39: function (e) {
-      return [e[0], e[1], e[2].join('')].join('');
-    },
-      c40: /^[+\-]/,
-      c41: peg$classExpectation(['+', '-'], { inverted: false, ignoreCase: false }),
-      c42: /^[0-9]/,
-      c43: peg$classExpectation([['0', '9']], { inverted: false, ignoreCase: false }),
-      c44: /^[ \t\r\n]/,
-      c45: peg$classExpectation([' ', '\t', '\r', '\n'], { inverted: false, ignoreCase: false }),
-    },
-    peg$currPos = 0,
+  let peg$currPos = 0,
     peg$savedPos = 0,
-    peg$posDetailsCache = [{ line: 1, column: 1 }],
-    peg$maxFailPos = 0,
-    peg$maxFailExpected = [],
-    peg$silentFails = 0,
-    peg$result;
+    peg$posDetailsCache = [{ line: 1, column: 1 }];
 
+    let peg$startRuleFunctions = { transformList: peg$parsetransformList };
+  let peg$startRuleFunction = peg$parsetransformList;
   if ('startRule' in options) {
     if (!(options.startRule in peg$startRuleFunctions)) {
       throw new Error(
@@ -378,6 +277,8 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     };
   }
 
+    let peg$maxFailPos = 0;
+  let peg$maxFailExpected = [];
   function peg$fail(expectation) {
     if (peg$currPos < peg$maxFailPos) {
       return;
@@ -404,6 +305,103 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     );
   }
 
+    let peg$FAILED = {};
+  let peg$grammar = {
+      c0: function (ts) {
+      return ts;
+    },
+      c1: function (t, ts) {
+      return multiply_matrices(t, ts);
+    },
+      c2: 'matrix',
+      c3: peg$literalExpectation('matrix', false),
+      c4: '(',
+      c5: peg$literalExpectation('(', false),
+      c6: ')',
+      c7: peg$literalExpectation(')', false),
+      c8: function ({ a, b, c, d, e, f }) {
+      return [a, c, e, b, d, f];
+    },
+      c9: 'translate',
+      c10: peg$literalExpectation('translate', false),
+      c11: function (tx, ty) {
+      return [1, 0, tx, 0, 1, ty || 0];
+    },
+      c12: 'scale',
+      c13: peg$literalExpectation('scale', false),
+      c14: function (sx, sy) {
+      return [sx, 0, 0, 0, sy === null ? sx : sy, 0];
+    },
+      c15: 'rotate',
+      c16: peg$literalExpectation('rotate', false),
+      c17: function (angle, center) {
+      let cos = Math.cos(deg2rad * angle);
+      let sin = Math.sin(deg2rad * angle);
+      if (center !== null) {
+        let centerX = center[0];
+        let centerY = center[1];
+        return [
+          cos,
+          -sin,
+          cos * -centerX + -sin * -centerY + centerX,
+          sin,
+          cos,
+          sin * -centerX + cos * -centerY + centerY,
+        ];
+      }
+      return [cos, -sin, 0, sin, cos, 0];
+    },
+      c18: 'skewX',
+      c19: peg$literalExpectation('skewX', false),
+      c20: function (angle) {
+      return [1, Math.tan(deg2rad * angle), 0, 0, 1, 0];
+    },
+      c21: 'skewY',
+      c22: peg$literalExpectation('skewY', false),
+      c23: function (angle) {
+      return [1, 0, 0, Math.tan(deg2rad * angle), 1, 0];
+    },
+      c24: function (f) {
+      return parseFloat(f.join(''));
+    },
+      c25: function (i) {
+      return parseInt(i.join(''));
+    },
+      c26: function (n) {
+      return n;
+    },
+      c27: function (n1, n2) {
+      return [n1, n2];
+    },
+      c28: ',',
+      c29: peg$literalExpectation(',', false),
+      c30: function (ds) {
+      return ds.join('');
+    },
+      c31: function (f) {
+      return f.join('');
+    },
+      c32: function (d) {
+      return d.join('');
+    },
+      c33: peg$otherExpectation('fractionalConstant'),
+      c34: '.',
+      c35: peg$literalExpectation('.', false),
+      c36: function (d1, d2) {
+      return [d1 ? d1.join('') : null, '.', d2.join('')].join('');
+    },
+      c37: /^[eE]/,
+      c38: peg$classExpectation(['e', 'E'], { inverted: false, ignoreCase: false }),
+      c39: function (e) {
+      return [e[0], e[1], e[2].join('')].join('');
+    },
+      c40: /^[+\-]/,
+      c41: peg$classExpectation(['+', '-'], { inverted: false, ignoreCase: false }),
+      c42: /^[0-9]/,
+      c43: peg$classExpectation([['0', '9']], { inverted: false, ignoreCase: false }),
+      c44: /^[ \t\r\n]/,
+      c45: peg$classExpectation([' ', '\t', '\r', '\n'], { inverted: false, ignoreCase: false }),
+    };
   function peg$parsetransformList() {
     const start = peg$currPos;
     while (peg$parsewsp() !== peg$FAILED) {
@@ -459,6 +457,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   // Keep literal failures separate so the matrix sequence can roll back as one unit
+    let peg$silentFails = 0;
   function peg$readLiteral(literal, expectation) {
     if (input.slice(peg$currPos, peg$currPos + literal.length) === literal) {
       peg$currPos += literal.length;
@@ -885,6 +884,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     return [resultA, resultC, resultE, resultB, resultD, resultF];
   }
 
+    let peg$result;
   peg$result = peg$startRuleFunction();
 
   if (peg$result !== peg$FAILED && peg$currPos === input.length) {
