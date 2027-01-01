@@ -1,4 +1,4 @@
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { defineComponent } from '@vue/runtime-core';
 import type { IColorValue as ColorValue } from "@symbiote-native/vue";
 import type { NumberProp } from '../../core/lib/extract/types';

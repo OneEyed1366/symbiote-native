@@ -1,4 +1,4 @@
-import { PortedComponent } from './ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from './kept-element';
 import { runEffect } from './effect';
 import { computed, defineComponent, h, shallowRef } from '@vue/runtime-core';

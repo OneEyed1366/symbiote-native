@@ -12,8 +12,8 @@ import type { Slots, VNode, VNodeChild } from '@vue/runtime-core';
 import { hostInstance } from '@symbiote-native/vue';
 
 import { narrowRef } from '@symbiote-native/engine/port-runtime';
-import { isDrawnElement } from './ported-component';
-import type { IDrawing, IDrawn } from './ported-component';
+import { isDrawnElement } from '@symbiote-native/engine/port-runtime';
+import type { IDrawing, IDrawn } from '@symbiote-native/engine/port-runtime';
 
 const CHILDREN = 'children';
 
