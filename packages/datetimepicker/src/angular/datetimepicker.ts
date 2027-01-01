@@ -1,6 +1,6 @@
-import { PortedChild } from './ported-props';
-import { PortedHeadless } from './ported-headless';
-import { runEffect } from './effect';
+import { PortedChild } from '@symbiote-native/angular/port-runtime';
+import { PortedHeadless } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import { Component, Input, NO_ERRORS_SCHEMA, forwardRef } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { Platform } from '@symbiote-native/angular';

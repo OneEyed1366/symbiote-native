@@ -1,5 +1,5 @@
-import { PortedElement } from './ported-element';
-import { runEffect } from './effect';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import { Component, Input, NO_ERRORS_SCHEMA, computed } from '@angular/core';
 import type { Signal } from '@angular/core';
 import { SymbioteHostPropsDirective } from '@symbiote-native/angular';

@@ -1,5 +1,5 @@
-import { PortedElement } from '../ported-element';
-import { runEffect } from '../effect';
+import { PortedElement } from '@symbiote-native/angular/port-runtime';
+import { runEffect } from '@symbiote-native/angular/port-runtime';
 import {
   Component,
   ElementRef,
