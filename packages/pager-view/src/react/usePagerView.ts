@@ -4,12 +4,13 @@ import type {
   OnPageSelectedEventData as PagerViewOnPageSelectedEventData,
   OnPageScrollStateChangedEventData as PageScrollStateChangedNativeEventData,
 } from '../core/PagerViewNativeComponent';
-type IPageScrollStateChangedNativeEvent =
-  ReactNative.NativeSyntheticEvent<PageScrollStateChangedNativeEventData>;
 import { PagerView, type PagerViewRef, type SetPageOptions } from './PagerView';
 import { Animated } from '@symbiote-native/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-export type UsePagerViewProps = ReturnType<typeof usePagerView>;
+type IPageScrollStateChangedNativeEvent =
+  ReactNative.NativeSyntheticEvent<PageScrollStateChangedNativeEventData>;
+type IUsePagerViewProps = ReturnType<typeof usePagerView>;
+export type { IUsePagerViewProps as UsePagerViewProps };
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 type IUsePagerViewParams = {
   pagesAmount: number;

@@ -9,40 +9,41 @@ const RNCPickerNativeComponent = "RNCPicker";
 import type { INativeSyntheticEvent as NativeSyntheticEvent } from "@symbiote-native/vue";
 import type { IViewProps as ViewProps } from "@symbiote-native/vue";
 import type { IColorValue as ColorValue } from "@symbiote-native/vue";
-type ViewStyleProp = import("@symbiote-native/vue").IStyleProp<import("@symbiote-native/vue").IViewStyle>;
-type PickerIOSChangeEvent = NativeSyntheticEvent<Readonly<{
+type IViewStyleProp = import("@symbiote-native/vue").IStyleProp<import("@symbiote-native/vue").IViewStyle>;
+type IPickerIOSChangeEvent = NativeSyntheticEvent<Readonly<{
   newValue: number | string;
   newIndex: number;
 }>>;
-type Label = string | number;
-type Props = Readonly<ViewProps & {
+type ILabel = string | number;
+type IProps = Readonly<ViewProps & {
   children?: VNodeChild;
-  itemStyle?: ViewStyleProp | null | undefined;
+  itemStyle?: IViewStyleProp | null | undefined;
   numberOfLines?: number | null | undefined;
-  onChange?: ((event: PickerIOSChangeEvent) => unknown) | null | undefined;
+  onChange?: ((event: IPickerIOSChangeEvent) => unknown) | null | undefined;
   onValueChange?: ((itemValue: string | number, itemIndex: number) => unknown) | null | undefined;
   selectedValue?: number | string | null | undefined;
   selectionColor?: string | null | undefined;
   themeVariant?: string | null | undefined;
 }>;
-type ItemProps = Readonly<{
-  label: Label | null | undefined;
+type IItemProps = Readonly<{
+  label: ILabel | null | undefined;
   value?: number | string | null | undefined;
   color?: ColorValue | null | undefined;
   testID?: string | null | undefined;
 }>;
-type CallbackRef<T> = (arg0: T) => unknown;
-type ObjectRef<T> = {
+type ICallbackRef<T> = (arg0: T) => unknown;
+type IObjectRef<T> = {
   current: T;
 };
-export type Ref<T> = CallbackRef<T> | ObjectRef<T>;
-export const PickerIOSItem = defineComponent((_props: ItemProps) => {
+export type IRef<T> = ICallbackRef<T> | IObjectRef<T>;
+export type { IRef as Ref };
+export const PickerIOSItem = defineComponent((_props: IItemProps) => {
   return () => null;
 }, {
   name: "PickerIOSItem",
   props: []
 });
-const PickerIOSWithForwardedRef = defineComponent((props: Props & {
+const PickerIOSWithForwardedRef = defineComponent((props: IProps & {
   mode?: unknown;
 }, {
   slots,

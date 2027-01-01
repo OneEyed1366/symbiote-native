@@ -1,12 +1,13 @@
 import { defineComponent } from '@vue/runtime-core';
 import { type NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
-export interface FePointLightProps {
+type IFePointLightProps = {
   x?: NumberProp;
   y?: NumberProp;
   z?: NumberProp;
-}
-const FePointLight = defineComponent((_props: FePointLightProps) => {
+};
+export type { IFePointLightProps as FePointLightProps };
+const FePointLight = defineComponent((_props: IFePointLightProps) => {
   warnUnimplementedFilter();
   return () => null;
 }, {

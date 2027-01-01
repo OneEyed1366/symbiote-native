@@ -4,26 +4,33 @@ import type {
   IHostInstance as View,
   IViewProps as _ViewProps,
 } from '@symbiote-native/react';
-type ViewProps = Omit<
+type IViewProps = Omit<
   _ViewProps,
   'onPress' | 'onPressIn' | 'onPressOut' | 'onPressMove' | 'onLongPress'
 >;
 import NativeSafeAreaView from './specs/NativeSafeAreaView';
 import type { Edges, Metrics, CornerAdaptation } from '../core/types';
 export type { Edge, EdgeMode, EdgeRecord, Edges, EdgeInsets, Rect, Metrics, CornerAdaptation, CornerAdaptedInsets } from '../core/types';
-export type InsetChangedEvent = NativeSyntheticEvent<Metrics>;
-export type InsetChangeNativeCallback = (event: InsetChangedEvent) => void;
-export interface NativeSafeAreaProviderProps extends ViewProps {
+type IInsetChangedEvent = NativeSyntheticEvent<Metrics>;
+type IInsetChangeNativeCallback = (event: IInsetChangedEvent) => void;
+type INativeSafeAreaProviderProps = IViewProps & {
   ref?: React.Ref<View>;
   children?: React.ReactNode;
-  onInsetsChange: InsetChangeNativeCallback;
-}
-export interface NativeSafeAreaViewProps extends ViewProps {
+  onInsetsChange: IInsetChangeNativeCallback;
+};
+type INativeSafeAreaViewProps = IViewProps & {
   children?: React.ReactNode;
   mode?: 'padding' | 'margin';
   edges?: Edges;
   cornerAdaptation?: CornerAdaptation;
-}
-export type NativeSafeAreaViewInstance = InstanceType<
+};
+type INativeSafeAreaViewInstance = InstanceType<
   typeof NativeSafeAreaView
 >;
+export type {
+  IInsetChangedEvent as InsetChangedEvent,
+  IInsetChangeNativeCallback as InsetChangeNativeCallback,
+  INativeSafeAreaProviderProps as NativeSafeAreaProviderProps,
+  INativeSafeAreaViewProps as NativeSafeAreaViewProps,
+  INativeSafeAreaViewInstance as NativeSafeAreaViewInstance,
+};

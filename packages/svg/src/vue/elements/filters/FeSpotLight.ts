@@ -1,7 +1,7 @@
 import { defineComponent } from '@vue/runtime-core';
 import { type NumberProp } from '../../../core/lib/extract/types';
 import { warnUnimplementedFilter } from '../../../core/lib/util';
-export interface FeSpotLightProps {
+type IFeSpotLightProps = {
   x?: NumberProp;
   y?: NumberProp;
   z?: NumberProp;
@@ -10,8 +10,9 @@ export interface FeSpotLightProps {
   pointsAtZ?: NumberProp;
   specularExponent?: NumberProp;
   limitingConeAngle?: NumberProp;
-}
-const FeSpotLight = defineComponent((_props: FeSpotLightProps) => {
+};
+export type { IFeSpotLightProps as FeSpotLightProps };
+const FeSpotLight = defineComponent((_props: IFeSpotLightProps) => {
   warnUnimplementedFilter();
   return () => null;
 }, {
