@@ -1315,29 +1315,44 @@ export function parse(source: string, middleware?: IMiddleware): IJsxAST | null 
     }
     return neutral;
   }
-    let currentElement: IXmlAST | null = null;
+  let currentElement: IXmlAST | null = null;
   let root: IXmlAST | undefined;
   const stack: IXmlAST[] = [];
+
+  // Keep tree bookkeeping together while the tag reader handles XML syntax
+  function attachElement(element: IXmlAST) {
+    if (currentElement) {
+      children.push(element);
+    } else {
+      root = element;
+    }
+  }
+  function enterElement(element: IXmlAST) {
+    currentElement = element;
+    ({ children } = element);
+    stack.push(element);
+  }
   function openingTag() {
     const char = source[i];
-    if (char === '?') {
-      return neutral;
-    }
-    if (char === '!') {
-      const start = i + 1;
-      if (source.slice(start, i + 3) === '--') {
-        return comment;
+    switch (char) {
+      case '?':
+        return neutral;
+      case '!': {
+        const start = i + 1;
+        if (source.slice(start, i + 3) === '--') {
+          return comment;
+        }
+        const end = i + 8;
+        if (source.slice(start, end) === '[CDATA[') {
+          return cdata;
+        }
+        if (/doctype/i.test(source.slice(start, end))) {
+          return doctype;
+        }
+        break;
       }
-      const end = i + 8;
-      if (source.slice(start, end) === '[CDATA[') {
-        return cdata;
-      }
-      if (/doctype/i.test(source.slice(start, end))) {
-        return doctype;
-      }
-    }
-    if (char === '/') {
-      return closingTag;
+      case '/':
+        return closingTag;
     }
     const tag = getName() as keyof typeof tags;
     const props: {
@@ -1350,11 +1365,7 @@ export function parse(source: string, middleware?: IMiddleware): IJsxAST | null 
       parent: currentElement,
       Tag: (tags[tag] || missingTag) as ITag,
     };
-    if (currentElement) {
-      children.push(element);
-    } else {
-      root = element;
-    }
+    attachElement(element);
     parseAttributes(props);
     const { style } = props;
     if (typeof style === 'string') {
@@ -1370,9 +1381,7 @@ export function parse(source: string, middleware?: IMiddleware): IJsxAST | null 
       error('Expected >');
     }
     if (!selfClosing) {
-      currentElement = element;
-      ({ children } = element);
-      stack.push(element);
+      enterElement(element);
     }
     return neutral;
   }
