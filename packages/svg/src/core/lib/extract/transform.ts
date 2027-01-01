@@ -84,8 +84,8 @@ peg$SyntaxError.buildMessage = function (expected, found) {
       });
   }
 
-  function classEscape(s) {
-    return s
+  function classEscape(text) {
+    return text
       .replace(/\\/g, '\\\\')
       .replace(/\]/g, '\\]')
       .replace(/\^/g, '\\^')
@@ -162,100 +162,102 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   var peg$FAILED = {},
     peg$startRuleFunctions = { transformList: peg$parsetransformList },
     peg$startRuleFunction = peg$parsetransformList,
-    peg$c0 = function (ts) {
+    peg$grammar = {
+      c0: function (ts) {
       return ts;
     },
-    peg$c1 = function (t, ts) {
+      c1: function (t, ts) {
       return multiply_matrices(t, ts);
     },
-    peg$c2 = 'matrix',
-    peg$c3 = peg$literalExpectation('matrix', false),
-    peg$c4 = '(',
-    peg$c5 = peg$literalExpectation('(', false),
-    peg$c6 = ')',
-    peg$c7 = peg$literalExpectation(')', false),
-    peg$c8 = function ({ a, b, c, d, e, f }) {
+      c2: 'matrix',
+      c3: peg$literalExpectation('matrix', false),
+      c4: '(',
+      c5: peg$literalExpectation('(', false),
+      c6: ')',
+      c7: peg$literalExpectation(')', false),
+      c8: function ({ a, b, c, d, e, f }) {
       return [a, c, e, b, d, f];
     },
-    peg$c9 = 'translate',
-    peg$c10 = peg$literalExpectation('translate', false),
-    peg$c11 = function (tx, ty) {
+      c9: 'translate',
+      c10: peg$literalExpectation('translate', false),
+      c11: function (tx, ty) {
       return [1, 0, tx, 0, 1, ty || 0];
     },
-    peg$c12 = 'scale',
-    peg$c13 = peg$literalExpectation('scale', false),
-    peg$c14 = function (sx, sy) {
+      c12: 'scale',
+      c13: peg$literalExpectation('scale', false),
+      c14: function (sx, sy) {
       return [sx, 0, 0, 0, sy === null ? sx : sy, 0];
     },
-    peg$c15 = 'rotate',
-    peg$c16 = peg$literalExpectation('rotate', false),
-    peg$c17 = function (angle, c) {
+      c15: 'rotate',
+      c16: peg$literalExpectation('rotate', false),
+      c17: function (angle, center) {
       var cos = Math.cos(deg2rad * angle);
       var sin = Math.sin(deg2rad * angle);
-      if (c !== null) {
-        var x = c[0];
-        var y = c[1];
+      if (center !== null) {
+        var centerX = center[0];
+        var centerY = center[1];
         return [
           cos,
           -sin,
-          cos * -x + -sin * -y + x,
+          cos * -centerX + -sin * -centerY + centerX,
           sin,
           cos,
-          sin * -x + cos * -y + y,
+          sin * -centerX + cos * -centerY + centerY,
         ];
       }
       return [cos, -sin, 0, sin, cos, 0];
     },
-    peg$c18 = 'skewX',
-    peg$c19 = peg$literalExpectation('skewX', false),
-    peg$c20 = function (angle) {
+      c18: 'skewX',
+      c19: peg$literalExpectation('skewX', false),
+      c20: function (angle) {
       return [1, Math.tan(deg2rad * angle), 0, 0, 1, 0];
     },
-    peg$c21 = 'skewY',
-    peg$c22 = peg$literalExpectation('skewY', false),
-    peg$c23 = function (angle) {
+      c21: 'skewY',
+      c22: peg$literalExpectation('skewY', false),
+      c23: function (angle) {
       return [1, 0, 0, Math.tan(deg2rad * angle), 1, 0];
     },
-    peg$c24 = function (f) {
+      c24: function (f) {
       return parseFloat(f.join(''));
     },
-    peg$c25 = function (i) {
+      c25: function (i) {
       return parseInt(i.join(''));
     },
-    peg$c26 = function (n) {
+      c26: function (n) {
       return n;
     },
-    peg$c27 = function (n1, n2) {
+      c27: function (n1, n2) {
       return [n1, n2];
     },
-    peg$c28 = ',',
-    peg$c29 = peg$literalExpectation(',', false),
-    peg$c30 = function (ds) {
+      c28: ',',
+      c29: peg$literalExpectation(',', false),
+      c30: function (ds) {
       return ds.join('');
     },
-    peg$c31 = function (f) {
+      c31: function (f) {
       return f.join('');
     },
-    peg$c32 = function (d) {
+      c32: function (d) {
       return d.join('');
     },
-    peg$c33 = peg$otherExpectation('fractionalConstant'),
-    peg$c34 = '.',
-    peg$c35 = peg$literalExpectation('.', false),
-    peg$c36 = function (d1, d2) {
+      c33: peg$otherExpectation('fractionalConstant'),
+      c34: '.',
+      c35: peg$literalExpectation('.', false),
+      c36: function (d1, d2) {
       return [d1 ? d1.join('') : null, '.', d2.join('')].join('');
     },
-    peg$c37 = /^[eE]/,
-    peg$c38 = peg$classExpectation(['e', 'E'], false, false),
-    peg$c39 = function (e) {
+      c37: /^[eE]/,
+      c38: peg$classExpectation(['e', 'E'], false, false),
+      c39: function (e) {
       return [e[0], e[1], e[2].join('')].join('');
     },
-    peg$c40 = /^[+\-]/,
-    peg$c41 = peg$classExpectation(['+', '-'], false, false),
-    peg$c42 = /^[0-9]/,
-    peg$c43 = peg$classExpectation([['0', '9']], false, false),
-    peg$c44 = /^[ \t\r\n]/,
-    peg$c45 = peg$classExpectation([' ', '\t', '\r', '\n'], false, false),
+      c40: /^[+\-]/,
+      c41: peg$classExpectation(['+', '-'], false, false),
+      c42: /^[0-9]/,
+      c43: peg$classExpectation([['0', '9']], false, false),
+      c44: /^[ \t\r\n]/,
+      c45: peg$classExpectation([' ', '\t', '\r', '\n'], false, false),
+    },
     peg$currPos = 0,
     peg$savedPos = 0,
     peg$posDetailsCache = [{ line: 1, column: 1 }],
@@ -327,31 +329,31 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   function peg$computePosDetails(pos) {
     var details = peg$posDetailsCache[pos],
-      p;
+      position;
 
     if (details) {
       return details;
     }
-    p = pos - 1;
-    while (!peg$posDetailsCache[p]) {
-      p--;
+    position = pos - 1;
+    while (!peg$posDetailsCache[position]) {
+      position--;
     }
 
-    details = peg$posDetailsCache[p];
+    details = peg$posDetailsCache[position];
     details = {
       line: details.line,
       column: details.column,
     };
 
-    while (p < pos) {
-      if (input.charCodeAt(p) === 10) {
+    while (position < pos) {
+      if (input.charCodeAt(position) === 10) {
         details.line++;
         details.column = 1;
       } else {
         details.column++;
       }
 
-      p++;
+      position++;
     }
 
     peg$posDetailsCache[pos] = details;
@@ -415,7 +417,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       // Whitespace advances the parser without contributing a value
     }
     peg$savedPos = start;
-    return peg$c0(transforms);
+    return peg$grammar.c0(transforms);
   }
 
   function peg$parsetransforms() {
@@ -434,7 +436,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return peg$parsetransform();
     }
     peg$savedPos = start;
-    return peg$c1(first, remaining);
+    return peg$grammar.c1(first, remaining);
   }
 
   function peg$parsetransform() {
@@ -479,7 +481,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return false;
     }
     peg$readWhitespace();
-    if (!peg$readLiteral(peg$c4, peg$c5)) {
+    if (!peg$readLiteral(peg$grammar.c4, peg$grammar.c5)) {
       return false;
     }
     peg$readWhitespace();
@@ -503,7 +505,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   function peg$parsematrix() {
     const start = peg$currPos;
-    if (!peg$readOpening(peg$c2, peg$c3)) {
+    if (!peg$readOpening(peg$grammar.c2, peg$grammar.c3)) {
       peg$currPos = start;
       return peg$FAILED;
     }
@@ -513,12 +515,12 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return peg$FAILED;
     }
     peg$readWhitespace();
-    if (!peg$readLiteral(peg$c6, peg$c7)) {
+    if (!peg$readLiteral(peg$grammar.c6, peg$grammar.c7)) {
       peg$currPos = start;
       return peg$FAILED;
     }
     peg$savedPos = start;
-    return peg$c8({ a: values[0], b: values[1], c: values[2], d: values[3], e: values[4], f: values[5] });
+    return peg$grammar.c8({ a: values[0], b: values[1], c: values[2], d: values[3], e: values[4], f: values[5] });
   }
 
   // Coordinate parsing is passed in so rotation can consume its center
@@ -538,7 +540,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       second = null;
     }
     peg$readWhitespace();
-    if (!peg$readLiteral(peg$c6, peg$c7)) {
+    if (!peg$readLiteral(peg$grammar.c6, peg$grammar.c7)) {
       peg$currPos = start;
       return peg$FAILED;
     }
@@ -547,18 +549,18 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsetranslate() {
-    return peg$parsePair({ literal: peg$c9, expectation: peg$c10, build: peg$c11 });
+    return peg$parsePair({ literal: peg$grammar.c9, expectation: peg$grammar.c10, build: peg$grammar.c11 });
   }
 
   function peg$parsescale() {
-    return peg$parsePair({ literal: peg$c12, expectation: peg$c13, build: peg$c14 });
+    return peg$parsePair({ literal: peg$grammar.c12, expectation: peg$grammar.c13, build: peg$grammar.c14 });
   }
 
   function peg$parserotate() {
     return peg$parsePair({
-      literal: peg$c15,
-      expectation: peg$c16,
-      build: peg$c17,
+      literal: peg$grammar.c15,
+      expectation: peg$grammar.c16,
+      build: peg$grammar.c17,
       readSecond: peg$parsecommaWspTwoNumbers,
     });
   }
@@ -569,18 +571,18 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   function peg$parseskewX() {
     return peg$parsePair({
-      literal: peg$c18,
-      expectation: peg$c19,
-      build: peg$c20,
+      literal: peg$grammar.c18,
+      expectation: peg$grammar.c19,
+      build: peg$grammar.c20,
       readSecond: peg$noSecondCoordinate,
     });
   }
 
   function peg$parseskewY() {
     return peg$parsePair({
-      literal: peg$c21,
-      expectation: peg$c22,
-      build: peg$c23,
+      literal: peg$grammar.c21,
+      expectation: peg$grammar.c22,
+      build: peg$grammar.c23,
       readSecond: peg$noSecondCoordinate,
     });
   }
@@ -599,9 +601,9 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsenumber() {
-    const number = peg$parseSignedNumber(peg$parsefloatingPointConstant, peg$c24);
+    const number = peg$parseSignedNumber(peg$parsefloatingPointConstant, peg$grammar.c24);
     if (number === peg$FAILED) {
-      return peg$parseSignedNumber(peg$parseintegerConstant, peg$c25);
+      return peg$parseSignedNumber(peg$parseintegerConstant, peg$grammar.c25);
     }
     return number;
   }
@@ -626,7 +628,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return peg$FAILED;
     }
     peg$savedPos = start;
-    return peg$c26(number);
+    return peg$grammar.c26(number);
   }
 
   function peg$parsecommaWspTwoNumbers() {
@@ -641,7 +643,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return peg$FAILED;
     }
     peg$savedPos = start;
-    return peg$c27(first, second);
+    return peg$grammar.c27(first, second);
   }
 
   function peg$parsecommaWsp() {
@@ -682,12 +684,12 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     var s0;
 
     if (input.charCodeAt(peg$currPos) === 44) {
-      s0 = peg$c28;
+      s0 = peg$grammar.c28;
       peg$currPos++;
     } else {
       s0 = peg$FAILED;
       if (peg$silentFails === 0) {
-        peg$fail(peg$c29);
+        peg$fail(peg$grammar.c29);
       }
     }
 
@@ -701,7 +703,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     s1 = peg$parsedigitSequence();
     if (s1 !== peg$FAILED) {
       peg$savedPos = s0;
-      s1 = peg$c30(s1);
+      s1 = peg$grammar.c30(s1);
     }
     s0 = s1;
 
@@ -729,9 +731,9 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   }
 
   function peg$parsefloatingPointConstant() {
-    const fraction = peg$parseFloatingAlternative(peg$parsefractionalConstant, peg$c31, false);
+    const fraction = peg$parseFloatingAlternative(peg$parsefractionalConstant, peg$grammar.c31, false);
     if (fraction === peg$FAILED) {
-      return peg$parseFloatingAlternative(peg$parsedigitSequence, peg$c32, true);
+      return peg$parseFloatingAlternative(peg$parsedigitSequence, peg$grammar.c32, true);
     }
     return fraction;
   }
@@ -744,25 +746,25 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     if (leading === peg$FAILED) {
       leading = null;
     }
-    if (peg$readLiteral(peg$c34, peg$c35)) {
+    if (peg$readLiteral(peg$grammar.c34, peg$grammar.c35)) {
       const trailing = peg$parsedigitSequence();
       if (trailing !== peg$FAILED) {
         peg$savedPos = start;
         peg$silentFails--;
-        return peg$c36(leading, trailing);
+        return peg$grammar.c36(leading, trailing);
       }
     }
     peg$currPos = start;
     leading = peg$parsedigitSequence();
-    if (leading !== peg$FAILED && peg$readLiteral(peg$c34, peg$c35)) {
+    if (leading !== peg$FAILED && peg$readLiteral(peg$grammar.c34, peg$grammar.c35)) {
       peg$savedPos = start;
       peg$silentFails--;
-      return peg$c32(leading);
+      return peg$grammar.c32(leading);
     }
     peg$currPos = start;
     peg$silentFails--;
     if (peg$silentFails === 0) {
-      peg$fail(peg$c33);
+      peg$fail(peg$grammar.c33);
     }
     return peg$FAILED;
   }
@@ -770,9 +772,9 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   function peg$parseexponent() {
     const start = peg$currPos;
     const marker = input.charAt(peg$currPos);
-    if (!peg$c37.test(marker)) {
+    if (!peg$grammar.c37.test(marker)) {
       if (peg$silentFails === 0) {
-        peg$fail(peg$c38);
+        peg$fail(peg$grammar.c38);
       }
       return peg$FAILED;
     }
@@ -784,7 +786,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
       return peg$FAILED;
     }
     peg$savedPos = start;
-    return peg$c39([marker, sign, digits]);
+    return peg$grammar.c39([marker, sign, digits]);
   }
 
   function peg$optionalSign() {
@@ -795,13 +797,13 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   function peg$parsesign() {
     var s0;
 
-    if (peg$c40.test(input.charAt(peg$currPos))) {
+    if (peg$grammar.c40.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
       peg$currPos++;
     } else {
       s0 = peg$FAILED;
       if (peg$silentFails === 0) {
-        peg$fail(peg$c41);
+        peg$fail(peg$grammar.c41);
       }
     }
 
@@ -813,28 +815,26 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
     s0 = [];
     s1 = peg$parsedigit();
-    if (s1 !== peg$FAILED) {
-      while (s1 !== peg$FAILED) {
-        s0.push(s1);
-        s1 = peg$parsedigit();
-      }
-    } else {
-      s0 = peg$FAILED;
+    if (s1 === peg$FAILED) {
+      return peg$FAILED;
     }
-
+    do {
+      s0.push(s1);
+      s1 = peg$parsedigit();
+    } while (s1 !== peg$FAILED);
     return s0;
   }
 
   function peg$parsedigit() {
     var s0;
 
-    if (peg$c42.test(input.charAt(peg$currPos))) {
+    if (peg$grammar.c42.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
       peg$currPos++;
     } else {
       s0 = peg$FAILED;
       if (peg$silentFails === 0) {
-        peg$fail(peg$c43);
+        peg$fail(peg$grammar.c43);
       }
     }
 
@@ -844,13 +844,13 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   function peg$parsewsp() {
     var s0;
 
-    if (peg$c44.test(input.charAt(peg$currPos))) {
+    if (peg$grammar.c44.test(input.charAt(peg$currPos))) {
       s0 = input.charAt(peg$currPos);
       peg$currPos++;
     } else {
       s0 = peg$FAILED;
       if (peg$silentFails === 0) {
-        peg$fail(peg$c45);
+        peg$fail(peg$grammar.c45);
       }
     }
 
@@ -860,48 +860,47 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
   var deg2rad = Math.PI / 180;
 
   // Affine matrices omit the fixed last row [0, 0, 1]
-  function multiply_matrices(l, r) {
-    var al = l[0];
-    var cl = l[1];
-    var el = l[2];
-    var bl = l[3];
-    var dl = l[4];
-    var fl = l[5];
+  function multiply_matrices(left, right) {
+    var al = left[0];
+    var cl = left[1];
+    var el = left[2];
+    var bl = left[3];
+    var dl = left[4];
+    var fl = left[5];
 
-    var ar = r[0];
-    var cr = r[1];
-    var er = r[2];
-    var br = r[3];
-    var dr = r[4];
-    var fr = r[5];
+    var ar = right[0];
+    var cr = right[1];
+    var er = right[2];
+    var br = right[3];
+    var dr = right[4];
+    var fr = right[5];
 
-    var a = al * ar + cl * br;
-    var c = al * cr + cl * dr;
-    var e = al * er + cl * fr + el;
-    var b = bl * ar + dl * br;
-    var d = bl * cr + dl * dr;
-    var f = bl * er + dl * fr + fl;
+    var resultA = al * ar + cl * br;
+    var resultC = al * cr + cl * dr;
+    var resultE = al * er + cl * fr + el;
+    var resultB = bl * ar + dl * br;
+    var resultD = bl * cr + dl * dr;
+    var resultF = bl * er + dl * fr + fl;
 
-    return [a, c, e, b, d, f];
+    return [resultA, resultC, resultE, resultB, resultD, resultF];
   }
 
   peg$result = peg$startRuleFunction();
 
   if (peg$result !== peg$FAILED && peg$currPos === input.length) {
     return peg$result;
-  } else {
-    if (peg$result !== peg$FAILED && peg$currPos < input.length) {
-      peg$fail(peg$endExpectation());
-    }
-
-    throw peg$buildStructuredError(
-      peg$maxFailExpected,
-      peg$maxFailPos < input.length ? input.charAt(peg$maxFailPos) : null,
-      peg$maxFailPos < input.length
-        ? peg$computeLocation(peg$maxFailPos, peg$maxFailPos + 1)
-        : peg$computeLocation(peg$maxFailPos, peg$maxFailPos),
-    );
   }
+  if (peg$result !== peg$FAILED && peg$currPos < input.length) {
+    peg$fail(peg$endExpectation());
+  }
+
+  throw peg$buildStructuredError(
+    peg$maxFailExpected,
+    peg$maxFailPos < input.length ? input.charAt(peg$maxFailPos) : null,
+    peg$maxFailPos < input.length
+      ? peg$computeLocation(peg$maxFailPos, peg$maxFailPos + 1)
+      : peg$computeLocation(peg$maxFailPos, peg$maxFailPos),
+  );
 }
 
 export const parse = peg$parse;
