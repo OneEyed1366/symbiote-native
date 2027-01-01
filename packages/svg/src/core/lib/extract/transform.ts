@@ -1,12 +1,16 @@
 type IMatrix = [number, number, number, number, number, number];
-type ITransformName = keyof typeof ARITIES;
+export type ITransformName = keyof typeof ARITIES;
+export type ITransform = {
+  name: ITransformName;
+  values: number[];
+}
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 const NAME = /^[a-zA-Z]+/;
 const SPACE = /^[ \t\r\n]*/;
 const DEG_TO_RAD = Math.PI / 180;
 const ARITIES = {
-  matrix: [6], translate: [1, 2], translateX: [1], translateY: [1],
+  matrix: [6, 9], translate: [1, 2], translateX: [1], translateY: [1],
   scale: [1, 2], scaleX: [1], scaleY: [1], rotate: [1, 3], skewX: [1], skewY: [1],
 };
 
@@ -98,7 +102,7 @@ class TransformParser {
     return values;
   }
 
-  private transform(): IMatrix {
+  private transform(): ITransform {
     const match = NAME.exec(this.input.slice(this.position));
     if (!match || !isTransformName(match[0])) return this.fail('a transform function');
     const name = match[0];
@@ -108,28 +112,38 @@ class TransformParser {
     this.position++;
     const values = this.arguments();
     if (!ARITIES[name].includes(values.length)) return this.fail(`valid arguments for ${name}`);
-    return toMatrix(name, values);
+    return { name, values };
   }
 
-  parse(): IMatrix | null {
+  parse(): ITransform[] {
     this.whitespace();
-    if (this.position === this.input.length) return null;
-    let matrix = this.transform();
+    const transforms: ITransform[] = [];
     while (this.position < this.input.length) {
+      transforms.push(this.transform());
       const separated = this.separator();
-      if (this.position === this.input.length) {
-        if (separated === 'comma') this.fail('a transform function');
-        break;
+      if (separated === 'comma' && this.position === this.input.length) {
+        this.fail('a transform function');
       }
-      matrix = multiply(matrix, this.transform());
     }
-    return matrix;
+    return transforms;
   }
+}
+
+export function parseTransforms(input: string): ITransform[] {
+  return new TransformParser(input).parse();
 }
 
 export function parse(input: string, options?: { startRule?: string }): IMatrix | null {
   if (options?.startRule !== undefined && options.startRule !== 'transformList') {
     throw new Error(`Can't start parsing from rule "${options.startRule}".`);
   }
-  return new TransformParser(input).parse();
+  const transforms = parseTransforms(input);
+  if (transforms.length === 0) return null;
+  for (const transform of transforms) {
+    if (transform.name === 'matrix' && transform.values.length !== 6) {
+      throw new SyntaxError('Expected six matrix coefficients.');
+    }
+  }
+  return transforms.map(({ name, values }) => toMatrix(name, values))
+    .reduceRight((right, left) => multiply(left, right));
 }
