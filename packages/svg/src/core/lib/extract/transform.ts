@@ -157,7 +157,7 @@ peg$SyntaxError.buildMessage = function (expected, found) {
 };
 
 function peg$parse(input: string, options?: { startRule?: string }): number[] {
-  options = options !== void 0 ? options : {};
+  options = options === void 0 ? {} : options;
 
   var peg$FAILED = {},
     peg$startRuleFunctions = { transformList: peg$parsetransformList },
@@ -174,7 +174,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
     peg$c5 = peg$literalExpectation('(', false),
     peg$c6 = ')',
     peg$c7 = peg$literalExpectation(')', false),
-    peg$c8 = function (a, b, c, d, e, f) {
+    peg$c8 = function ({ a, b, c, d, e, f }) {
       return [a, c, e, b, d, f];
     },
     peg$c9 = 'translate',
@@ -284,9 +284,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   function expected(description, errorLocation) {
     errorLocation =
-      errorLocation !== void 0
-        ? errorLocation
-        : peg$computeLocation(peg$savedPos, peg$currPos);
+      errorLocation === void 0 ? location() : errorLocation;
 
     throw peg$buildStructuredError(
       [peg$otherExpectation(description)],
@@ -297,9 +295,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
 
   function error(message, errorLocation) {
     errorLocation =
-      errorLocation !== void 0
-        ? errorLocation
-        : peg$computeLocation(peg$savedPos, peg$currPos);
+      errorLocation === void 0 ? location() : errorLocation;
 
     throw peg$buildSimpleError(message, errorLocation);
   }
@@ -604,7 +600,7 @@ function peg$parse(input: string, options?: { startRule?: string }): number[] {
                                     }
                                     if (s17 !== peg$FAILED) {
                                       peg$savedPos = s0;
-                                      s1 = peg$c8(s5, s7, s9, s11, s13, s15);
+                                      s1 = peg$c8({ a: s5, b: s7, c: s9, d: s11, e: s13, f: s15 });
                                       s0 = s1;
                                     } else {
                                       peg$currPos = s0;
