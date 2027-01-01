@@ -18,7 +18,7 @@ export type IOnPageSelectedEventData = Readonly<{
 export type IOnPageScrollStateChangedEventData = Readonly<{
   pageScrollState: 'idle' | 'dragging' | 'settling';
 }>;
-export type INativeProps = IViewProps & {
+type ICodegenNativeProps = Readonly<{
   scrollEnabled?: CodegenTypes.WithDefault<boolean, true>;
   layoutDirection?: CodegenTypes.WithDefault<'ltr' | 'rtl', 'ltr'>;
   initialPage?: CodegenTypes.Int32;
@@ -37,7 +37,8 @@ export type INativeProps = IViewProps & {
   onPageScroll?: CodegenTypes.DirectEventHandler<IOnPageScrollEventData>;
   onPageSelected?: CodegenTypes.DirectEventHandler<IOnPageSelectedEventData>;
   onPageScrollStateChanged?: CodegenTypes.DirectEventHandler<IOnPageScrollStateChangedEventData>;
-};
+}>;
+export type INativeProps = IViewProps & ICodegenNativeProps;
 export type INativeCommands = {
   setPage: (
     viewRef: import('@symbiote-native/engine').IHostInstance,
@@ -82,6 +83,6 @@ const commands = codegenNativeCommands<INativeCommands>({
   ],
 });
 export { commands as Commands };
-export default codegenNativeComponent<INativeProps>(
+export default codegenNativeComponent<ICodegenNativeProps>(
   'RNCViewPager',
 ) as HostComponent<INativeProps>;

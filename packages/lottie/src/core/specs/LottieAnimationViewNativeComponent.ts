@@ -16,7 +16,6 @@ export type IOnAnimationFinishEvent = Readonly<{
 export type IAnimationFailureEvent = Readonly<{
   error: string;
 }>;
-type IAnimationLoadedEvent = Readonly<Record<string, never>>;
 type IColorFilterStruct = Readonly<{
   keypath: string;
   color: ProcessedColorValue;
@@ -60,10 +59,7 @@ export type INativeProps = {
     IAnimationFailureEvent,
     'onAnimationFailure'
   >;
-  onAnimationLoaded?: BubblingEventHandler<
-    IAnimationLoadedEvent,
-    'onAnimationLoaded'
-  >;
+  onAnimationLoaded?: BubblingEventHandler<null, 'onAnimationLoaded'>;
 };
 type INativeCommands = {
   play: (
