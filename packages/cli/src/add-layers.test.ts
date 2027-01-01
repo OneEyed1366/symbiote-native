@@ -95,6 +95,21 @@ describe('addLayersToApp', () => {
     expect(result.appliedLayers).toEqual(['navigation']);
   });
 
+  it('adds a native package without Expo wiring', async () => {
+    const root = scaffold();
+    const podfile = readText(root, 'ios/Podfile');
+    const result = await addLayers(root, ['webview']);
+    const dependencies = readJson(root, 'package.json').dependencies;
+    expect(dependencies).toMatchObject({
+      '@symbiote-native/webview': 'latest',
+    });
+    expect(dependencies).not.toHaveProperty('expo');
+    expect(dependencies).not.toHaveProperty(
+      '@symbiote-native/expo-modules-link',
+    );
+    expect(readText(root, 'ios/Podfile')).toBe(podfile);
+    expect(result.appliedLayers).toEqual(['webview']);
+  });
   it('merges the slider dependency', async () => {
     const root = scaffold();
     const result = await addLayers(root, ['slider']);

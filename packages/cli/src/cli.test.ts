@@ -18,11 +18,19 @@ const NEW_DEFAULTS = {
   hasSlider: false,
   hasReanimated: false,
   expoPackages: new Set(),
+  nativePackages: new Set(),
   styling: undefined,
   packageManager: undefined,
 };
 
 describe('parseArgv', () => {
+  it('accepts native package flags without enabling Expo modules', () => {
+    expect(parseArgv(['new', 'my-app', '--webview'])).toMatchObject({
+      nativePackages: new Set(['webview']),
+      hasExpoModules: false,
+    });
+  });
+
   it('shows help on no args', () => {
     expect(parseArgv([])).toEqual({ kind: 'help' });
   });
@@ -200,6 +208,7 @@ describe('parseArgv', () => {
       hasSlider: false,
       hasReanimated: false,
       expoPackages: new Set(),
+      nativePackages: new Set(),
       hasForce: false,
       packageManager: undefined,
     });

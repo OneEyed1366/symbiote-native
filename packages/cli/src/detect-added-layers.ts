@@ -1,3 +1,4 @@
+import { NATIVE_PACKAGE_LAYERS } from './native-package-layers.js';
 import { EXPO_PACKAGE_LAYERS } from './expo-package-layers.js';
 import type { IAddLayerName } from './types.js';
 
@@ -11,6 +12,10 @@ const LAYER_MARKER_DEPENDENCY: ReadonlyArray<readonly [IAddLayerName, string]> =
     ['slider', '@symbiote-native/slider'],
     ['splash-screen', '@symbiote-native/splash-screen'],
     ['reanimated', '@symbiote-native/reanimated'],
+    ...NATIVE_PACKAGE_LAYERS.map((layer): readonly [IAddLayerName, string] => [
+      layer.id,
+      layer.symbiotePackage,
+    ]),
     ...EXPO_PACKAGE_LAYERS.map((layer): readonly [IAddLayerName, string] => [
       layer.id,
       layer.symbiotePackage,
