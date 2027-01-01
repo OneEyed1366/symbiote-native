@@ -31,17 +31,17 @@
     ".": {
       "types": "./build/angular/index.d.ts",
       "react-native": "./build/angular/index.js",
-      "default": "./build/angular/index.js"
+      "default": "./src/index.ts"
     },
     "./bootstrap": {
       "types": "./build/angular/bootstrap.d.ts",
       "react-native": "./build/angular/bootstrap.js",
-      "default": "./build/angular/bootstrap.js"
+      "default": "./src/bootstrap.ts"
     },
     "./port-runtime": {
       "types": "./build/angular/port-runtime/index.d.ts",
       "react-native": "./build/angular/port-runtime/index.js",
-      "default": "./build/angular/port-runtime/index.js"
+      "default": "./src/port-runtime/index.ts"
     },
     "./metro-css-parser": "./metro-css-parser.cjs",
     "./metro-config": "./metro-config.cjs",
