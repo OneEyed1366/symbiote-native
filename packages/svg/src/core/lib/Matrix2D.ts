@@ -1,7 +1,7 @@
 const DEG_TO_RAD = Math.PI / 180;
-export const identity: [number, number, number, number, number, number] = [
-  1, 0, 0, 1, 0, 0,
-];
+type IMatrix = [number, number, number, number, number, number];
+type ITransform = [number, number, number, number, number, number, number, number, number];
+export const identity: IMatrix = [1, 0, 0, 1, 0, 0];
 let a = 1;
 let b = 0;
 let c = 0;
@@ -10,32 +10,22 @@ let tx = 0;
 let ty = 0;
 let hasInitialState = true;
 export function reset() {
-  if (hasInitialState) {
-    return;
-  }
-  a = d = 1;
-  b = c = tx = ty = 0;
+  if (hasInitialState) return;
+  a = 1;
+  d = 1;
+  b = 0;
+  c = 0;
+  tx = 0;
+  ty = 0;
   hasInitialState = true;
 }
-export function toArray(): [number, number, number, number, number, number] {
-  if (hasInitialState) {
-    return identity;
-  }
-  return [a, b, c, d, tx, ty];
+export function toArray(): IMatrix {
+  return hasInitialState ? identity : [a, b, c, d, tx, ty];
 }
-export function append(
-  a2: number,
-  b2: number,
-  c2: number,
-  d2: number,
-  tx2: number,
-  ty2: number,
-) {
+export function append(...[a2, b2, c2, d2, tx2, ty2]: IMatrix) {
   const change = a2 !== 1 || b2 !== 0 || c2 !== 0 || d2 !== 1;
   const translate = tx2 !== 0 || ty2 !== 0;
-  if (!change && !translate) {
-    return;
-  }
+  if (!change && !translate) return;
   if (hasInitialState) {
     hasInitialState = false;
     a = a2;
@@ -61,39 +51,18 @@ export function append(
     ty = b1 * tx2 + d1 * ty2 + ty;
   }
 }
-export function appendTransform(
-  x: number,
-  y: number,
-  scaleX: number,
-  scaleY: number,
-  rotation: number,
-  skewX: number,
-  skewY: number,
-  regX: number,
-  regY: number,
-) {
-  if (
-    x === 0 &&
-    y === 0 &&
-    scaleX === 1 &&
-    scaleY === 1 &&
-    rotation === 0 &&
-    skewX === 0 &&
-    skewY === 0 &&
-    regX === 0 &&
-    regY === 0
-  ) {
-    return;
-  }
-  let cos, sin;
-  if (rotation % 360) {
-    const r = rotation * DEG_TO_RAD;
-    cos = Math.cos(r);
-    sin = Math.sin(r);
-  } else {
-    cos = 1;
-    sin = 0;
-  }
+function rotationComponents(rotation: number): [number, number] {
+  if (rotation % 360 === 0) return [1, 0];
+  const radians = rotation * DEG_TO_RAD;
+  return [Math.cos(radians), Math.sin(radians)];
+}
+
+export function appendTransform(...transform: ITransform) {
+  const [horizontal, vertical, scaleX, scaleY, rotation, skewX, skewY, regX, regY] = transform;
+  const unchangedPosition = horizontal === 0 && vertical === 0 && regX === 0 && regY === 0;
+  const unchangedShape = scaleX === 1 && scaleY === 1 && rotation === 0 && skewX === 0 && skewY === 0;
+  if (unchangedPosition && unchangedShape) return;
+  const [cos, sin] = rotationComponents(rotation);
   const a2 = cos * scaleX;
   const b2 = sin * scaleX;
   const c2 = -sin * scaleY;
@@ -101,9 +70,9 @@ export function appendTransform(
   if (skewX || skewY) {
     const b1 = Math.tan(skewY * DEG_TO_RAD);
     const c1 = Math.tan(skewX * DEG_TO_RAD);
-    append(a2 + c1 * b2, b1 * a2 + b2, c2 + c1 * d2, b1 * c2 + d2, x, y);
+    append(a2 + c1 * b2, b1 * a2 + b2, c2 + c1 * d2, b1 * c2 + d2, horizontal, vertical);
   } else {
-    append(a2, b2, c2, d2, x, y);
+    append(a2, b2, c2, d2, horizontal, vertical);
   }
   if (regX || regY) {
     tx -= regX * a + regY * c;

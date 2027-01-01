@@ -3,7 +3,7 @@ export function pickNotNil(object: { [prop: string]: unknown }) {
     [prop: string]: unknown;
   } = {};
   for (const key in object) {
-    if (Object.prototype.hasOwnProperty.call(object, key)) {
+    if (Object.hasOwn(object, key)) {
       const value = object[key];
       if (value !== undefined && value !== null) {
         result[key] = value;
@@ -13,9 +13,8 @@ export function pickNotNil(object: { [prop: string]: unknown }) {
   return result;
 }
 export const idPattern = /#([^)]+)'?\)?$/;
-export const getRandomNumber = () =>
-  Math.floor(Math.random() * Math.floor(Math.random() * Date.now()));
-const DEV = process.env.NODE_ENV !== 'production';
+const PRODUCTION = 'production';
+const DEV = process.env.NODE_ENV !== PRODUCTION;
 const warnings = new Set<string>();
 function warnOnce(condition: boolean, ...rest: unknown[]) {
   if (DEV && condition) {

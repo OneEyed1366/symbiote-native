@@ -2,6 +2,7 @@ import type { TransformsStyle } from 'react-native';
 import { parseTransforms, type ITransform } from './transform';
 
 type INativeTransforms = Exclude<TransformsStyle['transform'], string | undefined>;
+const START_RULE = 'start';
 
 function toNative({ name, values }: ITransform): INativeTransforms {
   const first = values[0];
@@ -23,7 +24,7 @@ function toNative({ name, values }: ITransform): INativeTransforms {
 }
 
 export function parse(input: string, options?: { startRule?: string }): INativeTransforms {
-  if (options?.startRule !== undefined && options.startRule !== 'start') {
+  if (options?.startRule !== undefined && options.startRule !== START_RULE) {
     throw new Error(`Can't start parsing from rule "${options.startRule}".`);
   }
   const transforms = parseTransforms(input);

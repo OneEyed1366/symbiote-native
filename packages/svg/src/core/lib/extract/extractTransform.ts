@@ -9,10 +9,8 @@ import type {
   TransformProps,
 } from './types';
 
-export type TransformsStyleArray = Exclude<
-  TransformsStyle['transform'],
-  string
->;
+type ITransformsStyleArray = Exclude<TransformsStyle['transform'], string>;
+export type { ITransformsStyleArray as TransformsStyleArray };
 
 function appendTransformProps(props: TransformedProps) {
   const { x, y, originX, originY, scaleX, scaleY, rotation, skewX, skewY } =
@@ -36,39 +34,24 @@ function universal2axis(
   axisY: NumberProp | void,
   defaultValue?: number,
 ): [number, number] {
-  let x;
-  let y;
-  if (typeof universal === 'number') {
-    x = universal;
-    y = universal;
-  } else if (typeof universal === 'string') {
-    const coords = universal.split(/\s*,\s*/);
-    if (coords.length === 2) {
-      x = +coords[0];
-      y = +coords[1];
-    } else if (coords.length === 1) {
-      x = y = +coords[0];
-    }
-  } else if (Array.isArray(universal)) {
-    if (universal.length === 2) {
-      x = +universal[0];
-      y = +universal[1];
-    } else if (universal.length === 1) {
-      x = y = +universal[0];
-    }
+  const coords = typeof universal === 'string' ? universal.split(/\s*,\s*/) : universal;
+  let horizontal: number | undefined;
+  let vertical: number | undefined;
+  if (typeof coords === 'number') {
+    horizontal = coords;
+    vertical = coords;
+  } else if (Array.isArray(coords) && coords.length === 2) {
+    horizontal = +coords[0];
+    vertical = +coords[1];
+  } else if (Array.isArray(coords) && coords.length === 1) {
+    horizontal = +coords[0];
+    vertical = +coords[0];
   }
-
-  axisX = +axisX;
-  if (!isNaN(axisX)) {
-    x = axisX;
-  }
-
-  axisY = +axisY;
-  if (!isNaN(axisY)) {
-    y = axisY;
-  }
-
-  return [x || defaultValue || 0, y || defaultValue || 0];
+  const explicitX = Number(axisX);
+  const explicitY = Number(axisY);
+  if (!Number.isNaN(explicitX)) horizontal = explicitX;
+  if (!Number.isNaN(explicitY)) vertical = explicitY;
+  return [horizontal || defaultValue || 0, vertical || defaultValue || 0];
 }
 
 export function props2transform(
@@ -94,23 +77,9 @@ export function props2transform(
     x,
     y,
   } = props;
-  if (
-    rotation == null &&
-    translate == null &&
-    translateX == null &&
-    translateY == null &&
-    origin == null &&
-    originX == null &&
-    originY == null &&
-    scale == null &&
-    scaleX == null &&
-    scaleY == null &&
-    skew == null &&
-    skewX == null &&
-    skewY == null &&
-    x == null &&
-    y == null
-  ) {
+  const values = [rotation, translate, translateX, translateY, origin, originX,
+    originY, scale, scaleX, scaleY, skew, skewX, skewY, x, y];
+  if (values.every(value => value == null)) {
     return null;
   }
 
@@ -141,6 +110,23 @@ export function props2transform(
   };
 }
 
+function isMatrix(value: unknown): value is ColumnMajorTransformMatrix {
+  return Array.isArray(value) && value.length === 6 && value.every(item => typeof item === 'number');
+}
+
+function isStyleTransforms(value: unknown): value is NonNullable<ITransformsStyleArray> {
+  return Array.isArray(value) && value.every(item => typeof item === 'object' && item !== null);
+}
+
+function isTransformProps(value: unknown): value is TransformProps {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function appendParsedMatrix(matrix: number[] | null): void {
+  if (!matrix) return;
+  append(matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]);
+}
+
 export function transformToMatrix(
   props: TransformedProps | null,
   transform: TransformProps['transform'],
@@ -153,45 +139,19 @@ export function transformToMatrix(
     appendTransformProps(props);
   }
 
-  if (transform) {
-    if (Array.isArray(transform)) {
-      if (typeof transform[0] === 'number') {
-        const columnMatrix = transform as ColumnMajorTransformMatrix;
-        append(
-          columnMatrix[0],
-          columnMatrix[1],
-          columnMatrix[2],
-          columnMatrix[3],
-          columnMatrix[4],
-          columnMatrix[5],
-        );
-      } else {
-        const stringifiedTransform = stringifyTransformArrayProps(
-          // @ts-expect-error FIXME
-          transform as TransformsStyleArray,
-        );
-
-        const matrix = parse(stringifiedTransform);
-        if (matrix) {
-          append(matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]);
-        }
-      }
-    } else if (typeof transform === 'string') {
-      try {
-        const matrix = parse(transform);
-        if (matrix) {
-          append(matrix[0], matrix[3], matrix[1], matrix[4], matrix[2], matrix[5]);
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    } else {
-      // @ts-expect-error FIXME
-      const transformProps = props2transform(transform);
-      if (transformProps) {
-        appendTransformProps(transformProps);
-      }
+  if (isMatrix(transform)) {
+    append(...transform);
+  } else if (isStyleTransforms(transform)) {
+    appendParsedMatrix(parse(stringifyTransformArrayProps(transform)));
+  } else if (typeof transform === 'string') {
+    try {
+      appendParsedMatrix(parse(transform));
+    } catch (error) {
+      console.error(error);
     }
+  } else if (isTransformProps(transform)) {
+    const transformProps = props2transform(transform);
+    if (transformProps) appendTransformProps(transformProps);
   }
 
   return toArray();
@@ -200,9 +160,7 @@ export function transformToMatrix(
 export default function extractTransform(
   props: TransformProps | TransformProps['transform'],
 ): ColumnMajorTransformMatrix | null {
-  if (Array.isArray(props) && typeof props[0] === 'number') {
-    return props as ColumnMajorTransformMatrix;
-  }
+  if (isMatrix(props)) return props;
   if (typeof props === 'string') {
     try {
       const matrix = parse(props);
@@ -214,11 +172,8 @@ export default function extractTransform(
     }
   }
 
-  const transformProps = props as TransformProps;
-  return transformToMatrix(
-    props2transform(transformProps),
-    transformProps?.transform,
-  );
+  if (!isTransformProps(props)) return null;
+  return transformToMatrix(props2transform(props), props.transform);
 }
 
 export function extractTransformSvgView(
@@ -227,7 +182,7 @@ export function extractTransformSvgView(
   if (typeof props.transform === 'string') {
     return parseTransformSvgToRnStyle(props.transform);
   }
-  return props.transform as TransformsStyle['transform'];
+  return props.transform;
 }
 
 const getAngleValueInDeg = (angle: string) => {
@@ -240,7 +195,7 @@ const getAngleValueInDeg = (angle: string) => {
 };
 
 export function stringifyTransformArrayProps(
-  transformArray: TransformsStyleArray,
+  transformArray: ITransformsStyleArray,
 ) {
   if (!transformArray) {
     return '';
