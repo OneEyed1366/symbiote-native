@@ -1,5 +1,5 @@
-import { Children } from '../../children';
-import { cloneElement } from '../../children';
+import { Children } from '@symbiote-native/engine/port-runtime';
+import { cloneElement } from '@symbiote-native/engine/port-runtime';
 import { processColor } from '@symbiote-native/solid';
 import type { IColorValue as ColorValue } from '@symbiote-native/solid';
 import { type FeBlendProps as FeBlendComponentProps } from '../../elements/filters/FeBlend';

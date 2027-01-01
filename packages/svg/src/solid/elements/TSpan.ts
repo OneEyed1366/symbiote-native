@@ -1,4 +1,4 @@
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from '../kept-element';
 import extractProps, { propsAndStyles } from '../lib/extract/extractProps';
 import extractTransform from '../../core/lib/extract/extractTransform';

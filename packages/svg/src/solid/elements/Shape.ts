@@ -1,4 +1,4 @@
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 
 import SvgTouchableMixin from '../lib/SvgTouchableMixin';
 import extractBrush from '../lib/extract/extractBrush';

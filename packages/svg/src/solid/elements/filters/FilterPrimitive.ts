@@ -1,4 +1,4 @@
-import { PortedComponent } from '../../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { type NativeMethods } from 'react-native';
 import { type NumberProp } from '../../../core/lib/extract/types';
 export interface FilterPrimitiveCommonProps {

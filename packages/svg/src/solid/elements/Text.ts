@@ -1,4 +1,4 @@
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { keptElement } from '../kept-element';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractText from '../lib/extract/extractText';

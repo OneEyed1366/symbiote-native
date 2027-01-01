@@ -1,4 +1,4 @@
-import { PortedComponent } from '../ported-component';
+import { PortedComponent } from '@symbiote-native/engine/port-runtime';
 import { asChild } from '../ported-props';
 import type { IColorValue as ColorValue } from "@symbiote-native/solid";
 import type { NumberProp } from '../../core/lib/extract/types';

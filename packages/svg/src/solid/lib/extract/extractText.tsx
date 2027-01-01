@@ -1,4 +1,4 @@
-import { Children } from '../../children';
+import { Children } from '@symbiote-native/engine/port-runtime';
 import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 import extractLengthList from '../../../core/lib/extract/extractLengthList';
 import { pickNotNil } from '../../../core/lib/util';
