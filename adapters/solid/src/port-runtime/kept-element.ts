@@ -4,8 +4,9 @@ import { mapArray, mergeProps, splitProps } from 'solid-js';
 import { createEffect, on, onCleanup, onMount } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { ISymbioteNode } from '@symbiote-native/engine';
-import { createElement, insert, spread } from '../renderer';
+import { createElement, insert, spread } from '@symbiote-native/solid/renderer';
 import { hostInstance } from '../index';
+import type { IHostInstance } from '../index';
 import {
   childrenOf,
   isSymbioteNode,
@@ -84,7 +85,7 @@ export function drawContent(read: () => unknown): () => unknown {
 
 // A cloned child's `ref` may register its own cleanup after the commit
 function bindDrawnRef(
-  host: import('../index').IHostInstance,
+  host: IHostInstance,
   read: () => unknown,
 ) {
   function attach(callback: unknown) {
@@ -162,7 +163,7 @@ function notifyPropUpdates(self: IDrawing, redraws: () => unknown): void {
 function scheduleReportMounted(self: IDrawing, isMounted: () => boolean): void {
   // Refs of cloned host children attach on commit, which lands before this microtask
   onMount(() => {
-    queueMicrotask(() => {
+    void Promise.resolve().then(() => {
       if (isMounted()) self.reportMounted();
     });
   });

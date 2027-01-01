@@ -2,7 +2,7 @@
 // A React context as a Solid context holding an accessor, copied next to a port that declares one
 import { createContext, useContext } from 'solid-js';
 import type { Accessor, ContextProviderComponent } from 'solid-js';
-import type { JSX } from '../jsx-runtime';
+import type { JSX } from '@symbiote-native/solid/jsx-runtime';
 
 export type IContextBridge<TValue> = {
   Provider: ContextProviderComponent<Accessor<TValue>>;

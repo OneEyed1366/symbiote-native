@@ -21,7 +21,6 @@
     "src/port/vue-sfc/kept-element.ts",
     "src/port/vue-sfc/native-handle.ts",
     "src/**/*.test.ts",
-    "src/**/*.test.tsx",
-    "src/port/solid/runtime"
+    "src/**/*.test.tsx"
   ]
 }

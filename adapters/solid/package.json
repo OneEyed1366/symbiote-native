@@ -30,6 +30,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./bootstrap": "./src/bootstrap.ts",
+    "./port-runtime": "./src/port-runtime/index.ts",
     "./renderer": "./src/renderer.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts",
@@ -54,6 +55,10 @@
       "./bootstrap": {
         "types": "./build/bootstrap.d.ts",
         "default": "./build/bootstrap.js"
+      },
+      "./port-runtime": {
+        "types": "./build/port-runtime/index.d.ts",
+        "default": "./build/port-runtime/index.js"
       },
       "./renderer": {
         "types": "./build/renderer.d.ts",

@@ -31,7 +31,7 @@ export const solidTarget = {
     LayoutChangeEvent: 'ISymbioteEvent',
     ImageStyle: 'IViewStyle',
   },
-  runtimeDir: './solid/runtime/',
+  runtimeDir: '../../../../adapters/solid/src/port-runtime/',
   hookTwins: {
     useColorScheme: { name: 'createColorScheme' },
     useWindowDimensions: { name: 'createWindowDimensions' },
