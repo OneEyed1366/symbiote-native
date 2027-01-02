@@ -1,4 +1,5 @@
 export type INativePackageLayerName =
+  | 'ble-plx'
   | 'config'
   | 'datetimepicker'
   | 'image-crop-picker'
@@ -18,6 +19,11 @@ export type INativePackageLayer = {
 };
 
 export const NATIVE_PACKAGE_LAYERS: readonly INativePackageLayer[] = [
+  {
+    id: 'ble-plx',
+    label: 'BLE PLX',
+    symbiotePackage: '@symbiote-native/ble-plx',
+  },
   {
     id: 'config',
     label: 'Config',

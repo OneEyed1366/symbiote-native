@@ -98,6 +98,8 @@
     { "path": "packages/config/tsconfig.solid.json" },
     { "path": "packages/image-crop-picker" },
     { "path": "packages/image-crop-picker/tsconfig.solid.json" },
+    { "path": "packages/ble-plx" },
+    { "path": "packages/ble-plx/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]
