@@ -1,6 +1,7 @@
 export type INativePackageLayerName =
   | 'config'
   | 'datetimepicker'
+  | 'image-crop-picker'
   | 'lottie'
   | 'pager-view'
   | 'picker'
@@ -26,6 +27,11 @@ export const NATIVE_PACKAGE_LAYERS: readonly INativePackageLayer[] = [
     id: 'datetimepicker',
     label: 'DateTimePicker',
     symbiotePackage: '@symbiote-native/datetimepicker',
+  },
+  {
+    id: 'image-crop-picker',
+    label: 'Image crop picker',
+    symbiotePackage: '@symbiote-native/image-crop-picker',
   },
   { id: 'lottie', label: 'Lottie', symbiotePackage: '@symbiote-native/lottie' },
   {

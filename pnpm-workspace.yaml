@@ -233,6 +233,7 @@ catalog:
   '@react-native-vector-icons/get-image': 14.0.0
   lottie-react-native: 7.5.1
   react-native-config: 1.7.2
+  react-native-image-crop-picker: 0.52.0
   react-native-pager-view: 10.0.3
   react-native-restart: 0.0.30
   react-native-svg: 15.16.1
