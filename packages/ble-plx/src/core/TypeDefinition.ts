@@ -1,4 +1,3 @@
-import type { Device } from './Device';
 import type { IBleErrorCodeMessageMapping, IBleErrorCodeValue } from './BleError';
 
 export type { IBleErrorCodeMessageMapping, IBleErrorCodeValue };
@@ -13,16 +12,6 @@ export type IRefreshGattMoment = 'OnConnected';
 
 export type ISubscription = {
   remove(): void;
-};
-
-export type IBleRestoredState = {
-  connectedPeripherals: Device[];
-};
-
-export type IBleManagerOptions = {
-  restoreStateIdentifier?: string;
-  restoreStateFunction?: (restoredState: IBleRestoredState | null | undefined) => void;
-  errorCodesToMessagesMapping?: IBleErrorCodeMessageMapping;
 };
 
 export const ScanMode = {

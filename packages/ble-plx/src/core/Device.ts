@@ -1,6 +1,6 @@
 import type { BleContext } from './ble-context';
 import type { IDisconnectListener } from './ble-types';
-import type { INativeDevice } from './BleModule';
+import type { IBleModuleInterface, INativeDevice } from './BleModule';
 import { Service } from './Service';
 import type {
   IBase64,
@@ -27,6 +27,21 @@ export function subscribeDeviceDisconnection(
   };
   const raw = context.eventEmitter.addListener(mod.DisconnectionEvent, rawListener);
   return context.trackSubscription(raw);
+}
+
+export async function runDevice(
+  context: BleContext,
+  task: (mod: IBleModuleInterface) => Promise<INativeDevice>,
+): Promise<Device> {
+  return new Device(await context.run(task), context);
+}
+
+export async function runDeviceTx(
+  context: BleContext,
+  transactionId: ITransactionId | null | undefined,
+  task: (mod: IBleModuleInterface, txId: ITransactionId) => Promise<INativeDevice>,
+): Promise<Device> {
+  return new Device(await context.runTx(transactionId, task), context);
 }
 
 export class Device {
@@ -62,38 +77,33 @@ export class Device {
     this.overflowServiceUUIDs = nativeDevice.overflowServiceUUIDs;
   }
 
-  async requestConnectionPriority(
+  requestConnectionPriority(
     connectionPriority: IConnectionPriorityValue,
     transactionId?: ITransactionId | null,
   ): Promise<Device> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+    return runDeviceTx(this.context, transactionId, (mod, txId) =>
       mod.requestConnectionPriorityForDevice(this.id, connectionPriority, txId),
     );
-    return new Device(native, this.context);
   }
 
-  async readRSSI(transactionId?: ITransactionId | null): Promise<Device> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+  readRSSI(transactionId?: ITransactionId | null): Promise<Device> {
+    return runDeviceTx(this.context, transactionId, (mod, txId) =>
       mod.readRSSIForDevice(this.id, txId),
     );
-    return new Device(native, this.context);
   }
 
-  async requestMTU(mtu: number, transactionId?: ITransactionId | null): Promise<Device> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+  requestMTU(mtu: number, transactionId?: ITransactionId | null): Promise<Device> {
+    return runDeviceTx(this.context, transactionId, (mod, txId) =>
       mod.requestMTUForDevice(this.id, mtu, txId),
     );
-    return new Device(native, this.context);
   }
 
-  async connect(options?: IConnectionOptions): Promise<Device> {
-    const native = await this.context.run(mod => mod.connectToDevice(this.id, options ?? null));
-    return new Device(native, this.context);
+  connect(options?: IConnectionOptions): Promise<Device> {
+    return runDevice(this.context, mod => mod.connectToDevice(this.id, options ?? null));
   }
 
-  async cancelConnection(): Promise<Device> {
-    const native = await this.context.run(mod => mod.cancelDeviceConnection(this.id));
-    return new Device(native, this.context);
+  cancelConnection(): Promise<Device> {
+    return runDevice(this.context, mod => mod.cancelDeviceConnection(this.id));
   }
 
   isConnected(): Promise<boolean> {
@@ -104,13 +114,12 @@ export class Device {
     return subscribeDeviceDisconnection(this.context, this.id, listener);
   }
 
-  async discoverAllServicesAndCharacteristics(
+  discoverAllServicesAndCharacteristics(
     transactionId?: ITransactionId | null,
   ): Promise<Device> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+    return runDeviceTx(this.context, transactionId, (mod, txId) =>
       mod.discoverAllServicesAndCharacteristicsForDevice(this.id, txId),
     );
-    return new Device(native, this.context);
   }
 
   async services(): Promise<Service[]> {

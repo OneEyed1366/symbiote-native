@@ -1,6 +1,6 @@
 import type { BleContext } from './ble-context';
 import type { IMonitorListener } from './ble-types';
-import type { INativeService } from './BleModule';
+import type { IBleModuleInterface, INativeCharacteristic, INativeDescriptor, INativeService } from './BleModule';
 import { Characteristic, subscribeCharacteristicMonitor } from './Characteristic';
 import { Descriptor } from './Descriptor';
 import type {
@@ -29,6 +29,20 @@ export class Service {
     this.isPrimary = nativeService.isPrimary;
   }
 
+  private async wrapCharacteristicTx(
+    transactionId: ITransactionId | null | undefined,
+    task: (mod: IBleModuleInterface, txId: ITransactionId) => Promise<INativeCharacteristic>,
+  ): Promise<Characteristic> {
+    return new Characteristic(await this.context.runTx(transactionId, task), this.context);
+  }
+
+  private async wrapDescriptorTx(
+    transactionId: ITransactionId | null | undefined,
+    task: (mod: IBleModuleInterface, txId: ITransactionId) => Promise<INativeDescriptor>,
+  ): Promise<Descriptor> {
+    return new Descriptor(await this.context.runTx(transactionId, task), this.context);
+  }
+
   async characteristics(): Promise<Characteristic[]> {
     const list = await this.context.run(mod => mod.characteristicsForService(this.id));
     return list.map(native => new Characteristic(native, this.context));
@@ -41,26 +55,24 @@ export class Service {
     return list.map(native => new Descriptor(native, this.context));
   }
 
-  async readCharacteristic(
+  readCharacteristic(
     characteristicUUID: IUUID,
     transactionId?: ITransactionId | null,
   ): Promise<Characteristic> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+    return this.wrapCharacteristicTx(transactionId, (mod, txId) =>
       mod.readCharacteristicForService(this.id, characteristicUUID, txId),
     );
-    return new Characteristic(native, this.context);
   }
 
-  private async writeCharacteristic(
+  private writeCharacteristic(
     characteristicUUID: IUUID,
     valueBase64: IBase64,
     withResponse: boolean,
     transactionId?: ITransactionId | null,
   ): Promise<Characteristic> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+    return this.wrapCharacteristicTx(transactionId, (mod, txId) =>
       mod.writeCharacteristicForService(this.id, characteristicUUID, valueBase64, withResponse, txId),
     );
-    return new Characteristic(native, this.context);
   }
 
   writeCharacteristicWithResponse(
@@ -96,26 +108,23 @@ export class Service {
     return subscribeCharacteristicMonitor(this.context, promise, txId, listener);
   }
 
-  async readDescriptorForCharacteristic(
+  readDescriptorForCharacteristic(
     characteristicUUID: IUUID,
     descriptorUUID: IUUID,
     transactionId?: ITransactionId | null,
   ): Promise<Descriptor> {
-    const native = await this.context.runTx(transactionId, (mod, txId) =>
+    return this.wrapDescriptorTx(transactionId, (mod, txId) =>
       mod.readDescriptorForService(this.id, characteristicUUID, descriptorUUID, txId),
     );
-    return new Descriptor(native, this.context);
   }
 
-  async writeDescriptorForCharacteristic(
-    options: {
-      characteristicUUID: IUUID;
-      descriptorUUID: IUUID;
-      valueBase64: IBase64;
-      transactionId?: ITransactionId | null;
-    },
-  ): Promise<Descriptor> {
-    const native = await this.context.runTx(options.transactionId, (mod, txId) =>
+  writeDescriptorForCharacteristic(options: {
+    characteristicUUID: IUUID;
+    descriptorUUID: IUUID;
+    valueBase64: IBase64;
+    transactionId?: ITransactionId | null;
+  }): Promise<Descriptor> {
+    return this.wrapDescriptorTx(options.transactionId, (mod, txId) =>
       mod.writeDescriptorForService(
         this.id,
         options.characteristicUUID,
@@ -124,6 +133,5 @@ export class Service {
         txId,
       ),
     );
-    return new Descriptor(native, this.context);
   }
 }

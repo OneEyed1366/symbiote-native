@@ -6,7 +6,7 @@ import type { IScanListener } from './ble-types';
 import type { INativeBleRestoredState, INativeDevice } from './BleModule';
 import { Device } from './Device';
 import type {
-  IBleManagerOptions,
+  IBleErrorCodeMessageMapping,
   ILogLevelValue,
   IScanOptions,
   IStateValue,
@@ -14,6 +14,16 @@ import type {
   ITransactionId,
   IUUID,
 } from './TypeDefinition';
+
+export type IBleRestoredState = {
+  connectedPeripherals: Device[];
+};
+
+export type IBleManagerOptions = {
+  restoreStateIdentifier?: string;
+  restoreStateFunction?: (restoredState: IBleRestoredState | null | undefined) => void;
+  errorCodesToMessagesMapping?: IBleErrorCodeMessageMapping;
+};
 
 const ENABLE_DISABLE_DEPRECATED_MESSAGE =
   'react-native-ble-plx: The enable and disable feature is no longer supported on Android SDK 31+';

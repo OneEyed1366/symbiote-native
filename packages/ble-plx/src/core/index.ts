@@ -18,6 +18,7 @@ export { BleCharacteristicClient } from './ble-characteristic-client';
 export { BleDescriptorClient } from './ble-descriptor-client';
 export { BleDeviceClient } from './ble-device-client';
 export { BleManager } from './BleManager';
+export type { IBleManagerOptions, IBleRestoredState } from './BleManager';
 export { BleContext } from './ble-context';
 export type {
   ICharacteristicRef,
@@ -46,8 +47,6 @@ export { Service } from './Service';
 export { ConnectionPriority, LogLevel, ScanCallbackType, ScanMode, State } from './TypeDefinition';
 export type {
   IBase64,
-  IBleManagerOptions,
-  IBleRestoredState,
   ICharacteristicSubscriptionType,
   IConnectionOptions,
   IConnectionPriorityValue,

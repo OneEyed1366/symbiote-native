@@ -8,7 +8,7 @@ const MODULE_UNAVAILABLE_REASON = 'BlePlx native module is not available';
 
 export class BleContext {
   readonly errorMapping: IBleErrorCodeMessageMapping;
-  readonly eventEmitter: EventEmitter;
+  readonly eventEmitter: InstanceType<typeof EventEmitter>;
   private uniqueId = 0;
   private readonly activePromises = new Map<string, (error: BleError) => void>();
   private readonly activeSubscriptions = new Map<string, ISubscription>();
