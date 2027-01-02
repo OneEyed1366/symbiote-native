@@ -3,6 +3,7 @@ export type INativePackageLayerName =
   | 'lottie'
   | 'pager-view'
   | 'picker'
+  | 'restart'
   | 'safe-area-context'
   | 'svg'
   | 'vector-icons'
@@ -27,6 +28,11 @@ export const NATIVE_PACKAGE_LAYERS: readonly INativePackageLayer[] = [
     symbiotePackage: '@symbiote-native/pager-view',
   },
   { id: 'picker', label: 'Picker', symbiotePackage: '@symbiote-native/picker' },
+  {
+    id: 'restart',
+    label: 'Restart',
+    symbiotePackage: '@symbiote-native/restart',
+  },
   {
     id: 'safe-area-context',
     label: 'Safe area context',

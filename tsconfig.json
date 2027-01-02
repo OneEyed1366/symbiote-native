@@ -92,6 +92,8 @@
     { "path": "packages/datetimepicker/tsconfig.solid.json" },
     { "path": "packages/svg" },
     { "path": "packages/svg/tsconfig.solid.json" },
+    { "path": "packages/restart" },
+    { "path": "packages/restart/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]
