@@ -1,7 +1,7 @@
 import type { ITextStyle as TextStyle } from '@symbiote-native/vue';
 import type { createIconSourceCache } from '../core/create-icon-source-cache';
 import { DEFAULT_ICON_COLOR, DEFAULT_ICON_SIZE } from '../core/defaults';
-import { ensureGetImageAvailable } from './get-image-library';
+import { ensureGetImageAvailable } from '../core/get-image-library';
 export type GetImageSourceOptions = {
   size?: number;
   color?: TextStyle['color'];

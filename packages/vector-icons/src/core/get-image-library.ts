@@ -1,24 +1,24 @@
-import { processColor, isProcessableColor } from '@symbiote-native/engine';
-import { getIsRenderToImageSupported } from '../core/dynamicLoading/dynamic-loading-setting';
-let NativeIconAPI:
-  typeof import('@react-native-vector-icons/get-image') | null = null;
+import * as NativeIconAPI from '@react-native-vector-icons/get-image';
 import type { ImageOptions } from '@react-native-vector-icons/get-image';
-import type { ImageResult } from '../core/create-icon-source-cache';
-try {
-  // Optional native module must be loaded synchronously when available.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  NativeIconAPI = require('@react-native-vector-icons/get-image');
-} catch { /* Optional module is unavailable. */ }
+import { isProcessableColor, processColor } from '@symbiote-native/engine';
+import type { ImageResult } from './create-icon-source-cache';
+import { getIsRenderToImageSupported } from './dynamicLoading/dynamic-loading-setting';
+
 const globalRef = globalThis;
 const hasExpoRenderToImage = getIsRenderToImageSupported(globalRef);
-type GetImageAPI = {
+
+type IGetImageAPI = {
   getImageForFont(glyph: string, options: ImageOptions): Promise<ImageResult>;
   getImageForFontSync(glyph: string, options: ImageOptions): ImageResult;
 };
-export const ensureGetImageAvailable = (): GetImageAPI => {
-  if (NativeIconAPI) {
+
+export const ensureGetImageAvailable = (): IGetImageAPI => {
+  // Check the linked native module first, then fall back to `ExpoFontUtils`
+  try {
     NativeIconAPI.ensureNativeModuleAvailable();
     return NativeIconAPI;
+  } catch {
+    // Fall through to `ExpoFontUtils` when the native module is not linked
   }
   if (hasExpoRenderToImage) {
     const { ExpoFontUtils } = globalRef.expo.modules;
@@ -28,8 +28,9 @@ export const ensureGetImageAvailable = (): GetImageAPI => {
         const processed = isProcessableColor(color)
           ? processColor(color)
           : undefined;
-        if (typeof processed !== 'number')
+        if (typeof processed !== 'number') {
           throw new TypeError('Unsupported glyph color');
+        }
         return await ExpoFontUtils.renderToImageAsync(glyph, {
           ...options,
           color: processed,
