@@ -17,11 +17,13 @@ import {
   DEFAULT_WINDOW_SIZE,
   ITEM_RENDERER,
   pickItemRenderer,
+  type IDescriptor,
   type IInnerViewRef,
   type IViewabilityConfig,
   type IViewabilityConfigCallbackPair,
   type IViewableItemsChangedInfo,
 } from '@symbiote-native/components';
+import type { IRenderScrollComponent } from './list-props';
 import type {
   IStyleProp,
   ISymbioteEvent,
@@ -63,6 +65,8 @@ export abstract class ListInputsBase<ItemT> extends ListEventsBase {
   @Input() onEndReachedThreshold?: number;
   @Input() onStartReachedThreshold?: number;
   @Input() refreshing?: boolean | null;
+  @Input() refreshControl?: TemplateRef<unknown> | IDescriptor | null;
+  @Input() renderScrollComponent?: IRenderScrollComponent;
   @Input() progressViewOffset?: number;
   @Input() viewabilityConfig?: IViewabilityConfig;
   @Input()

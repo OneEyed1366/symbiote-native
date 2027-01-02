@@ -161,6 +161,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@vue/runtime-core": "catalog:",
+    "expo-asset": "catalog:",
     "react": "catalog:",
     "solid-js": "catalog:",
     "svelte": "catalog:",

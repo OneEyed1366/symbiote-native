@@ -5,7 +5,11 @@
 import { getComputedVariable } from '@symbiote-native/engine';
 
 import { describe, expect, it, report } from './harness';
-import { freshRegistry, mountPair, registerLength } from './registered-property-fixtures';
+import {
+  freshRegistry,
+  mountPair,
+  registerLength,
+} from './registered-property-fixtures';
 
 describe('registered properties and the inherits flag, as in wpt', () => {
   it('inherits or not by the flag, and resolves references on the element that declares them', () => {
@@ -92,7 +96,10 @@ describe('registered properties and the inherits flag, as in wpt', () => {
     registerLength('--inherited-length-5', '0px', true);
     const { inner } = mountPair(
       { '--inherited-length-5': '42px' },
-      { '--incompatible': 'nolength', '--inherited-length-5': 'var(--incompatible)' },
+      {
+        '--incompatible': 'nolength',
+        '--inherited-length-5': 'var(--incompatible)',
+      },
     );
 
     expect(getComputedVariable(inner, '--inherited-length-5')).toBe('42px');

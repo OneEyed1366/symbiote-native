@@ -1,7 +1,11 @@
 // The evaluator reads the tuple tree the css-parser emits, against one snapshot of the environment
 
 import { describe, expect, it } from 'vitest';
-import { evaluateMedia, type IMediaCondition, type IMediaEnvironment } from './media-evaluate';
+import {
+  evaluateMedia,
+  type IMediaCondition,
+  type IMediaEnvironment,
+} from './media-evaluate';
 
 const PORTRAIT_PHONE: IMediaEnvironment = {
   width: 390,
@@ -16,7 +20,10 @@ const PORTRAIT_PHONE: IMediaEnvironment = {
   dir: 'ltr',
 };
 
-function holds(condition: IMediaCondition, env: Partial<IMediaEnvironment> = {}): boolean {
+function holds(
+  condition: IMediaCondition,
+  env: Partial<IMediaEnvironment> = {},
+): boolean {
   return evaluateMedia(condition, { ...PORTRAIT_PHONE, ...env });
 }
 
@@ -43,7 +50,11 @@ describe('evaluateMedia', () => {
     expect(holds(['=', 'orientation', 'portrait'])).toBe(true);
     expect(holds(['=', 'orientation', 'landscape'])).toBe(false);
     expect(holds(['=', 'platform', 'ios'])).toBe(true);
-    expect(holds(['=', 'prefers-color-scheme', 'dark'], { 'prefers-color-scheme': 'dark' })).toBe(true);
+    expect(
+      holds(['=', 'prefers-color-scheme', 'dark'], {
+        'prefers-color-scheme': 'dark',
+      }),
+    ).toBe(true);
   });
 
   it('reads a range operator on a keyword feature as false', () => {
@@ -51,9 +62,33 @@ describe('evaluateMedia', () => {
   });
 
   it('joins children with `&` and `|`, and an empty `&` is true', () => {
-    expect(holds(['&', [['>=', 'width', 300], ['<=', 'width', 400]]])).toBe(true);
-    expect(holds(['&', [['>=', 'width', 300], ['<=', 'width', 380]]])).toBe(false);
-    expect(holds(['|', [['>=', 'width', 900], ['=', 'platform', 'ios']]])).toBe(true);
+    expect(
+      holds([
+        '&',
+        [
+          ['>=', 'width', 300],
+          ['<=', 'width', 400],
+        ],
+      ]),
+    ).toBe(true);
+    expect(
+      holds([
+        '&',
+        [
+          ['>=', 'width', 300],
+          ['<=', 'width', 380],
+        ],
+      ]),
+    ).toBe(false);
+    expect(
+      holds([
+        '|',
+        [
+          ['>=', 'width', 900],
+          ['=', 'platform', 'ios'],
+        ],
+      ]),
+    ).toBe(true);
     expect(holds(['&', []])).toBe(true);
   });
 
@@ -65,6 +100,8 @@ describe('evaluateMedia', () => {
   it('follows the environment when it changes', () => {
     const wide = ['>=', 'width', 600] as const;
     expect(holds(wide)).toBe(false);
-    expect(holds(wide, { width: 844, height: 390, orientation: 'landscape' })).toBe(true);
+    expect(
+      holds(wide, { width: 844, height: 390, orientation: 'landscape' }),
+    ).toBe(true);
   });
 });

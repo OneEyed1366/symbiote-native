@@ -92,6 +92,33 @@ describe('Animated.ScrollView with a scrollViewOffset', () => {
     expect(ref.current).not.toBeNull();
   });
 
+  it('hands the node to an ordinary callback ref', async () => {
+    const received: unknown[] = [];
+    const ref = (node: unknown) => {
+      received.push(node);
+    };
+    const { shared } = createSharedValue(0);
+    act(() =>
+      mount(
+        ROOT_TAG,
+        createElement(AnimatedScrollView, { ref, scrollViewOffset: shared }),
+      ),
+    );
+    await settle();
+    registered[0]?.worklet(scroll(0, 23));
+    expect(received[0]).toBeTruthy();
+    expect(shared.value).toBe(23);
+  });
+
+  it('runs a callback ref cleanup when unmounted', async () => {
+    const cleanup = vi.fn();
+    const ref = () => cleanup;
+    act(() => mount(ROOT_TAG, createElement(AnimatedScrollView, { ref })));
+    await settle();
+    act(() => unmount(ROOT_TAG));
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+
   it('works without a ref from the author, which it then makes itself', async () => {
     const { shared } = createSharedValue(0);
 

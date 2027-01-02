@@ -1,0 +1,65 @@
+require 'json'
+
+require 'fileutils'
+package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
+native_package = `node --print "require.resolve('lottie-react-native/package.json', { paths: [process.argv[1]] })" "#{__dir__}"`.strip
+native_root = File.dirname(native_package)
+vendored = File.join(__dir__, '.rn-lottie')
+FileUtils.rm_rf(vendored)
+FileUtils.mkdir_p(vendored)
+FileUtils.cp_r(File.join(native_root, 'ios'), vendored)
+
+Pod::Spec.new do |s|
+  s.name = 'symbiote-lottie'
+  s.version                 = package['version']
+  s.summary                 = package["description"]
+  s.license                 = package["license"]
+
+  s.author                  = package["author"]
+  s.homepage                = package["homepage"]
+
+  s.ios.deployment_target   = '15.1'
+  s.osx.deployment_target   = '14.0'
+  s.tvos.deployment_target  = '15.1'
+  s.visionos.deployment_target = '1.0'
+
+  s.source                  = { :git => "https://github.com/lottie-react-native/lottie-react-native.git", :tag => "v#{s.version}" }
+  s.source_files            = ".rn-lottie/ios/**/*.{h,m,mm,swift}"
+  s.resource_bundles = {
+    'Lottie_React_Native_Privacy' => ['.rn-lottie/ios/PrivacyInfo.xcprivacy'],
+  }
+
+  s.dependency 'lottie-ios', '4.6.0'
+
+  s.swift_version = '5.9'
+
+  if defined?(install_modules_dependencies) then
+    Pod::UI.puts("[Lottie React Native] Using install_modules_dependencies")
+    install_modules_dependencies(s)
+    if !(ENV['RCT_NEW_ARCH_ENABLED'] == '1') then
+      s.exclude_files = ".rn-lottie/ios/Fabric"
+    end
+  else
+    Pod::UI.puts("[Lottie React Native] Installing manually")
+    if ENV['RCT_NEW_ARCH_ENABLED'] == '1' then
+      folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
+      s.compiler_flags = folly_compiler_flags + " -DRCT_NEW_ARCH_ENABLED=1"
+      s.pod_target_xcconfig    = {
+        "HEADER_SEARCH_PATHS" => "\"$(PODS_ROOT)/boost\"",
+        "OTHER_CPLUSPLUSFLAGS" => "-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1",
+        "CLANG_CXX_LANGUAGE_STANDARD" => "c++17",
+        "DEFINES_MODULE" => "YES",
+      }
+
+      s.dependency "React-RCTFabric"
+      s.dependency "React-Codegen"
+      s.dependency "RCT-Folly"
+      s.dependency "RCTRequired"
+      s.dependency "RCTTypeSafety"
+      s.dependency "ReactCommon/turbomodule/core"
+    else
+      s.dependency 'React-Core'
+      s.exclude_files = ".rn-lottie/ios/Fabric"
+    end
+  end
+end

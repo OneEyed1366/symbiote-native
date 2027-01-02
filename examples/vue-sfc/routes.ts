@@ -29,6 +29,14 @@ export const ROUTE_NAME = {
   FrameworkHub: 'FrameworkHub',
   NavigationHub: 'NavigationHub',
   PackagesHub: 'PackagesHub',
+  PagerView: 'PagerView',
+  DateTimePicker: 'DateTimePicker',
+  Picker: 'Picker',
+  Lottie: 'Lottie',
+  WebView: 'WebView',
+  Svg: 'Svg',
+  VectorIcons: 'VectorIcons',
+  SafeAreaContext: 'SafeAreaContext',
   BenchmarksHub: 'BenchmarksHub',
 } as const;
 

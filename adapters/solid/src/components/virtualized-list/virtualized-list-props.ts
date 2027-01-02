@@ -7,6 +7,7 @@ import type {
   IAriaProps,
   ICellRendererBaseProps,
   IInnerViewRef,
+  IListScrollProps,
   ISeparatorProps,
   ISeparators,
   IViewabilityConfig,
@@ -18,8 +19,23 @@ import type {
   IClassNameValue,
   IStyleProp,
   ISymbioteEvent,
+  ISymbioteNode,
   IViewStyle,
 } from '@symbiote-native/engine';
+
+export type IScrollComponentProps = IAccessibilityProps &
+  IAriaProps &
+  IListScrollProps & {
+    class?: IClassNameValue;
+    horizontal?: boolean;
+    refreshControl?: JSX.Element | null;
+    ref?: (node: ISymbioteNode) => void;
+    children?: JSX.Element;
+  };
+
+export type IRenderScrollComponent = (
+  props: IScrollComponentProps,
+) => JSX.Element;
 
 // What a `CellRendererComponent` is handed, the item and its separator arrive as `children`
 export type ICellRendererProps<ItemT> = ICellRendererBaseProps<ItemT> & {
@@ -105,6 +121,10 @@ export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
     onRefresh?: () => void;
     refreshing?: boolean | null;
     progressViewOffset?: number;
+    // Explicit RefreshControl element; wins over the `onRefresh`-synthesized control when set
+    refreshControl?: JSX.Element | null;
+    // Custom scroll renderer receiving scroll props, `refreshControl`, `ref`, and `children`
+    renderScrollComponent?: IRenderScrollComponent;
     // Data indices that stick to the top, the flagged CELL is wrapped here and never forwarded
     stickyHeaderIndices?: number[];
     maintainVisibleContentPosition?: {
@@ -172,6 +192,8 @@ export const HANDLED_PROPS = [
   'onRefresh',
   'refreshing',
   'progressViewOffset',
+  'refreshControl',
+  'renderScrollComponent',
   'stickyHeaderIndices',
   'maintainVisibleContentPosition',
   'initialScrollIndex',

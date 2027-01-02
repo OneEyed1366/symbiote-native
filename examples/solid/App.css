@@ -29,15 +29,15 @@
 }
 
 .content {
-  padding: 24px;
-  gap: 16px;
+  padding: 1.5rem;
+  gap: 1rem;
 }
 
 .card {
   align-items: center;
   align-self: stretch;
-  gap: 12px;
-  padding: 28px;
+  gap: 0.75rem;
+  padding: 1.75rem;
   border-radius: 20px;
   background-color: #151c33;
   border-width: 1px;
@@ -45,21 +45,21 @@
 }
 
 .logo {
-  width: 72px;
-  height: 72px;
+  width: 4.5rem;
+  height: 4.5rem;
 }
 
 .title {
   color: #f4f6fb;
-  font-size: 26px;
+  font-size: 1.6rem;
   font-weight: 700;
   letter-spacing: 0.5px;
 }
 
 .subtitle {
   color: #9aa6c4;
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 0.95rem;
+  line-height: 1.4rem;
   text-align: center;
 }
 
@@ -78,24 +78,24 @@
   align-items: center;
   justify-content: space-between;
   align-self: stretch;
-  gap: 12px;
-  padding-top: 6px;
+  gap: 0.75rem;
+  padding-top: 0.4rem;
 }
 
 .row-label {
   color: #cdd6ee;
-  font-size: 15px;
+  font-size: 0.95rem;
 }
 
 .section {
   color: #f4f6fb;
-  font-size: 17px;
+  font-size: 1.05rem;
   font-weight: 600;
 }
 
 /* Tall enough that the scroll offset is genuinely native-owned rather than a no-op. */
 .filler {
-  height: 320px;
+  height: 20rem;
   align-self: stretch;
   border-radius: 12px;
   background-color: #1b2440;
@@ -104,8 +104,8 @@
 .input {
   align-self: stretch;
   color: #f4f6fb;
-  font-size: 16px;
-  padding: 12px;
+  font-size: 1rem;
+  padding: 0.75rem;
   border-radius: 12px;
   border-width: 1px;
   border-color: #26304f;
@@ -121,8 +121,8 @@
 }
 
 .sheet {
-  gap: 12px;
-  padding: 28px;
+  gap: 0.75rem;
+  padding: 1.75rem;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   background-color: #151c33;
@@ -135,11 +135,11 @@
 .tabbar {
   flex-direction: row;
   align-self: stretch;
-  padding-top: 8px;
-  padding-right: 12px;
-  padding-bottom: 8px;
-  padding-left: 12px;
-  gap: 8px;
+  padding-top: 0.5rem;
+  padding-right: 0.75rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.75rem;
+  gap: 0.5rem;
   border-bottom-width: 1px;
   border-color: #26304f;
 }
@@ -147,19 +147,19 @@
 .tab {
   flex: 1;
   align-items: center;
-  padding: 10px;
+  padding: 0.6rem;
   border-radius: 10px;
   background-color: #151c33;
 }
 
 .tab-label {
   color: #7f8db3;
-  font-size: 14px;
+  font-size: 0.9rem;
 }
 
 .tab-label-on {
   color: #f4f6fb;
-  font-size: 14px;
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
@@ -172,18 +172,18 @@
 
 .toolbar {
   flex-direction: row;
-  gap: 8px;
-  padding-top: 12px;
-  padding-right: 16px;
-  padding-bottom: 4px;
-  padding-left: 16px;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  padding-right: 1rem;
+  padding-bottom: 0.25rem;
+  padding-left: 1rem;
 }
 
 .chip {
-  padding-top: 8px;
-  padding-right: 14px;
-  padding-bottom: 8px;
-  padding-left: 14px;
+  padding-top: 0.5rem;
+  padding-right: 0.9rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.9rem;
   border-radius: 999px;
   background-color: #20304f;
   border-width: 1px;
@@ -192,32 +192,32 @@
 
 .chip-label {
   color: #cdd6ee;
-  font-size: 13px;
+  font-size: 0.8rem;
 }
 
 .readout {
-  padding-top: 4px;
-  padding-right: 16px;
-  padding-bottom: 8px;
-  padding-left: 16px;
-  gap: 2px;
+  padding-top: 0.25rem;
+  padding-right: 1rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  gap: 0.1rem;
 }
 
 /* FlatList's content: the padding belongs here, not on the list node, or the last row sits under
  * the safe area. */
 .grid {
-  padding: 12px;
-  gap: 12px;
+  padding: 0.75rem;
+  gap: 0.75rem;
 }
 
 /* The auto-generated row View when numColumns > 1 (columnWrapperStyle). */
 .grid-row {
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .tile {
   flex: 1;
-  height: 96px;
+  height: 6rem;
   align-items: center;
   justify-content: center;
   border-radius: 14px;
@@ -227,22 +227,22 @@
 
 .tile-label {
   color: #f4f6fb;
-  font-size: 18px;
+  font-size: 1.1rem;
   font-weight: 600;
 }
 
 .footer {
   align-items: center;
-  padding: 20px;
+  padding: 1.25rem;
 }
 
 /* Opaque on purpose: a sticky header pinned over scrolling rows must not let them show through,
  * which is also how you can tell at a glance that it really is pinned. */
 .section-header {
-  padding-top: 8px;
-  padding-right: 16px;
-  padding-bottom: 8px;
-  padding-left: 16px;
+  padding-top: 0.5rem;
+  padding-right: 1rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
   background-color: #20304f;
   border-bottom-width: 1px;
   border-color: #2c4068;
@@ -250,79 +250,79 @@
 
 .section-header-label {
   color: #f4f6fb;
-  font-size: 15px;
+  font-size: 0.95rem;
   font-weight: 700;
 }
 
 .section-footer {
   color: #5b678f;
-  font-size: 12px;
-  padding-top: 6px;
-  padding-right: 16px;
-  padding-bottom: 2px;
-  padding-left: 16px;
+  font-size: 0.75rem;
+  padding-top: 0.4rem;
+  padding-right: 1rem;
+  padding-bottom: 0.1rem;
+  padding-left: 1rem;
 }
 
 .contact {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding-top: 12px;
-  padding-right: 16px;
-  padding-bottom: 12px;
-  padding-left: 16px;
+  padding-top: 0.75rem;
+  padding-right: 1rem;
+  padding-bottom: 0.75rem;
+  padding-left: 1rem;
 }
 
 .subtle {
   color: #5b678f;
-  font-size: 13px;
+  font-size: 0.8rem;
 }
 
 .divider {
   height: 1px;
-  margin-left: 16px;
+  margin-left: 1rem;
   background-color: #26304f;
 }
 
 .section-gap {
-  height: 10px;
+  height: 0.6rem;
 }
 
 /* Diagnostic HUD (screens/ListDiagnostics.tsx). Deliberately loud and pinned above the list: it is
  * read off a photograph of a device, so contrast beats fitting in. Menlo because the numbers are
  * compared column-to-column down the rows — a proportional font makes a sub-pixel drift unreadable. */
 .hud {
-  padding-top: 8px;
-  padding-right: 10px;
-  padding-bottom: 8px;
-  padding-left: 10px;
+  padding-top: 0.5rem;
+  padding-right: 0.6rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.6rem;
   gap: 1px;
   background-color: #0b1020;
   border-width: 1px;
   border-color: #3a4a7a;
   border-radius: 8px;
   margin-top: 0;
-  margin-right: 12px;
+  margin-right: 0.75rem;
   margin-bottom: 0;
-  margin-left: 12px;
+  margin-left: 0.75rem;
 }
 
 .hud-line {
   color: #7fd4ff;
-  font-size: 11px;
+  font-size: 0.7rem;
   font-family: Menlo;
   font-weight: 600;
 }
 
 .hud-row {
   color: #9aa8c8;
-  font-size: 10px;
+  font-size: 0.6rem;
   font-family: Menlo;
 }
 
 .hud-move {
   color: #ffb26b;
-  font-size: 10px;
+  font-size: 0.6rem;
   font-family: Menlo;
 }
 
@@ -332,14 +332,14 @@
  * separate blocks without needing .card's centring (which would break the slide tracks). */
 .section-nested {
   align-self: stretch;
-  gap: 12px;
-  padding-top: 8px;
-  padding-bottom: 8px;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
 }
 
 .section-label {
   color: #7f8db3;
-  font-size: 13px;
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
@@ -348,7 +348,7 @@
   flex-direction: row;
   flex-wrap: wrap;
   align-self: stretch;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 /* no hyphen: kebabToCamel only rewrites "-[a-z]", so ".flex-1" would parse to the literal
@@ -363,15 +363,15 @@
   align-self: stretch;
   border-radius: 12px;
   border-width: 1.5px;
-  padding-top: 12px;
-  padding-right: 16px;
-  padding-bottom: 12px;
-  padding-left: 16px;
+  padding-top: 0.75rem;
+  padding-right: 1rem;
+  padding-bottom: 0.75rem;
+  padding-left: 1rem;
   background-color: #151c33;
 }
 
 .action-button-text {
-  font-size: 15px;
+  font-size: 0.95rem;
   font-weight: bold;
 }
 
@@ -379,18 +379,18 @@
  * a device and has 3 seconds to decide what they are looking at. */
 .verdict-pass {
   color: #68d391;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.05rem;
 }
 
 .verdict-fail {
   color: #fc8181;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.05rem;
 }
 
 .pulse-frame {
-  height: 64px;
+  height: 4rem;
   align-items: center;
   justify-content: center;
 }
@@ -398,8 +398,8 @@
 /* width/height/border-radius/background static; opacity + transform are the interpolations and
  * stay on the same element's dynamic style prop. */
 .pulse-dot {
-  width: 48px;
-  height: 48px;
+  width: 3rem;
+  height: 3rem;
   border-radius: 24px;
   background-color: #7fb5ff;
 }
@@ -407,75 +407,75 @@
 /* Height matches the pulse frame's own slack, so the gap around every animated dot reads the same
  * even though the dots differ in size. */
 .slide-track {
-  height: 44px;
+  height: 2.75rem;
   justify-content: center;
 }
 
 /* Orange = JS driver, and the Slide (JS driver) button is tinted to match: during the freeze this
  * is the dot that must NOT move. */
 .js-slide-dot {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 8px;
   background-color: #f6ad55;
 }
 
 /* Green = native driver: during the freeze this is the dot that must keep moving. */
 .native-slide-dot {
-  width: 28px;
-  height: 28px;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 8px;
   background-color: #68d391;
 }
 
 .drag-hint {
   color: #5b678f;
-  font-size: 11px;
+  font-size: 0.7rem;
 }
 
 /* width/height hardcoded: XY_SPAN(96) + 36 = 132 — a true compile-time constant. */
 .xy-frame {
-  width: 132px;
-  height: 132px;
+  width: 8.25rem;
+  height: 8.25rem;
   border-radius: 12px;
   background-color: #0f1729;
   border-width: 1px;
   border-color: #26304f;
-  padding: 6px;
+  padding: 0.4rem;
 }
 
 /* transform (xy.getTranslateTransform()) stays dynamic */
 .xy-box {
-  width: 36px;
-  height: 36px;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: 8px;
   background-color: #9f7aea;
 }
 
 .track-row {
-  height: 30px;
+  height: 1.9rem;
   justify-content: center;
 }
 
 /* transform (translateX(lead)) stays dynamic */
 .lead-dot {
-  width: 22px;
-  height: 22px;
+  width: 1.4rem;
+  height: 1.4rem;
   border-radius: 11px;
   background-color: #4299e1;
 }
 
 /* transform (translateX(follow)) stays dynamic — it lags the lead dot, which is the whole point */
 .follow-dot {
-  width: 22px;
-  height: 22px;
+  width: 1.4rem;
+  height: 1.4rem;
   border-radius: 11px;
   background-color: #f6ad55;
 }
 
 /* height hardcoded: HEADER_COLLAPSE(60) + 24 = 84 — a true compile-time constant */
 .collapse-frame {
-  height: 84px;
+  height: 5.25rem;
   overflow: hidden;
   justify-content: flex-start;
   align-self: stretch;
@@ -483,7 +483,7 @@
 
 /* height hardcoded: HEADER_COLLAPSE = 60; transform (translateY) stays dynamic */
 .collapse-header {
-  height: 60px;
+  height: 3.75rem;
   border-radius: 8px;
   background-color: #38b2ac;
   align-items: center;
@@ -492,7 +492,7 @@
 
 .collapse-header-text {
   color: #06231f;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -510,16 +510,16 @@
 /* The tour screens' content column. NOT `.section`, which in this canary is a Text
    heading style (color/font-size/font-weight), not a container. */
 .demo-section {
-  gap: 12px;
-  padding: 24px;
+  gap: 0.75rem;
+  padding: 1.5rem;
 }
 
 .line-tag {
   align-self: flex-start;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  padding-left: 10px;
-  padding-right: 10px;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
   border-radius: 999px;
 }
 
@@ -558,7 +558,7 @@
 
 .line-tag-text {
   color: #0b1020;
-  font-size: 11px;
+  font-size: 0.7rem;
   font-weight: bold;
   letter-spacing: 1px;
 }
@@ -568,15 +568,15 @@
 .hero-card {
   flex-direction: row;
   align-items: center;
-  gap: 14px;
-  padding: 16px;
+  gap: 0.9rem;
+  padding: 1rem;
   border-radius: 16px;
   background-color: #151c33;
 }
 
 .hero-badge {
-  width: 44px;
-  height: 44px;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: 12px;
   align-items: center;
   justify-content: center;
@@ -584,34 +584,38 @@
 
 .hero-badge-text {
   color: #0b1020;
-  font-size: 15px;
+  font-size: 0.95rem;
   font-weight: bold;
 }
 
 .hero-copy {
   flex: 1;
-  gap: 4px;
+  gap: 0.25rem;
+}
+
+.pager-preview {
+  height: 11.25rem;
 }
 
 .hero-title {
   color: #f4f6fb;
-  font-size: 18px;
+  font-size: 1.1rem;
   font-weight: bold;
 }
 
 .hero-body {
   color: #9aa6c4;
-  font-size: 13px;
+  font-size: 0.8rem;
 }
 
 .info-text {
   color: #9aa6c4;
-  font-size: 14px;
+  font-size: 0.9rem;
 }
 
 .note-text {
   color: #7f8db3;
-  font-size: 13px;
+  font-size: 0.8rem;
 }
 
 /* A row inside a demo list — the sticky blocks on BenchmarkScreen and ParityDemo's own lists. Both
@@ -620,11 +624,11 @@
    imports LAST wins, with no build error). */
 .parity-row {
   justify-content: center;
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
 }
 
 .list-row-text {
   color: #cdd6ee;
-  font-size: 15px;
+  font-size: 0.95rem;
 }

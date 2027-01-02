@@ -26,8 +26,18 @@ describe('compileCssFile with @property rules', () => {
     const { code } = await compileCssFile(TOKENS, 'tokens.css');
 
     expect(propertiesOf(code)).toEqual([
-      { name: '--gap', syntax: '<length>', inherits: false, initialValue: '8px' },
-      { name: '--ink', syntax: '<color>', inherits: true, initialValue: '#111' },
+      {
+        name: '--gap',
+        syntax: '<length>',
+        inherits: false,
+        initialValue: '8px',
+      },
+      {
+        name: '--ink',
+        syntax: '<color>',
+        inherits: true,
+        initialValue: '#111',
+      },
     ]);
   });
 
@@ -40,7 +50,8 @@ describe('compileCssFile with @property rules', () => {
   });
 
   it('ships the condition table beside a rule inside @media', async () => {
-    const css = '@media (min-width: 600px) { @property --gap { syntax: "*"; inherits: true; } }';
+    const css =
+      '@media (min-width: 600px) { @property --gap { syntax: "*"; inherits: true; } }';
     const { code } = await compileCssFile(css, 'wide.css');
 
     expect(code).toContain(
@@ -49,7 +60,10 @@ describe('compileCssFile with @property rules', () => {
   });
 
   it('emits no call and no import for a file without @property', async () => {
-    const { code } = await compileCssFile('.card { padding: 4px }', 'plain.css');
+    const { code } = await compileCssFile(
+      '.card { padding: 4px }',
+      'plain.css',
+    );
 
     expect(propertiesOf(code)).toBeUndefined();
     expect(code).not.toContain('registerProperties');
@@ -58,6 +72,8 @@ describe('compileCssFile with @property rules', () => {
   it('keeps the call in a .module.css file too', async () => {
     const { code } = await compileCssFile(TOKENS, 'Tokens.module.css');
 
-    expect(propertiesOf(code.replace(/^export default .*$/m, ''))).toHaveLength(2);
+    expect(propertiesOf(code.replace(/^export default .*$/m, ''))).toHaveLength(
+      2,
+    );
   });
 });

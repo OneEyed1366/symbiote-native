@@ -43,7 +43,11 @@ import {
   type IStyleProp,
   type IViewStyle,
 } from '@symbiote-native/engine';
-import { VirtualizedList } from '../virtualized-list';
+import {
+  VirtualizedList,
+  type IVirtualizedListProps,
+} from '../virtualized-list';
+import { emitBridges } from '../virtualized-list/narrow-props';
 import { renderCellContent } from '../virtualized-list/list-elements';
 import { normalizeVueAttrs } from '../../utils/normalize-attrs';
 import type { ICtx } from '../../utils/component-helpers';
@@ -58,7 +62,10 @@ const VirtualizedListHost = VirtualizedList as unknown as FunctionalComponent<
 // FlatList's imperative handle is exactly VirtualizedList's.
 export type IFlatListHandle = IVirtualizedListHandle;
 
-export type IFlatListProps<ItemT> = {
+export type IFlatListProps<ItemT> = Pick<
+  IVirtualizedListProps<ItemT>,
+  'renderScrollComponent' | 'refreshControl'
+> & {
   data: readonly ItemT[];
   // The cell renderer + separator are Vue scoped slots (#item / #separator / #header / #footer /
   // #empty), typed by IFlatListSlots - not renderItem / ItemSeparatorComponent props.
@@ -175,71 +182,43 @@ export const FlatList = defineComponent(
     };
 
     return () => {
-      // RN takes any array-like, and a null or a non-list as an empty one
-      const data: ArrayLike<ItemT> | null | undefined = props.data;
-      const keyExtractor = props.keyExtractor;
-      const listItemComponent = props.listItemComponent;
       const numColumns =
         typeof props.numColumns === 'number' ? props.numColumns : SINGLE_COLUMN;
-      const viewabilityPairs = props.viewabilityConfigCallbackPairs;
+      dlog(
+        `Vue FlatList over ${arrayLikeLength(props.data)} items, ${numColumns} column(s)`,
+      );
+      // Both column modes forward the same scroll props and only emit events with listeners
+      const normalizedAttrs = normalizeVueAttrs(attrs);
+      const forwarded = {
+        ...normalizedAttrs,
+        ref: setInner,
+        removeClippedSubviews: removeClippedSubviewsOrDefault(
+          normalizedAttrs.removeClippedSubviews,
+          Platform.OS,
+        ),
+        ...emitBridges<ItemT>({ emit, listens }),
+      };
+      const {
+        data,
+        keyExtractor,
+        listItemComponent,
+        viewabilityConfigCallbackPairs: viewabilityPairs,
+      } = props;
       const chromeSlots = {
         header: slots.header,
         footer: slots.footer,
         empty: slots.empty,
       };
-      const normalizedAttrs = normalizeVueAttrs(attrs);
-      // FlatList.js always sends it, defaulted per platform.
-      const forwarded = {
-        ...normalizedAttrs,
-        removeClippedSubviews: removeClippedSubviewsOrDefault(
-          normalizedAttrs.removeClippedSubviews,
-          Platform.OS,
-        ),
-      };
-
-      dlog(
-        `Vue FlatList over ${arrayLikeLength(data)} items, ${numColumns} column(s)`,
-      );
-
-      const endReached = listens('onEndReached')
-        ? (info: { distanceFromEnd: number }): void => emit('endReached', info)
-        : undefined;
-      const startReached = listens('onStartReached')
-        ? (info: { distanceFromStart: number }): void =>
-            emit('startReached', info)
-        : undefined;
-      const refresh = listens('onRefresh')
-        ? (): void => emit('refresh')
-        : undefined;
-      const scrollToIndexFailed = listens('onScrollToIndexFailed')
-        ? (info: {
-            index: number;
-            highestMeasuredFrameIndex: number;
-            averageItemLength: number;
-          }): void => emit('scrollToIndexFailed', info)
-        : undefined;
-      const wantsViewability = listens('onViewableItemsChanged');
-
       if (numColumns <= SINGLE_COLUMN) {
-        const onViewableItemsChanged = wantsViewability
-          ? (info: IViewableItemsChangedInfo<ItemT>): void =>
-              emit('viewableItemsChanged', info)
-          : undefined;
         return h(
           VirtualizedListHost,
           {
             ...forwarded,
-            ref: setInner,
             data,
             getItem: (_source: unknown, index: number): unknown => data[index],
             getItemCount: (): number => arrayLikeLength(data),
             keyExtractor,
-            listItemComponent: props.listItemComponent,
-            onEndReached: endReached,
-            onStartReached: startReached,
-            onRefresh: refresh,
-            onScrollToIndexFailed: scrollToIndexFailed,
-            onViewableItemsChanged,
+            listItemComponent,
             viewabilityConfigCallbackPairs: viewabilityPairs,
           },
           { ...chromeSlots, item: slots.item, separator: slots.separator },
@@ -248,12 +227,6 @@ export const FlatList = defineComponent(
 
       // Multi-column: the virtualized stream is rows. Each cell renders its items side by side
       // in a flex-row View so windowing accounts for whole rows.
-      const rows = chunkIntoRows(data, numColumns);
-      const rowStyle: IStyleProp<IViewStyle> = [
-        { flexDirection: 'row' },
-        wrapperStyleOf(props.columnWrapperStyle),
-      ];
-
       const rowItemSlot = (info: {
         item: IRow<ItemT>;
         index: number;
@@ -262,8 +235,7 @@ export const FlatList = defineComponent(
         const cells = info.item.items.map((item, column) => {
           const index = info.item.startIndex + column;
           const key = keyExtractor ? keyExtractor(item, index) : String(index);
-          // The row IS the virtualized cell, so every item in it shares the row's separators
-          // handle (the divider sits between rows, not columns), like RN's multi-column FlatList.
+          // A divider sits between rows, so every column shares the row's separators
           return h(
             'view',
             { key, style: { flex: 1 } },
@@ -273,28 +245,12 @@ export const FlatList = defineComponent(
             ) ?? [],
           );
         });
-        return [h('view', { style: rowStyle }, cells)];
+        const style: IStyleProp<IViewStyle> = [
+          { flexDirection: 'row' },
+          wrapperStyleOf(props.columnWrapperStyle),
+        ];
+        return [h('view', { style }, cells)];
       };
-
-      // Viewability over rows expands back to per-item tokens so the caller sees item-level
-      // visibility, not row-level (shared expandRowViewability).
-      const rowOnViewableItemsChanged = wantsViewability
-        ? (rowInfo: IViewableItemsChangedInfo<IRow<ItemT>>): void =>
-            emit(
-              'viewableItemsChanged',
-              expandRowViewability(rowInfo, keyExtractor),
-            )
-        : undefined;
-      const rowViewabilityPairs = viewabilityPairs?.map(pair => ({
-        viewabilityConfig: pair.viewabilityConfig,
-        onViewableItemsChanged: (
-          rowInfo: IViewableItemsChangedInfo<IRow<ItemT>>,
-        ): void => {
-          pair.onViewableItemsChanged?.(
-            expandRowViewability(rowInfo, keyExtractor),
-          );
-        },
-      }));
 
       // The divider between rows shows real items (last of the row above, first of the row below),
       // so the user's #separator slot, typed on ItemT, sees items rather than the IRow wrapper.
@@ -308,26 +264,33 @@ export const FlatList = defineComponent(
                 trailingItem: firstItemOfRow(rowProps.trailingItem),
               });
 
-      return h(
-        VirtualizedListHost,
-        {
-          ...forwarded,
-          ref: setInner,
-          data: rows,
-          getItem: (_source: unknown, index: number): IRow<ItemT> =>
-            rows[index],
-          getItemCount: (): number => rows.length,
-          keyExtractor: (row: IRow<ItemT>): string =>
-            rowKeyExtractor(row, keyExtractor),
-          onEndReached: endReached,
-          onStartReached: startReached,
-          onRefresh: refresh,
-          onScrollToIndexFailed: scrollToIndexFailed,
-          onViewableItemsChanged: rowOnViewableItemsChanged,
-          viewabilityConfigCallbackPairs: rowViewabilityPairs,
-        },
-        { ...chromeSlots, item: rowItemSlot, separator: rowSeparatorSlot },
-      );
+      const rows = chunkIntoRows(data, numColumns);
+      const expand = (info: IViewableItemsChangedInfo<IRow<ItemT>>) =>
+        expandRowViewability(info, keyExtractor);
+      const rowSlots = {
+        ...chromeSlots,
+        item: rowItemSlot,
+        separator: rowSeparatorSlot,
+      };
+      const rowProps = {
+        ...forwarded,
+        data: rows,
+        getItem: (_source: unknown, index: number): IRow<ItemT> => rows[index],
+        getItemCount: (): number => rows.length,
+        keyExtractor: (row: IRow<ItemT>): string =>
+          rowKeyExtractor(row, keyExtractor),
+        onViewableItemsChanged: forwarded.onViewableItemsChanged
+          ? (info: IViewableItemsChangedInfo<IRow<ItemT>>) =>
+              emit('viewableItemsChanged', expand(info))
+          : undefined,
+        viewabilityConfigCallbackPairs: viewabilityPairs?.map(pair => ({
+          viewabilityConfig: pair.viewabilityConfig,
+          onViewableItemsChanged: (
+            info: IViewableItemsChangedInfo<IRow<ItemT>>,
+          ) => pair.onViewableItemsChanged?.(expand(info)),
+        })),
+      };
+      return h(VirtualizedListHost, rowProps, rowSlots);
     };
   },
   {

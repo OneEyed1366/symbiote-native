@@ -1,7 +1,7 @@
 // Public prop types of the React VirtualizedList
 
-import type { ComponentType, ReactElement, ReactNode } from 'react';
-import type { ISymbioteEvent } from '@symbiote-native/engine';
+import type { ComponentType, ReactElement, ReactNode, Ref } from 'react';
+import type { ISymbioteEvent, ISymbioteNode } from '@symbiote-native/engine';
 import type {
   IAccessibilityProps,
   IAriaProps,
@@ -13,7 +13,16 @@ import type {
   IViewabilityConfigCallbackPair,
   IViewableItemsChangedInfo,
 } from '@symbiote-native/components';
+import type { IScrollViewProps } from '../scroll-view/scroll-view-props';
 import type { IStyleProp, IViewStyle } from '../../utils/styles';
+
+export type IScrollComponentProps = IScrollViewProps & {
+  refreshControl?: ReactElement | null;
+};
+
+export type IRenderScrollComponent = (
+  props: IScrollComponentProps,
+) => ReactElement<{ ref?: Ref<ISymbioteNode | null> }>;
 
 // What `renderItem` and `ListItemComponent` are both handed
 export type IListItemInfo<ItemT> = {
@@ -73,9 +82,12 @@ export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
     onStartReachedThreshold?: number;
     // With `onRefresh` the list writes a `<refresh-control>` as the scroll tag's first child
     // `refreshing` is its controlled spinner state, `progressViewOffset` nudges its rest
+    // A custom `refreshControl` wins over the generated one
     onRefresh?: () => void;
     refreshing?: boolean | null;
     progressViewOffset?: number;
+    refreshControl?: ReactElement | null;
+    renderScrollComponent?: IRenderScrollComponent;
     onViewableItemsChanged?: (info: IViewableItemsChangedInfo<ItemT>) => void;
     viewabilityConfig?: IViewabilityConfig;
     viewabilityConfigCallbackPairs?: IViewabilityConfigCallbackPair<ItemT>[];

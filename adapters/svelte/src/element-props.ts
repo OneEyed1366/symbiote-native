@@ -17,6 +17,7 @@ type IPropState = {
   attributes: Map<string, unknown> | undefined;
   doorBag: IHostPropBag | undefined;
   pBag: IHostPropBag | undefined;
+  overlays: Map<object, IHostPropBag> | undefined;
   lastBag: IHostPropBag;
 };
 
@@ -29,6 +30,7 @@ function stateOf(node: ISymbioteNode): IPropState {
       attributes: undefined,
       doorBag: undefined,
       pBag: undefined,
+      overlays: undefined,
       lastBag: EMPTY_BAG,
     };
     states.set(node, state);
@@ -48,13 +50,30 @@ export function setHostPropBag(
   const state = stateOf(node);
   state.pBag = bag;
   // Folded here, as an alias such as `id` can arrive on an update
-  const next = foldedBag(state);
-  const prev = state.lastBag;
-  state.lastBag = next;
-  applyBagDiff(node, prev, next);
-  commitLiveSurfaces();
+  updateOverlay(node, state);
 }
 
+export function hostOverrides(
+  node: ISymbioteNode,
+  props: IHostPropBag,
+): () => void {
+  const state = stateOf(node);
+  const token = {};
+  (state.overlays ??= new Map()).set(token, props);
+  updateOverlay(node, state);
+  return () => {
+    state.overlays?.delete(token);
+    if (state.overlays?.size === 0) state.overlays = undefined;
+    updateOverlay(node, state);
+  };
+}
+function updateOverlay(node: ISymbioteNode, state: IPropState): void {
+  const previous = state.lastBag;
+  const next = foldedBag(state);
+  state.lastBag = next;
+  applyBagDiff(node, previous, next);
+  commitLiveSurfaces();
+}
 // The compiler lowercases a static name, so `CANONICAL_BY_LOWER` restores the authored one
 // `getHostAttribute` answers with the written name, while the bag stores the folded one
 export function setHostAttribute(
@@ -117,7 +136,7 @@ function writeBagKey(node: ISymbioteNode, name: string, value: unknown): void {
 
   // Without a `p` bag `next` is `door` itself, so `prev` already holds the write
   // The one key just written is the whole diff then, and the full diff would find none
-  if (hasDoorBag && state.pBag === undefined) {
+  if (hasDoorBag && state.pBag === undefined && state.overlays === undefined) {
     const nextValue = next[name];
     if (prevValue !== nextValue) routeProp(node, name, nextValue);
   } else {
@@ -130,9 +149,12 @@ function writeBagKey(node: ISymbioteNode, name: string, value: unknown): void {
 function foldedBag(state: IPropState): IHostPropBag {
   const door = state.doorBag;
   const bag = state.pBag;
-  if (door === undefined) return normalizeBagClasses(bag ?? {});
-  if (bag === undefined) return normalizeBagClasses(door);
-  return normalizeBagClasses({ ...bag, ...door });
+  let combined = bag ?? {};
+  if (door !== undefined)
+    combined = bag === undefined ? door : { ...bag, ...door };
+  for (const overlay of state.overlays?.values() ?? [])
+    combined = { ...combined, ...overlay };
+  return normalizeBagClasses(combined);
 }
 
 // `onPress` arrives as `Press`, so the prefix goes back on

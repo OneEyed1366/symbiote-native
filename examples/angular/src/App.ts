@@ -41,11 +41,13 @@ import { BenchmarkScreen } from './screens/BenchmarkScreen';
 import { StyleShowcaseScreen } from './screens/StyleShowcaseScreen';
 import { ReanimatedScreen } from './screens/ReanimatedScreen';
 import { DEMO_SCREENS, OPTION_TEMPLATE_HOSTS } from './screens/demo-screens';
+import { PACKAGE_SCREENS } from './screens/package-screens';
 import { HUB_SCREENS } from './screens/SectionHubScreen';
 import { APP_LINKING_CONFIG } from './navigation-linking';
 import { LINE_COLOR } from './navigation-lines';
 import './App.css';
 import './navigation.css';
+import './package-screens.css';
 
 const HEADER_BACKGROUND = '#0b1622';
 const DETAILS_TRANSITION_DURATION_MS = 300;
@@ -163,7 +165,14 @@ export class AppComponent implements OnInit, AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly hubs = HUB_SCREENS;
-  readonly demos = DEMO_SCREENS;
+  readonly demos = [
+    ...DEMO_SCREENS,
+    ...PACKAGE_SCREENS.map(({ name, component, title }) => ({
+      name,
+      component,
+      options: darkHeader(title, LINE_COLOR.presentation),
+    })),
+  ];
   readonly templateHosts = OPTION_TEMPLATE_HOSTS;
 
   readonly menuScreen = MenuScreen;

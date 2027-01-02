@@ -47,7 +47,17 @@ describe('compileCssToRules - @container', () => {
     );
 
     expect(conditions).toEqual([
-      ['@', null, ['&', [['>=', 'width', 300], ['<', 'height', 200]]]],
+      [
+        '@',
+        null,
+        [
+          '&',
+          [
+            ['>=', 'width', 300],
+            ['<', 'height', 200],
+          ],
+        ],
+      ],
     ]);
   });
 
@@ -57,7 +67,17 @@ describe('compileCssToRules - @container', () => {
     );
 
     expect(conditions).toEqual([
-      ['@', null, ['&', [['>=', 'width', 300], ['<=', 'width', 600]]]],
+      [
+        '@',
+        null,
+        [
+          '&',
+          [
+            ['>=', 'width', 300],
+            ['<=', 'width', 600],
+          ],
+        ],
+      ],
     ]);
   });
 
@@ -83,7 +103,20 @@ describe('compileCssToRules - @container', () => {
     );
 
     expect(conditions).toEqual([
-      ['@', null, ['!', ['|', [['<', 'width', 200], ['=', 'orientation', 'landscape']]]]],
+      [
+        '@',
+        null,
+        [
+          '!',
+          [
+            '|',
+            [
+              ['<', 'width', 200],
+              ['=', 'orientation', 'landscape'],
+            ],
+          ],
+        ],
+      ],
     ]);
   });
 
@@ -93,7 +126,13 @@ describe('compileCssToRules - @container', () => {
     );
 
     expect(conditions).toEqual([
-      ['&', [['@', null, ['>=', 'width', 400]], ['>=', 'width', 600]]],
+      [
+        '&',
+        [
+          ['@', null, ['>=', 'width', 400]],
+          ['>=', 'width', 600],
+        ],
+      ],
     ]);
   });
 
@@ -140,7 +179,9 @@ describe('compileCssToRules - @container', () => {
   });
 
   it('answers aspect-ratio in a media query against the window', () => {
-    const { conditions } = compile('@media (aspect-ratio: 1 / 1) { .a { color: red; } }');
+    const { conditions } = compile(
+      '@media (aspect-ratio: 1 / 1) { .a { color: red; } }',
+    );
 
     expect(conditions).toEqual([['=', 'aspect-ratio', 1]]);
   });

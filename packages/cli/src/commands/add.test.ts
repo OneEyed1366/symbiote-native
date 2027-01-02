@@ -61,6 +61,7 @@ const BASE_PARSED: IAddCommand = {
   hasSlider: false,
   hasReanimated: false,
   expoPackages: new Set(),
+  nativePackages: new Set(),
   hasForce: false,
   packageManager: 'npm',
 };

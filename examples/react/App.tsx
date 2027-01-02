@@ -39,6 +39,7 @@ import { ROUTE_NAME } from './routes';
 import { LINE_COLOR } from './navigation-lines';
 import { hide } from '@symbiote-native/splash-screen/react';
 import './App.css';
+import './package-screens.css';
 
 // `useLinkingIntegration` needs a real `INavigatorHandle`, but a ref is attached during commit
 // Mounting this as a child once `handle` is set, т.к. a ref read in the render body is null

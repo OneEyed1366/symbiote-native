@@ -32,14 +32,31 @@ export type IPlatformSelectSpec<T> = {
   default?: T;
 };
 
-// The static Platform surface, generic over the host's constants shape (iOS and
-// Android getConstants() return different payloads). Version is a string on iOS and a
-// numeric API level on Android, hence string | number, with each concrete object
-// pinning the precise type. isPad/isMacCatalyst stay on the shared shape so app code
-// branches uniformly; off iOS they are simply always false (RN: iOS-only concepts).
-export interface IPlatformStatic<TConstants> {
-  readonly OS: IPlatformOSType;
-  readonly Version: string | number;
+// A spec with a `default`, or with every OS, always picks a value, as RN types it
+type IPlatformSelectTotal<T> =
+  (IPlatformSelectSpec<T> & { default: T }) | { [P in IPlatformOSType]: T };
+
+export type IPlatformSelect = {
+  <T>(spec: IPlatformSelectTotal<T>): T;
+  <T>(spec: IPlatformSelectSpec<T>): T | undefined;
+};
+
+// A host's precedence: its own key, then `native`, then `default`
+// `in`, not truthiness, so an explicit `undefined`/`false`/`0` under a present key still wins
+export function createSelect(os: 'ios' | 'android'): IPlatformSelect {
+  function select<T>(spec: IPlatformSelectTotal<T>): T;
+  function select<T>(spec: IPlatformSelectSpec<T>): T | undefined;
+  function select<T>(spec: IPlatformSelectSpec<T>): T | undefined {
+    if (os in spec) return spec[os];
+    if ('native' in spec) return spec.native;
+    return spec.default;
+  }
+  return select;
+}
+
+// Generic over the host's `getConstants()` shape, which differs per platform
+// `isPad` and `isMacCatalyst` stay so app code branches the same way, off iOS they are false
+type IPlatformCommon<TConstants> = {
   readonly constants: TConstants | undefined;
   readonly isPad: boolean;
   readonly isTV: boolean;
@@ -47,14 +64,21 @@ export interface IPlatformStatic<TConstants> {
   readonly isTesting: boolean;
   readonly isDisableAnimations: boolean;
   readonly isMacCatalyst: boolean;
-  select<T>(spec: IPlatformSelectSpec<T>): T | undefined;
-}
+  readonly select: IPlatformSelect;
+};
 
-// Build a cached getConstants() resolver behind a structural guard. The native payload
-// crosses from an untyped HostObject into TConstants only if `guard` vouches for it (no
-// per-call cast); a failing shape is treated as "module absent". Resolved on first
-// access and cached (RN caches in __constants), re-attempted until valid so a
-// later-installed module is still picked up.
+// `Version` is a number on Android and a string elsewhere, so `OS` narrows it as in RN's types
+export type IPlatformStatic<TConstants> = IPlatformCommon<TConstants> &
+  (
+    | { readonly OS: 'android'; readonly Version: number }
+    | {
+        readonly OS: Exclude<IPlatformOSType, 'android'>;
+        readonly Version: string;
+      }
+  );
+
+// Cached `getConstants()` resolver behind a structural guard, with no per-call cast
+// A payload the `guard` rejects counts as "module absent" and is retried on the next read
 export function createConstantsResolver<TConstants>(
   guard: (value: unknown) => value is TConstants,
 ): () => TConstants | undefined {

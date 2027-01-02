@@ -43,8 +43,19 @@ function registerCardRules(): void {
   clearGlobalStyles();
   registerRules(
     [
-      { tokens: ['card'], specificity: [0, 1, 0], order: 0, style: { padding: 4 } },
-      { tokens: ['card'], specificity: [0, 1, 0], order: 1, style: { padding: 16 }, cond: 0 },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 0,
+        style: { padding: 4 },
+      },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 1,
+        style: { padding: 16 },
+        cond: 0,
+      },
     ],
     [['@', null, ['>=', 'width', 400]]],
   );
@@ -54,8 +65,19 @@ function registerNamedRules(): void {
   clearGlobalStyles();
   registerRules(
     [
-      { tokens: ['card'], specificity: [0, 1, 0], order: 0, style: { padding: 4 } },
-      { tokens: ['card'], specificity: [0, 1, 0], order: 1, style: { padding: 16 }, cond: 0 },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 0,
+        style: { padding: 4 },
+      },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 1,
+        style: { padding: 16 },
+        cond: 0,
+      },
     ],
     [['@', 'side', ['>=', 'width', 400]]],
   );
@@ -65,7 +87,12 @@ describe('the first commit of a node answering to a container', () => {
   it('asks the container that carries the name, not the nearest one', () => {
     registerNamedRules();
     const outer = box({ width: NARROW, height: 200, containerType: 'size' });
-    const named = box({ width: WIDE, height: 80, containerType: 'size', containerName: 'side' });
+    const named = box({
+      width: WIDE,
+      height: 80,
+      containerType: 'size',
+      containerName: 'side',
+    });
     const nearest = box({ width: NARROW, height: 40, containerType: 'size' });
     const child = card();
     appendChild(nearest, child);

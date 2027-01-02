@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "build",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    // The CLIs run as plain `node src/...ts`, and Node's ESM resolver needs the extension
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  // Helpers a port copies are app code: its own oracle type-checks them, bar `.svelte`.
+  // The files that bring an adapter's types are checked by a port's build only
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
+}

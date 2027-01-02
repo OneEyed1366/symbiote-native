@@ -5,6 +5,7 @@ import { runAdd } from './commands/add.js';
 import { runGrant } from './commands/grant.js';
 import { runNew } from './commands/new.js';
 import { CliUsageError, NotSymbioteAppError } from './errors.js';
+import { NATIVE_PACKAGE_LAYERS } from './native-package-layers.js';
 import { EXPO_PACKAGE_LAYERS } from './expo-package-layers.js';
 // A static JSON import, so rolldown inlines it into bundle.js at build time
 // A runtime `require('../package.json')` would break once the bundle no longer sits one level away
@@ -18,9 +19,9 @@ Usage:
                       [--styling css|css-modules|scss|less|stylus|stylesheet]
                       [--navigation] [--expo-modules] [--testing] [--splash-screen] [--slider] [--reanimated]
                       [--pm npm|pnpm|yarn]
-                      [--<expo-package> ...]  (one per Expo-backed package, implies --expo-modules)
+                      [--<native-package> ...] [--<expo-package> ...]  (Expo packages imply --expo-modules)
   npx @symbiote-native/cli add [--navigation] [--expo-modules] [--testing] [--splash-screen] [--slider] [--reanimated]
-                      [--<expo-package> ...] [--force] [--pm npm|pnpm|yarn]
+                      [--<native-package> ...] [--<expo-package> ...] [--force] [--pm npm|pnpm|yarn]
                       (run inside an existing @symbiote-native/* app)
   npx @symbiote-native/cli grant [layer]
                       interactively opt into policy-sensitive Android permissions/services
@@ -32,11 +33,14 @@ Usage:
 `;
 
 function printHelp(): void {
+  const nativePackageFlags = NATIVE_PACKAGE_LAYERS.map(
+    layer => `--${layer.id}`,
+  ).join(', ');
   const expoPackageFlags = EXPO_PACKAGE_LAYERS.map(
     layer => `--${layer.id}`,
   ).join(', ');
   process.stdout.write(
-    `${HELP_USAGE}\n<expo-package> flags: ${expoPackageFlags}\n\nFlags left out of either command are asked for interactively.\n`,
+    `${HELP_USAGE}\n<native-package> flags: ${nativePackageFlags}\n<expo-package> flags: ${expoPackageFlags}\n\nFlags left out of either command are asked for interactively.\n`,
   );
 }
 

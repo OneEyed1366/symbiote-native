@@ -3,7 +3,10 @@
 
 import { AccessibilityInfo } from './accessibility-info';
 import { dlog } from './debug';
-import { landAccessibilityFlag, type IAccessibilityFlag } from './media-environment';
+import {
+  landAccessibilityFlag,
+  type IAccessibilityFlag,
+} from './media-environment';
 import { Platform } from './platform';
 
 type IFlagSource = {

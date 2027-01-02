@@ -15,8 +15,14 @@ const RATIO = 'ratio';
 const MATH = 'math';
 const SLASH = '/';
 
-export type IIdentToken = { readonly kind: typeof IDENT; readonly text: string };
-export type INumberToken = { readonly kind: typeof NUMBER_KIND; readonly value: number };
+export type IIdentToken = {
+  readonly kind: typeof IDENT;
+  readonly text: string;
+};
+export type INumberToken = {
+  readonly kind: typeof NUMBER_KIND;
+  readonly value: number;
+};
 export type IDimensionToken = {
   readonly kind: typeof DIMENSION;
   readonly value: number;
@@ -28,7 +34,10 @@ export type IRatioToken = {
   readonly top: number;
   readonly bottom: number;
 };
-export type IFunctionToken = { readonly kind: typeof FUNCTION; readonly text: string };
+export type IFunctionToken = {
+  readonly kind: typeof FUNCTION;
+  readonly text: string;
+};
 /** `calc(10px + 1em)` folded to its text and its size in pixels, `undefined` when it has none */
 export type IMathToken = {
   readonly kind: typeof MATH;
@@ -57,7 +66,10 @@ export function isPunct(token: IToken | undefined, text: string): boolean {
 }
 
 // With `text` it is that one word, such as `and`, and without it any name
-export function isIdent(token: IToken | undefined, text?: string): token is IIdentToken {
+export function isIdent(
+  token: IToken | undefined,
+  text?: string,
+): token is IIdentToken {
   return token?.kind === IDENT && (text === undefined || token.text === text);
 }
 
@@ -65,11 +77,15 @@ export function isFunction(token: IToken | undefined): token is IFunctionToken {
   return token?.kind === FUNCTION;
 }
 
-export function isDimension(token: IToken | undefined): token is IDimensionToken {
+export function isDimension(
+  token: IToken | undefined,
+): token is IDimensionToken {
   return token?.kind === DIMENSION;
 }
 
-export function isNumberToken(token: IToken | undefined): token is INumberToken {
+export function isNumberToken(
+  token: IToken | undefined,
+): token is INumberToken {
   return token?.kind === NUMBER_KIND;
 }
 
@@ -103,7 +119,11 @@ export function foldCase(text: string): string {
   return text.replace(/[A-Z]+/g, upper => upper.toLowerCase());
 }
 
-function matchAt(pattern: RegExp, text: string, at: number): string | undefined {
+function matchAt(
+  pattern: RegExp,
+  text: string,
+  at: number,
+): string | undefined {
   pattern.lastIndex = at;
   return pattern.exec(text)?.[0];
 }
@@ -111,8 +131,10 @@ function matchAt(pattern: RegExp, text: string, at: number): string | undefined 
 function scanNumber(text: string, at: number, raw: string): IScan {
   const afterNumber = at + raw.length;
   const value = Number(raw);
-  const unit = matchAt(WORD, text, afterNumber) ?? matchAt(PERCENT, text, afterNumber);
-  if (unit === undefined) return { token: { kind: NUMBER_KIND, value }, end: afterNumber };
+  const unit =
+    matchAt(WORD, text, afterNumber) ?? matchAt(PERCENT, text, afterNumber);
+  if (unit === undefined)
+    return { token: { kind: NUMBER_KIND, value }, end: afterNumber };
   return {
     token: { kind: DIMENSION, value, unit: foldCase(unit) },
     end: afterNumber + unit.length,
@@ -122,7 +144,8 @@ function scanNumber(text: string, at: number, raw: string): IScan {
 function scanWord(text: string, at: number, raw: string): IScan {
   const end = at + raw.length;
   const name = foldCase(raw);
-  if (text.charAt(end) === OPEN) return { token: { kind: FUNCTION, text: name }, end: end + 1 };
+  if (text.charAt(end) === OPEN)
+    return { token: { kind: FUNCTION, text: name }, end: end + 1 };
   return { token: { kind: IDENT, text: name }, end };
 }
 
@@ -159,7 +182,11 @@ function foldRatios(tokens: readonly IToken[]): IToken[] {
   for (let at = 0; at < tokens.length; at++) {
     const top = tokens[at];
     const bottom = tokens[at + 2];
-    if (isNumberToken(top) && isPunct(tokens[at + 1], SLASH) && isNumberToken(bottom)) {
+    if (
+      isNumberToken(top) &&
+      isPunct(tokens[at + 1], SLASH) &&
+      isNumberToken(bottom)
+    ) {
       folded.push({ kind: RATIO, top: top.value, bottom: bottom.value });
       at += 2;
     } else if (top !== undefined) {

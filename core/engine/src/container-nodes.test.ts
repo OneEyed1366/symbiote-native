@@ -55,8 +55,19 @@ beforeEach(() => {
   installRecordingFabric();
   registerRules(
     [
-      { tokens: ['card'], specificity: [0, 1, 0], order: 0, style: { padding: 4 } },
-      { tokens: ['card'], specificity: [0, 1, 0], order: 1, style: { padding: 16 }, cond: 0 },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 0,
+        style: { padding: 4 },
+      },
+      {
+        tokens: ['card'],
+        specificity: [0, 1, 0],
+        order: 1,
+        style: { padding: 16 },
+        cond: 0,
+      },
     ],
     [['@', null, ['>=', 'width', 400]]],
   );
@@ -88,7 +99,10 @@ describe('the container variants a consumer ships to the host', () => {
     routeProp(card, 'class', 'card');
 
     expect(shippedEnvelopes()).toEqual([
-      JSON.stringify([[['@', null, ['>=', 'width', 400]]], [1, { padding: 16 }]]),
+      JSON.stringify([
+        [['@', null, ['>=', 'width', 400]]],
+        [1, { padding: 16 }],
+      ]),
     ]);
   });
 
@@ -113,7 +127,10 @@ describe('the container variants a consumer ships to the host', () => {
     routeProp(card, 'class', 'unruled');
 
     expect(shippedEnvelopes()).toEqual([
-      JSON.stringify([[['@', null, ['>=', 'width', 400]]], [1, { padding: 16 }]]),
+      JSON.stringify([
+        [['@', null, ['>=', 'width', 400]]],
+        [1, { padding: 16 }],
+      ]),
       null,
     ]);
   });
@@ -200,7 +217,9 @@ describe('a node answering to a container', () => {
   it('still hands the layout event to the listener of the app', () => {
     const { container } = mountCard({ containerType: 'size' });
     const seen: unknown[] = [];
-    routeProp(container, 'onLayout', (event: ISymbioteEvent) => seen.push(event.nativeEvent));
+    routeProp(container, 'onLayout', (event: ISymbioteEvent) =>
+      seen.push(event.nativeEvent),
+    );
 
     layOut(container, 500);
 

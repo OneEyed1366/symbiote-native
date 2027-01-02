@@ -71,19 +71,37 @@ describe('the tuple tree of a query list', () => {
     ['((min-width: 600px))', ['>=', 'width', 600]],
     ['(width)', ['>', 'width', 0]],
     ['(orientation)', ['&', []]],
-    ['(prefers-reduced-motion)', ['!', ['=', 'prefers-reduced-motion', 'no-preference']]],
+    [
+      '(prefers-reduced-motion)',
+      ['!', ['=', 'prefers-reduced-motion', 'no-preference']],
+    ],
     ['(aspect-ratio: 59/80)', ['=', 'aspect-ratio', 59 / 80]],
     ['(min-aspect-ratio: 1 / 2)', ['>=', 'aspect-ratio', 0.5]],
     ['(max-aspect-ratio: 1/0)', ['<=', 'aspect-ratio', Number.MAX_VALUE]],
     ['(aspect-ratio >= 2)', ['>=', 'aspect-ratio', 2]],
-    ['(1/2 < aspect-ratio < 2/1)', ['&', [['>', 'aspect-ratio', 0.5], ['<', 'aspect-ratio', 2]]]],
+    [
+      '(1/2 < aspect-ratio < 2/1)',
+      [
+        '&',
+        [
+          ['>', 'aspect-ratio', 0.5],
+          ['<', 'aspect-ratio', 2],
+        ],
+      ],
+    ],
     ['(min-width: calc(10px + 10em))', ['>=', 'width', 170]],
     ['(width < max(10px, 10em))', ['<', 'width', 160]],
     ['(min-width: clamp(1px, 50em, 100px))', ['>=', 'width', 100]],
     ['(min-width: calc(min(10px, 20px) + (1em - 6px)))', ['>=', 'width', 20]],
     [
       '(calc(10px + 10em) < width < max(30px, 30em))',
-      ['&', [['>', 'width', 170], ['<', 'width', 480]]],
+      [
+        '&',
+        [
+          ['>', 'width', 170],
+          ['<', 'width', 480],
+        ],
+      ],
     ],
   ])('reads %j', (query, expected) => {
     expect(parseMediaQueryList(query).condition).toEqual(expected);
@@ -91,29 +109,53 @@ describe('the tuple tree of a query list', () => {
 
   it('joins `and` and `or` chains and a comma list', () => {
     expect(
-      parseMediaQueryList('(min-width: 600px) and (max-width: 900px)').condition,
-    ).toEqual(['&', [['>=', 'width', 600], ['<=', 'width', 900]]]);
+      parseMediaQueryList('(min-width: 600px) and (max-width: 900px)')
+        .condition,
+    ).toEqual([
+      '&',
+      [
+        ['>=', 'width', 600],
+        ['<=', 'width', 900],
+      ],
+    ]);
     expect(
-      parseMediaQueryList('(orientation: landscape) or (width > 900px)').condition,
-    ).toEqual(['|', [['=', 'orientation', 'landscape'], ['>', 'width', 900]]]);
-    expect(
-      parseMediaQueryList('(orientation: landscape), not (prefers-color-scheme: dark)')
+      parseMediaQueryList('(orientation: landscape) or (width > 900px)')
         .condition,
     ).toEqual([
       '|',
-      [['=', 'orientation', 'landscape'], ['!', ['=', 'prefers-color-scheme', 'dark']]],
+      [
+        ['=', 'orientation', 'landscape'],
+        ['>', 'width', 900],
+      ],
+    ]);
+    expect(
+      parseMediaQueryList(
+        '(orientation: landscape), not (prefers-color-scheme: dark)',
+      ).condition,
+    ).toEqual([
+      '|',
+      [
+        ['=', 'orientation', 'landscape'],
+        ['!', ['=', 'prefers-color-scheme', 'dark']],
+      ],
     ]);
   });
 
   it('reads an interval as two comparisons', () => {
     expect(parseMediaQueryList('(400px <= width <= 700px)').condition).toEqual([
       '&',
-      [['>=', 'width', 400], ['<=', 'width', 700]],
+      [
+        ['>=', 'width', 400],
+        ['<=', 'width', 700],
+      ],
     ]);
   });
 
   it('negates a query with `not`', () => {
-    expect(parseMediaQueryList('not screen').condition).toEqual(['!', ['&', []]]);
+    expect(parseMediaQueryList('not screen').condition).toEqual([
+      '!',
+      ['&', []],
+    ]);
     expect(parseMediaQueryList('not (width > 900px)').condition).toEqual([
       '!',
       ['>', 'width', 900],

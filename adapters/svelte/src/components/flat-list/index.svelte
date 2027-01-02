@@ -237,6 +237,8 @@
     onRefresh={props.onRefresh}
     refreshing={props.refreshing}
     progressViewOffset={props.progressViewOffset}
+    refreshControl={props.refreshControl}
+    renderScrollComponent={props.renderScrollComponent}
     onViewableItemsChanged={props.onViewableItemsChanged}
     viewabilityConfig={props.viewabilityConfig}
     viewabilityConfigCallbackPairs={props.viewabilityConfigCallbackPairs}
@@ -294,6 +296,8 @@
     onRefresh={props.onRefresh}
     refreshing={props.refreshing}
     progressViewOffset={props.progressViewOffset}
+    refreshControl={props.refreshControl}
+    renderScrollComponent={props.renderScrollComponent}
     onViewableItemsChanged={rowOnViewableItemsChanged}
     viewabilityConfig={props.viewabilityConfig}
     viewabilityConfigCallbackPairs={rowViewabilityPairs}

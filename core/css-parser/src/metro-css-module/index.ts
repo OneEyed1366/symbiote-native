@@ -250,5 +250,8 @@ function registrationLines(compiled: IRegistrations): string[] {
     imported.push('registerProperties');
     calls.push(propertiesCall(properties, conditions));
   }
-  return [`import { ${imported.join(', ')} } from '@symbiote-native/engine';`, ...calls];
+  return [
+    `import { ${imported.join(', ')} } from '@symbiote-native/engine';`,
+    ...calls,
+  ];
 }

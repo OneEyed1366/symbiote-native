@@ -1,20 +1,18 @@
-// PlatformColor / DynamicColorIOS: opaque colors native resolves. Constructors are per platform
-// because the shapes differ: iOS reads { semantic } / { dynamic } (PlatformColorParser.mm),
-// Android only { resource_paths } (ColorPropConverter). The C++ seam forwards the object as-is.
+// Opaque colors native resolves, built per platform: iOS reads `semantic` and `dynamic`
+// (`PlatformColorParser.mm`), Android only `resource_paths` (`ColorPropConverter`)
+// The C++ seam forwards the object as it is
 
-// A light/dark/contrast branch accepts any color the processor understands: a
-// CSS string, a platform int, or another opaque color.
-export interface IDynamicColorIOSTuple {
+// A light, dark or contrast branch takes any color the processor understands
+export type IDynamicColorIOSTuple = {
   light: IColorValue;
   dark: IColorValue;
   highContrastLight?: IColorValue;
   highContrastDark?: IColorValue;
-}
+};
 
-// An opaque color the native side resolves: `semantic` names iOS colors ('systemBlue'),
-// `resource_paths` names Android resources ('?android:attr/textColor'), `dynamic` carries an
-// iOS appearance-aware tuple. Exactly one branch is populated per value.
-export interface IOpaqueColorValue {
+// An opaque color the native side resolves, exactly one branch is set per value
+// `semantic` names iOS colors, `resource_paths` Android resources, `dynamic` an appearance tuple
+export type IOpaqueColorValue = {
   readonly semantic?: readonly string[];
   readonly resource_paths?: readonly string[];
   readonly dynamic?: {
@@ -23,16 +21,13 @@ export interface IOpaqueColorValue {
     readonly highContrastLight?: IColorValue;
     readonly highContrastDark?: IColorValue;
   };
-}
+};
 
-// What a color-valued style prop accepts: a CSS string, a platform int, or an opaque platform
-// color. The number belongs here for the same reason RN's own processColor takes one - it is the
-// APP AUTHOR's literal (`color: 0xff0000ff`), which still needs the range check and the
-// 0xrrggbbaa -> 0xaarrggbb rotation before Fabric reads it.
+// What a color prop accepts: a CSS string, a platform int or an opaque color
+// A number is the author's literal (`0xff0000ff`), so it still needs the 0xaarrggbb rotation
 export type IColorValue = string | number | IOpaqueColorValue;
 
-// True for the opaque objects above: the color seam uses this to route them
-// through the platform processor alongside CSS-string colors.
+// The opaque objects above, which the color seam routes through the processor like CSS strings
 export function isOpaqueColorValue(value: unknown): value is IOpaqueColorValue {
   return (
     typeof value === 'object' &&
@@ -41,37 +36,27 @@ export function isOpaqueColorValue(value: unknown): value is IOpaqueColorValue {
   );
 }
 
-// Color props must reach Fabric as platform ints, not CSS strings. Fabric's C++ color
-// parser silently drops strings. The actual conversion (processColor) is RN-platform-specific,
-// so it is injected here rather than imported, keeping shared free of a react-native dependency
-// (and the headless harness working). This module is the sole owner of "run a value through the
-// platform color processor" - every color-touching consumer (commit's fabricProps,
-// process-box-shadow, process-filter, process-background-image, StatusBar android) imports
-// processColor/isProcessableColor from here, never from commit.ts.
-let colorProcessor: (value: IColorValue) => unknown = value => value;
+// What the processor hands back: `undefined` for a rejected color, the input when none is wired
+export type IProcessedColorValue = IColorValue | undefined;
+
+// Fabric drops CSS-string colors, so a color reaches it as a platform int
+// The processor is injected, since the conversion is RN-specific and shared stays free of it
+let colorProcessor: (value: IColorValue) => IProcessedColorValue = value =>
+  value;
 
 export function setColorProcessor(
-  process: (value: IColorValue) => unknown,
+  process: (value: IColorValue) => IProcessedColorValue,
 ): void {
   colorProcessor = process;
 }
 
-// Public mirror of RN's processColor: run a color through the injected platform processor (the
-// canary wires RN's own). Off a real host it resolves CSS strings and opaque PlatformColor
-// objects to the platform ints Fabric expects; headless (no processor wired) it is the identity,
-// so smokes see the input unchanged.
-export function processColor(color: IColorValue): unknown {
-  return colorProcessor(color);
+// Mirror of RN's `processColor`, running a color through the injected processor
+export function processColor(color?: IColorValue | null): IProcessedColorValue {
+  return color == null ? undefined : colorProcessor(color);
 }
 
-// A color-keyed value the platform processor must convert before Fabric: a CSS string, a numeric
-// literal, or an opaque PlatformColor / DynamicColorIOS object. `undefined` is left untouched.
-//
-// A number used to be excluded here on the reasoning that it was "already a resolved platform
-// int". Nothing in the pipeline produces one: the CSS parser emits hex STRINGS, and fabricProps
-// builds a fresh payload object instead of writing the resolved value back into node.props, so a
-// number reaching this guard is always the author's own literal. Excluding it committed
-// `color: 0xff0000ff` (opaque red, rrggbbaa) unrotated, and native reads that as aarrggbb: blue.
+// A color the processor must convert before Fabric, `undefined` is left alone
+// A number is the author's literal (the CSS parser emits hex strings), so it needs rotating too
 export function isProcessableColor(value: unknown): value is IColorValue {
   return (
     typeof value === 'string' ||

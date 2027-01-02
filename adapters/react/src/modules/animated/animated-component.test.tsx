@@ -3,7 +3,7 @@
 // through a scoped commit. The per-frame path under test is
 // value.setValue -> flushValue -> AnimatedProps.update() -> setNativeProps. No simulator.
 
-import { type ReactElement } from 'react';
+import { type ComponentType, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mount, unmount, Animated } from '@symbiote-native/react';
 import {
@@ -64,5 +64,38 @@ describe('Animated component bridge', () => {
     progress.setValue(0.5);
     await Promise.resolve();
     expect(appView().payload.opacity).toBe(0.5);
+  });
+
+  it('accepts event props both as callbacks and animated values', () => {
+    type IDetectorProps = { onGesture?: (event: { state: number }) => void };
+    function Detector(_props: IDetectorProps): ReactElement {
+      return <view />;
+    }
+
+    const AnimatedDetector = Animated.createAnimatedComponent(Detector);
+    const detector: ComponentType<IDetectorProps> = AnimatedDetector;
+    const animatedEvent = (
+      <AnimatedDetector onGesture={new Animated.Value(0)} />
+    );
+    expect(detector).toBe(AnimatedDetector);
+    expect(animatedEvent.props.onGesture).toBeInstanceOf(Animated.Value);
+  });
+
+  it('preserves the wrapped component prop type', () => {
+    type ISampleProps = {
+      label: string;
+      style?: { opacity?: number };
+    };
+    function Sample({ label, style }: ISampleProps): ReactElement {
+      return (
+        <view style={style}>
+          <text>{label}</text>
+        </view>
+      );
+    }
+
+    const AnimatedSample: ComponentType<ISampleProps> =
+      Animated.createAnimatedComponent(Sample);
+    expect(AnimatedSample.displayName).toBe('Animated(Sample)');
   });
 });

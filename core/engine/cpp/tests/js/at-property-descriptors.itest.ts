@@ -135,7 +135,11 @@ const APPLIED: readonly IApplied[] = [
   ['<time>', '1000ms', '1s'],
   ['<transform-function>', 'rotateX(0deg)', 'rotateX(0deg)'],
   ['<transform-list>', 'rotateX(0deg)', 'rotateX(0deg)'],
-  ['<transform-list>', 'rotateX(0deg) translateX(10px)', 'rotateX(0deg) translateX(10px)'],
+  [
+    '<transform-list>',
+    'rotateX(0deg) translateX(10px)',
+    'rotateX(0deg) translateX(10px)',
+  ],
   ['<url>', 'url("http://a/")', 'url("http://a/")'],
   ['<string>', "'foo bar'", '"foo bar"'],
   ['<string>', " 'foo bar' ", '"foo bar"'],

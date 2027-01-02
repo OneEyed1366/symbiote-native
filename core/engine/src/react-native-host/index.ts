@@ -177,9 +177,6 @@ export const requireNativeComponent: IReactNative['requireNativeComponent'] = (
 export const codegenNativeComponent: IReactNative['codegenNativeComponent'] = (
   ...args
 ) => callMember('codegenNativeComponent', args);
-export const codegenNativeCommands: IReactNative['codegenNativeCommands'] = (
-  ...args
-) => callMember('codegenNativeCommands', args);
 export const registerCallableModule: IReactNative['registerCallableModule'] = (
   ...args
 ) => callMember('registerCallableModule', args);

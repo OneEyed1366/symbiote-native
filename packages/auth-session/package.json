@@ -164,6 +164,8 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@vue/runtime-core": "catalog:",
+    "expo-auth-session": "catalog:",
+    "expo-modules-core": "catalog:",
     "react": "catalog:",
     "solid-js": "catalog:",
     "svelte": "catalog:",

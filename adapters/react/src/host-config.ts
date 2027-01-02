@@ -15,6 +15,8 @@ import {
   setNodeHidden,
   setText,
   SymbioteSurface,
+  toPublicInstance,
+  type IHostInstance,
   type ISymbioteNode,
 } from '@symbiote-native/engine';
 import {
@@ -22,7 +24,6 @@ import {
   DiscreteEventPriority,
   NoEventPriority,
 } from './reconciler-constants';
-import { toPublicInstance, type IHostInstance } from './host-instance';
 // Intrinsic JSX type to Fabric component name: the table and resolver live once in
 // `@symbiote-native/components`, Metro-split by filename, so no adapter's names drift
 // Adding a primitive is one entry per name table there plus its thin component in `components.ts`

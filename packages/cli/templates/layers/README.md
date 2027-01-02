@@ -93,3 +93,5 @@ failures across unrelated fragments that pinned different literals for the same 
 
 Third-party dependencies (`react`, `react-native`, `vue`, `svelte`, `solid-js`, `@angular/*`,
 `expo`, ...) stay pinned as before. Only the `@symbiote-native/*` scope moved to `latest`.
+
+Native package layers: `datetimepicker`, `lottie`, `pager-view`, `picker`, `safe-area-context`, `svg`, `vector-icons`, `webview`. Each adds its native proxy dependency without Expo modules.

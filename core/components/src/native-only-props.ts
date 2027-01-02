@@ -27,6 +27,7 @@ export type IScrollViewNativeOnlyProps = {
   automaticallyAdjustContentInsets?: boolean;
   automaticallyAdjustsScrollIndicatorInsets?: boolean;
   canCancelContentTouches?: boolean;
+  disableScrollViewPanResponder?: boolean;
   scrollToOverflowEnabled?: boolean;
   scrollsToTop?: boolean;
   scrollsChildToFocus?: boolean;

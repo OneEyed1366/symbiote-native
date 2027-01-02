@@ -9,7 +9,6 @@
     LIST_SEGMENT_KIND,
     buildListHandle,
     buildListReducerInputs,
-    buildListScrollProps,
     buildScrollViewHandle,
     buildViewabilityPairs,
     clearTimers,
@@ -41,6 +40,8 @@
     type IVirtualizedListProps as IProps,
   } from './virtualized-list-props';
   import {
+    buildOuterBag,
+    buildScrollComponentProps,
     itemComponentOf,
     refreshControlPropsOf,
     resolveListProps,
@@ -49,6 +50,7 @@
     getVirtualizedListScope,
     setVirtualizedListScope,
   } from './nested-scope';
+  import { createAttachmentKey } from 'svelte/attachments';
   import { createSeparatorOverrides } from './separator-overrides';
   import { captureHost, forwardAttachments } from '../../runes/attachments';
 
@@ -266,24 +268,14 @@
   });
 
   const hasHeader = $derived(props.header !== undefined);
-  // One prop (`p={bag}`) lands on the host tag, the bag is built field by field
+  // Bag builders live in `list-props.ts` so this component stays focused on lifecycle and markup
   const outerBag = $derived(
-    buildListScrollProps(
-      {
-        ...narrowed,
-        total: metrics.total,
-        hasHeader,
-        commandedOffset,
-        onScroll: handlers.onScroll,
-        onScrollBeginDrag: handlers.onScrollBeginDrag,
-        onScrollEndDrag: handlers.onScrollEndDrag,
-        onMomentumScrollBegin: handlers.onMomentumScrollBegin,
-        onMomentumScrollEnd: handlers.onMomentumScrollEnd,
-        onContentSizeChange: handlers.onContentSizeChange,
-        onLayout: handlers.onViewportLayout,
-      },
-      { ...pickAccessibilityProps(props), class: narrowed.class },
-    ),
+    buildOuterBag(narrowed, handlers, {
+      total: metrics.total,
+      hasHeader,
+      commandedOffset,
+      accessibility: pickAccessibilityProps(props),
+    }),
   );
   // The list above scrolls, so RN renders a `View` with no content container
   const nestedBag = $derived({
@@ -294,6 +286,20 @@
   });
 
   const refreshControlProps = $derived(refreshControlPropsOf(narrowed));
+  const captureKey = createAttachmentKey();
+  const scrollComponentProps = $derived(
+    buildScrollComponentProps({
+      outerBag,
+      horizontal: narrowed.horizontal,
+      explicitRefresh: props.refreshControl,
+      hasGeneratedRefresh: refreshControlProps !== undefined,
+      generatedRefresh: generatedRefreshControl,
+      children: listBody,
+      captureKey,
+      captureHost: captureHostNode,
+      sourceProps: props,
+    }),
+  );
   // One keyed walk over spacers and cells, a cell moving between regions keeps its instance
   const windowPlan = $derived.by(() => {
     void separatorVersion;
@@ -404,9 +410,17 @@
   {/if}
 {/snippet}
 
+{#snippet generatedRefreshControl()}
+  {#if refreshControlProps !== undefined}
+    <refresh-control p={refreshControlProps} />
+  {/if}
+{/snippet}
+
 {#snippet scrollBody()}
   <!-- RefreshControl is an ordinary child, the behavior claims it on both platforms -->
-  {#if refreshControlProps !== undefined}
+  {#if props.refreshControl}
+    {@render props.refreshControl()}
+  {:else if refreshControlProps !== undefined}
     <refresh-control p={refreshControlProps} />
   {/if}
   {@render listBody()}
@@ -416,6 +430,8 @@
   <view p={nestedBag} {@attach captureHostNode} {@attach forwardToHost}>
     {@render listBody()}
   </view>
+{:else if props.renderScrollComponent}
+  {@render props.renderScrollComponent(scrollComponentProps)}
 {:else if narrowed.horizontal}
   <horizontal-scroll-view p={outerBag} {@attach captureHostNode} {@attach forwardToHost}>
     {@render scrollBody()}

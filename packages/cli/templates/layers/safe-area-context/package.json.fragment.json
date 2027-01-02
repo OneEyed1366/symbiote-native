@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@symbiote-native/safe-area-context": "latest"
+  }
+}

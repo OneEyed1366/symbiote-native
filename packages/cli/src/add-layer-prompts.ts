@@ -1,4 +1,9 @@
 import * as clack from '@clack/prompts';
+import {
+  NATIVE_PACKAGE_LAYERS,
+  isNativePackageLayerName,
+  type INativePackageLayerName,
+} from './native-package-layers.js';
 import { CORE_LAYERS, type ICoreLayerFlag } from './core-layers.js';
 import { CliUsageError } from './errors.js';
 import {
@@ -26,12 +31,18 @@ export async function resolveAddOverwrite(
 // `expoPackages` is optional, so a caller that only knows the hand-named layers keeps compiling
 export type IAddLayerFlags = Record<ICoreLayerFlag, boolean> & {
   expoPackages?: ReadonlySet<IExpoPackageLayerName>;
+  nativePackages?: ReadonlySet<INativePackageLayerName>;
 };
 
 // `satisfies`, not an annotation, so the array stays checked against `IAddLayerName`
 // without widening every element's `value` to it
 const ADD_LAYER_OPTIONS = [
   ...CORE_LAYERS.map(({ value, label, hint }) => ({ value, label, hint })),
+  ...NATIVE_PACKAGE_LAYERS.map(layer => ({
+    value: layer.id,
+    label: layer.label,
+    hint: layer.symbiotePackage,
+  })),
   ...EXPO_PACKAGE_LAYERS.map(layer => ({
     value: layer.id,
     label: layer.label,
@@ -58,6 +69,7 @@ export function explicitLayersFromFlags(
   return [
     ...CORE_LAYERS.filter(layer => flags[layer.flag]).map(layer => layer.value),
     ...(flags.expoPackages ?? []),
+    ...(flags.nativePackages ?? []),
   ];
 }
 
@@ -77,7 +89,12 @@ export function buildAddLayerOptions(alreadyAdded: ReadonlySet<IAddLayerName>) {
   });
   return {
     'Core layers': withDisabledState.filter(
-      option => !isExpoPackageLayerName(option.value),
+      option =>
+        !isExpoPackageLayerName(option.value) &&
+        !isNativePackageLayerName(option.value),
+    ),
+    'Native packages': withDisabledState.filter(option =>
+      isNativePackageLayerName(option.value),
     ),
     'Expo packages': withDisabledState.filter(option =>
       isExpoPackageLayerName(option.value),
@@ -130,7 +147,7 @@ export async function resolveAddLayers(
     throw new CliUsageError(
       'No layer flags given and not running in an interactive terminal — pass at least one of ' +
         '--navigation/--expo-modules/--testing/--splash-screen/--slider/--reanimated, or an ' +
-        'Expo-package flag such as --battery/--sensors.',
+        'package flag such as --webview or --battery.',
     );
   }
 

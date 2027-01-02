@@ -20,10 +20,12 @@ import {
   useEffect,
   useRef,
   type ComponentType,
+  type FunctionComponent,
   type ReactElement,
   type Ref,
 } from 'react';
 import {
+  type AnimatedNode,
   createAnimatedLeafLifecycle,
   isSymbioteNode,
   type IAnimatedLeafLifecycle,
@@ -36,13 +38,18 @@ import {
 // A ref can be a function or a `.current` object; assign through both forms without
 // casting so a forwarded ref from the caller still receives the instance. Framework-
 // ref-specific, so it stays per-adapter (the rest of the wrap helpers are shared).
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
-  if (ref === undefined || ref === null) return;
+function isRefObject(value: unknown): value is { current: unknown } {
+  return typeof value === 'object' && value !== null && 'current' in value;
+}
+
+function assignRef(ref: unknown, value: unknown): void {
   if (typeof ref === 'function') {
     ref(value);
     return;
   }
-  ref.current = value;
+  if (isRefObject(ref)) {
+    ref.current = value;
+  }
 }
 
 export type IAnimatedComponentProps = {
@@ -54,7 +61,11 @@ export type IAnimatedComponentProps = {
 // Base components carry their own concrete prop shape (View wants ViewStyle, etc.).
 // We stay generic over that P so reduced props type-check against the base, while
 // presenting an open animated-friendly surface (IAnimatedComponentProps) to callers.
-type IAnimatableProps = { style?: unknown; children?: unknown };
+type IAnimatableProps = object;
+
+export type IWithAnimatedProps<P> = {
+  [K in keyof P]: K extends 'key' | 'ref' ? P[K] : P[K] | AnimatedNode;
+};
 
 // The base may be a COMPONENT or an intrinsic TAG: `View`/`Text` are tags themselves (a
 // capitalized export whose value is `'symbiote-view'`), so `createAnimatedComponent(View)` hands
@@ -69,15 +80,14 @@ function baseNameOf<P extends IAnimatableProps>(
   return base.displayName ?? base.name ?? 'Anonymous';
 }
 
-export function createAnimatedComponent<P extends IAnimatableProps>(
-  Component: IAnimatableBase<P>,
-): ComponentType<IAnimatedComponentProps> {
-  function AnimatedComponent(props: IAnimatedComponentProps): ReactElement {
-    const {
-      ref: forwardedRef,
-      passthroughAnimatedPropExplicitValues: passthrough,
-      ...rest
-    } = props;
+export function createAnimatedComponent<
+  P extends IAnimatableProps = IAnimatedComponentProps,
+>(Component: IAnimatableBase<P>): FunctionComponent<IWithAnimatedProps<P>> {
+  function AnimatedComponent(props: IWithAnimatedProps<P>): ReactElement {
+    const rest: Record<string, unknown> = { ...props };
+    const passthrough = rest.passthroughAnimatedPropExplicitValues;
+    delete rest.ref;
+    delete rest.passthroughAnimatedPropExplicitValues;
     // Native driving is opt-in per the passthrough prop AND requires a real native module;
     // headless / unsupported hosts keep the JS flush path (and the existing JS smokes green).
     const wantsNative = passthrough != null && isNativeAnimatedAvailable();
@@ -108,6 +118,7 @@ export function createAnimatedComponent<P extends IAnimatableProps>(
 
     // Стабильный ref, как у RN: пока `ref` приложения тот же, он не отцепляется и не цепляется
     // заново на каждый рендер. Приложению уходит исходный instance, а узлу для привязки - host node
+    const forwardedRef = 'ref' in props ? props.ref : undefined;
     const captureRef = useCallback(
       (instance: unknown): void => {
         nodeRef.current = resolveHostNode(instance);

@@ -46,7 +46,12 @@ function fresh(): void {
 }
 
 function color(inherits: boolean): void {
-  registerProperty({ name: '--a', syntax: '<color>', inherits, initialValue: 'lightgreen' });
+  registerProperty({
+    name: '--a',
+    syntax: '<color>',
+    inherits,
+    initialValue: 'lightgreen',
+  });
 }
 
 describe('a CSS-wide keyword on an unregistered custom property', () => {
@@ -137,8 +142,18 @@ describe('a CSS-wide keyword on a registered custom property', () => {
 
   it('reverts an inherited length to the parent and a plain one to the initial value', () => {
     fresh();
-    registerProperty({ name: '--inherited', syntax: '<length>', inherits: true, initialValue: '0px' });
-    registerProperty({ name: '--plain', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--inherited',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
+    registerProperty({
+      name: '--plain',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     const parent = view({ '--inherited': '10px', '--plain': '10px' });
     const child = view({ '--inherited': 'revert', '--plain': 'revert' });
     appendChild(parent, child);

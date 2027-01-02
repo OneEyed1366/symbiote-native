@@ -54,7 +54,9 @@ export function internConditions(
     conditions.push(condition);
     idByText.set(text, id);
     if (usesContainer(condition)) containerIds.add(id);
-    truth.push(environment !== undefined && evaluateMedia(condition, environment));
+    truth.push(
+      environment !== undefined && evaluateMedia(condition, environment),
+    );
     return id;
   });
 }
@@ -81,7 +83,10 @@ export function updateEnvironment(next: IMediaEnvironment): number[] {
 
 // Without an environment nothing holds, so a conditional rule stays off
 // A container condition is read per node, through the lookup of the container that node answers to
-export function holdsCondition(id: number, containerOf?: IContainerLookup): boolean {
+export function holdsCondition(
+  id: number,
+  containerOf?: IContainerLookup,
+): boolean {
   if (!containerIds.has(id)) return truth[id] === true;
   const condition = conditions[id];
   return (
@@ -122,11 +127,14 @@ export function trackDependents(key: string, deps: ReadonlySet<number>): void {
 
 /** Forgets what a class string read, so the two tables stay as small as the caches they serve */
 export function untrackDependents(key: string): void {
-  for (const id of idsByKey.get(key) ?? []) keysByCondition.get(id)?.delete(key);
+  for (const id of idsByKey.get(key) ?? [])
+    keysByCondition.get(id)?.delete(key);
   idsByKey.delete(key);
 }
 
-export function conditionIdsOfKey(key: string): ReadonlySet<number> | undefined {
+export function conditionIdsOfKey(
+  key: string,
+): ReadonlySet<number> | undefined {
   return idsByKey.get(key);
 }
 

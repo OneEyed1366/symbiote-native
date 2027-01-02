@@ -35,6 +35,7 @@ import {
 } from './element-props';
 import { isWhitespaceOnly } from './formatting-whitespace';
 import { HostFragment } from './host-fragment';
+import { configureHostRange } from './host-range';
 import { discoverStyleCacheKey } from './style-cache';
 
 type IParent = ISymbioteNode | HostFragment;
@@ -226,6 +227,7 @@ function siblingAfter(node: ISymbioteNode): ISymbioteNode | null {
   return nextSiblingOf(node) ?? null;
 }
 
+configureHostRange({ sibling: siblingAfter, parent: parentInSvelte });
 export default createRenderer<{
   fragment: HostFragment;
   element: ISymbioteNode;
@@ -234,6 +236,7 @@ export default createRenderer<{
 }>({
   createFragment: () => new HostFragment(),
   createElement(name: string) {
+    if (name === 'symbiote-range-anchor') return createAnchor();
     const descriptor = descriptorFor(name);
     // Тег третьим аргументом: по нему ищется поведение хоста, заданное на тег
     const node = createElement(descriptor.component, descriptor.isText, name);

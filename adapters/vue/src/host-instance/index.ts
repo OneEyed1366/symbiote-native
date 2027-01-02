@@ -22,6 +22,9 @@ import {
 // engine so a call site reads in parity with the React adapter's IHostInstance.
 export type { IHostInstance } from '@symbiote-native/engine';
 
+// Vue types a function ref `Element | ComponentPublicInstance | null`, this guard narrows it
+export { hostInstance } from '@symbiote-native/engine';
+
 export function findNodeHandle(componentOrHandle: unknown): number | null {
   const candidate = isRef(componentOrHandle)
     ? componentOrHandle.value

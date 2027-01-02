@@ -5,14 +5,33 @@
 import { getComputedVariable, registerProperty } from '@symbiote-native/engine';
 
 import { describe, expect, it, report } from './harness';
-import { freshRegistry, mountPair, mountTree, registerLength, view } from './registered-property-fixtures';
+import {
+  freshRegistry,
+  mountPair,
+  mountTree,
+  registerLength,
+  view,
+} from './registered-property-fixtures';
 
 describe('an invalid value at computed-value time, as in wpt', () => {
   it('leaves a universal syntax with the guaranteed-invalid value for an undefined reference', () => {
     freshRegistry();
-    registerProperty({ name: '--p1', syntax: '*', inherits: true, initialValue: '0px' });
-    registerProperty({ name: '--p2', syntax: '*', inherits: false, initialValue: '0px' });
-    const inherited = mountPair({ '--p1': '42px' }, { '--p1': 'var(--undefined)' });
+    registerProperty({
+      name: '--p1',
+      syntax: '*',
+      inherits: true,
+      initialValue: '0px',
+    });
+    registerProperty({
+      name: '--p2',
+      syntax: '*',
+      inherits: false,
+      initialValue: '0px',
+    });
+    const inherited = mountPair(
+      { '--p1': '42px' },
+      { '--p1': 'var(--undefined)' },
+    );
 
     expect(getComputedVariable(inherited.inner, '--p1')).toBe('');
 
@@ -27,7 +46,11 @@ describe('an invalid value at computed-value time, as in wpt', () => {
     registerLength('--p4', '0px', false);
     const { inner } = mountPair(
       { '--p3': '42px', '--p4': '42px' },
-      { '--incompatible': 'nolength', '--p3': 'var(--undefined)', '--p4': 'var(--undefined)' },
+      {
+        '--incompatible': 'nolength',
+        '--p3': 'var(--undefined)',
+        '--p4': 'var(--undefined)',
+      },
     );
 
     expect(getComputedVariable(inner, '--p3')).toBe('42px');
@@ -40,7 +63,11 @@ describe('an invalid value at computed-value time, as in wpt', () => {
     registerLength('--p6', '0px', false);
     const { inner } = mountPair(
       { '--p5': '42px', '--p6': '42px' },
-      { '--incompatible': 'nolength', '--p5': 'var(--incompatible)', '--p6': 'var(--incompatible)' },
+      {
+        '--incompatible': 'nolength',
+        '--p5': 'var(--incompatible)',
+        '--p6': 'var(--incompatible)',
+      },
     );
 
     expect(getComputedVariable(inner, '--p5')).toBe('42px');

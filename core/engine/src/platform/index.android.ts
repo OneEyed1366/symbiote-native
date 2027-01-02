@@ -6,8 +6,8 @@
 
 import {
   createConstantsResolver,
+  createSelect,
   gatedIsTesting,
-  type IPlatformSelectSpec,
   type IPlatformStatic,
 } from './shared';
 
@@ -29,7 +29,7 @@ const UNKNOWN_API_LEVEL = 0;
 
 // The shape of PlatformConstants.getConstants() on Android (mirrors the RN spec). The
 // device-info fields (Brand/Model/etc.) are carried verbatim from native.
-export interface IPlatformConstantsAndroid {
+export type IPlatformConstantsAndroid = {
   isTesting: boolean;
   isDisableAnimations?: boolean;
   reactNativeVersion: {
@@ -47,7 +47,7 @@ export interface IPlatformConstantsAndroid {
   uiMode: string;
   Brand: string;
   Manufacturer: string;
-}
+};
 
 function isPlatformConstantsAndroid(
   value: unknown,
@@ -98,9 +98,5 @@ export const Platform: IPlatformStatic<IPlatformConstantsAndroid> = {
   },
 
   // RN's exact Android precedence: android -> native -> default.
-  select<T>(spec: IPlatformSelectSpec<T>): T | undefined {
-    if ('android' in spec) return spec.android;
-    if ('native' in spec) return spec.native;
-    return spec.default;
-  },
+  select: createSelect(OS_ANDROID),
 };

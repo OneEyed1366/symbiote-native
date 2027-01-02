@@ -1,9 +1,6 @@
-// `IVirtualizedListProps`'s canonical home. Per CLAUDE.md's
-// <prop_types_split_agnostic_vs_per_adapter>: the cell renderer (`item`) is a Svelte Snippet —
-// a framework element, not an agnostic value — so this type is INHERENTLY per-adapter, never
-// shared verbatim from @symbiote-native/components (mirrors React's `renderItem` / Vue's `#item`
-// scoped slot, each declared separately for the same reason). The windowing STATE/logic
-// (reduceList, buildListPlan, …) is shared verbatim; only this prop surface is hand-declared.
+// Per-adapter because `item` is a Svelte `Snippet`, not an agnostic value
+// Windowing state (`reduceList`, `buildListPlan`) is shared from `@symbiote-native/components`
+// Mirrors React's `renderItem` and Vue's `#item` scoped slot
 //
 // Snippet props are Svelte's idiomatic render-prop mechanism (closest cousin to React's
 // renderItem-as-a-prop, unlike Vue's scoped-slot form) — `item`/`separator`/`header`/`footer`/
@@ -37,6 +34,13 @@ export type ICellRendererProps<ItemT> = ICellRendererBaseProps<ItemT> & {
   children: Snippet;
 };
 
+// What a `renderScrollComponent` snippet receives from `VirtualizedList`
+export type IScrollComponentProps = Record<string, unknown> & {
+  horizontal?: boolean;
+  refreshControl?: Snippet | null;
+  children: Snippet;
+};
+
 // What an `item` snippet and a `listItemComponent` are both handed
 export type IListItemInfo<ItemT> = {
   item: ItemT;
@@ -67,24 +71,22 @@ export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
     ) => { length: number; offset: number; index: number };
     horizontal?: boolean;
     inverted?: boolean;
-    // Opaque marker prop kept for RN-surface parity: reading it inside a $derived.by already forces
-    // that derived to re-run when it changes, so — unlike React/Vue, which need no wiring beyond
-    // reading it as a render dependency — Svelte's fine-grained reactivity makes this a genuine no-op
-    // UNLESS the caller's own closures read external state the compiler cannot see. Voided in the
-    // component; kept in the prop surface for RN/React/Vue parity.
+    // Opaque marker prop kept for RN parity; reading it inside `$derived.by` re-runs the derived
+    // Voided in the component when callers' closures read external state outside compiler tracking
     extraData?: unknown;
     onEndReached?: (info: { distanceFromEnd: number }) => void;
     onEndReachedThreshold?: number;
     onStartReached?: (info: { distanceFromStart: number }) => void;
     onStartReachedThreshold?: number;
-    // Pull-to-refresh. When onRefresh is set, the real RefreshControl (adapters/svelte/src/
-    // components/RefreshControl.svelte) is attached to the raw scroll intrinsics this file hand-
-    // authors — see index.svelte's header comment for the sibling(iOS)/wrap(Android) wiring, the
-    // same shape ScrollView's own RefreshControl attachment uses. refreshing defaults to false when
-    // nullish, mirroring RN.
+    // Pull-to-refresh; when `onRefresh` is set, a `refresh-control` attaches to the scroll tag
+    // `refreshing` defaults to `false` when nullish, mirroring RN
     onRefresh?: () => void;
     refreshing?: boolean | null;
     progressViewOffset?: number;
+    // Explicit refresh control snippet, wins over the one generated from `onRefresh`
+    refreshControl?: Snippet | null;
+    // Custom scroll host snippet, receives reactive scroll props, `refreshControl`, and `children`
+    renderScrollComponent?: Snippet<[IScrollComponentProps]>;
     onViewableItemsChanged?: (info: IViewableItemsChangedInfo<ItemT>) => void;
     viewabilityConfig?: IViewabilityConfig;
     viewabilityConfigCallbackPairs?: IViewabilityConfigCallbackPair<ItemT>[];
@@ -100,10 +102,8 @@ export type IVirtualizedListProps<ItemT> = IAccessibilityProps &
     windowSize?: number;
     // Mounts every cell from the top and paints no spacer, the window only grows toward the end
     disableVirtualization?: boolean;
-    // Data indices (into the item stream) that should stick to the top. Unlike ScrollView.svelte
-    // (which only ever sees an opaque children Snippet, see scroll-view-props.ts's KNOWN GAP), this
-    // component walks an indexable cell list, so it wraps each flagged windowed cell in
-    // `sticky-header` tag itself — see index.svelte's sticky wiring.
+    // Data indices that stick to the top
+    // This component wraps each flagged windowed cell in a `sticky-header` tag itself
     stickyHeaderIndices?: number[];
     maintainVisibleContentPosition?: {
       minIndexForVisible: number;

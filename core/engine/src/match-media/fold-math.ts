@@ -23,14 +23,20 @@ const MINUS = '-';
 type ICursor = { readonly tokens: readonly IToken[]; at: number };
 
 // What each function makes of its arguments, `undefined` for a wrong count
-const COMBINERS: ReadonlyMap<string, (values: readonly number[]) => number | undefined> = new Map([
+const COMBINERS: ReadonlyMap<
+  string,
+  (values: readonly number[]) => number | undefined
+> = new Map([
   ['calc', values => (values.length === 1 ? values[0] : undefined)],
   ['min', values => Math.min(...values)],
   ['max', values => Math.max(...values)],
   [
     'clamp',
     ([low, preferred, high, ...extra]) =>
-      low === undefined || preferred === undefined || high === undefined || extra.length > 0
+      low === undefined ||
+      preferred === undefined ||
+      high === undefined ||
+      extra.length > 0
         ? undefined
         : Math.min(high, Math.max(low, preferred)),
   ],
@@ -60,10 +66,17 @@ function operandAt(cursor: ICursor): number | undefined {
 
 function sumAt(cursor: ICursor): number | undefined {
   let total = operandAt(cursor);
-  for (let sign = operatorAt(cursor); sign !== undefined; sign = operatorAt(cursor)) {
+  for (
+    let sign = operatorAt(cursor);
+    sign !== undefined;
+    sign = operatorAt(cursor)
+  ) {
     cursor.at += 1;
     const next = operandAt(cursor);
-    total = total === undefined || next === undefined ? undefined : total + (sign === PLUS ? next : -next);
+    total =
+      total === undefined || next === undefined
+        ? undefined
+        : total + (sign === PLUS ? next : -next);
   }
   return total;
 }
@@ -77,7 +90,9 @@ function sumOf(tokens: readonly IToken[]): number | undefined {
 function pxOfCall(name: string, inner: readonly IToken[]): number | undefined {
   const values = splitTopLevel(inner).map(sumOf);
   const known = values.filter((value): value is number => value !== undefined);
-  return known.length < values.length ? undefined : COMBINERS.get(name)?.(known);
+  return known.length < values.length
+    ? undefined
+    : COMBINERS.get(name)?.(known);
 }
 
 // Written back with the spacing a serialized query uses
@@ -86,7 +101,8 @@ function textOfCall(name: string, inner: readonly IToken[]): string {
     .map(token => {
       if (isFunction(token)) return `${tokenText(token)}(`;
       if (isPunct(token, COMMA)) return ', ';
-      if (isPunct(token, PLUS) || isIdent(token, MINUS)) return ` ${tokenText(token)} `;
+      if (isPunct(token, PLUS) || isIdent(token, MINUS))
+        return ` ${tokenText(token)} `;
       return tokenText(token);
     })
     .join('');
@@ -110,13 +126,18 @@ export function foldMath(tokens: readonly IToken[]): IToken[] {
   for (let at = 0; at < tokens.length; at++) {
     const token = tokens[at];
     if (token === undefined) continue;
-    const end = isFunction(token) && COMBINERS.has(token.text) ? closeOfCall(tokens, at + 1) : -1;
+    const end =
+      isFunction(token) && COMBINERS.has(token.text)
+        ? closeOfCall(tokens, at + 1)
+        : -1;
     if (!isFunction(token) || end === -1) {
       folded.push(token);
       continue;
     }
     const inner = foldMath(tokens.slice(at + 1, end));
-    folded.push(mathToken(textOfCall(token.text, inner), pxOfCall(token.text, inner)));
+    folded.push(
+      mathToken(textOfCall(token.text, inner), pxOfCall(token.text, inner)),
+    );
     at = end;
   }
   return folded;

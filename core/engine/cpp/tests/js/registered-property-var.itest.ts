@@ -37,7 +37,12 @@ function fresh(): void {
 
 function lengths(...names: string[]): void {
   for (const name of names) {
-    registerProperty({ name, syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name,
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
   }
 }
 
@@ -68,7 +73,12 @@ describe('a var() reading registered properties, as in wpt', () => {
   it('reads a typed property inside the fallback of another reference', () => {
     fresh();
     lengths('--r7');
-    registerProperty({ name: '--px123', syntax: '<length>', inherits: false, initialValue: '123px' });
+    registerProperty({
+      name: '--px123',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '123px',
+    });
     const node = view({ '--r7': 'var(--px123, 6px)' });
     mount(node);
 
@@ -77,7 +87,12 @@ describe('a var() reading registered properties, as in wpt', () => {
 
   it('falls back to the initial value when the substituted text fails the syntax', () => {
     fresh();
-    registerProperty({ name: '--bad', syntax: '<length>', inherits: false, initialValue: '15px' });
+    registerProperty({
+      name: '--bad',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '15px',
+    });
     const node = view({ '--bad': 'var(--percentage)', '--percentage': '10%' });
     mount(node);
 
@@ -102,7 +117,12 @@ describe('a var() reading registered properties, as in wpt', () => {
 
   it('keeps a valid declaration over a reference whose fallback fails the syntax', () => {
     fresh();
-    registerProperty({ name: '--len', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--len',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     const node = view({ '--len': '40px', '--x': 'var(--len, red)' });
     mount(node);
 
@@ -115,7 +135,12 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
     fresh();
     lengths('--r1');
     for (const name of ['--l1', '--l2', '--l3']) {
-      registerProperty({ name, syntax: '<length>#', inherits: false, initialValue: '0px' });
+      registerProperty({
+        name,
+        syntax: '<length>#',
+        inherits: false,
+        initialValue: '0px',
+      });
     }
     const node = view({
       '--r1': '10px',
@@ -128,13 +153,20 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
 
     expect(getComputedVariable(node, '--l1')).toBe('1px, 10px, 2px');
     expect(getComputedVariable(node, '--l2')).toBe('1px, 20px, 10px, 2px');
-    expect(getComputedVariable(node, '--l3')).toBe('1px, 10px, 2px, 1px, 20px, 10px, 2px');
+    expect(getComputedVariable(node, '--l3')).toBe(
+      '1px, 10px, 2px, 1px, 20px, 10px, 2px',
+    );
   });
 
   it('absolutizes a font-relative length when an untyped name reads it', () => {
     fresh();
     lengths('--em');
-    registerProperty({ name: '--em-calc', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--em-calc',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     const node = view({
       '--em': '10em',
       '--em-calc': 'calc(10em + 10px)',
@@ -149,8 +181,16 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
 
   it('absolutizes the items of a typed list when an untyped name reads it', () => {
     fresh();
-    registerProperty({ name: '--em-list', syntax: '<length>#', inherits: false, initialValue: '0px' });
-    const node = view({ '--em-list': '10em, calc(10em + 10px)', '--a': 'var(--em-list)' });
+    registerProperty({
+      name: '--em-list',
+      syntax: '<length>#',
+      inherits: false,
+      initialValue: '0px',
+    });
+    const node = view({
+      '--em-list': '10em, calc(10em + 10px)',
+      '--a': 'var(--em-list)',
+    });
     mount(node);
 
     expect(getComputedVariable(node, '--a')).toBe('160px, 170px');
@@ -158,7 +198,12 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
 
   it('absolutizes a value substituted into a universal property', () => {
     fresh();
-    registerProperty({ name: '--len', syntax: 'none | <length>', inherits: false, initialValue: 'none' });
+    registerProperty({
+      name: '--len',
+      syntax: 'none | <length>',
+      inherits: false,
+      initialValue: 'none',
+    });
     registerProperty({ name: '--any', syntax: '*', inherits: false });
     const node = view({ '--len': '10em', '--any': 'var(--len)' });
     mount(node);
@@ -168,8 +213,17 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
 
   it('lets a fallback that fails the syntax leave a valid reference alone', () => {
     fresh();
-    registerProperty({ name: '--k', syntax: '<length> | none', inherits: false, initialValue: 'none' });
-    const node = view({ '--k': '40px', '--a': 'var(--k, nolength)', '--b': 'var(--k, var(--novar))' });
+    registerProperty({
+      name: '--k',
+      syntax: '<length> | none',
+      inherits: false,
+      initialValue: 'none',
+    });
+    const node = view({
+      '--k': '40px',
+      '--a': 'var(--k, nolength)',
+      '--b': 'var(--k, var(--novar))',
+    });
     mount(node);
 
     expect(getComputedVariable(node, '--a')).toBe('40px');
@@ -178,7 +232,12 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
 
   it('reads the initial value when the declared literal fails the syntax', () => {
     fresh();
-    registerProperty({ name: '--len', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--len',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     const node = view({ '--len': 'red', '--plain': 'var(--len)' });
     mount(node);
 
@@ -189,7 +248,12 @@ describe('a typed list or a relative unit read through var(), as in wpt', () => 
   // Ported from wpt `at-property-optional-initial-value.html`
   it('substitutes an empty initial value as nothing', () => {
     fresh();
-    registerProperty({ name: '--registered', syntax: '*', inherits: false, initialValue: '' });
+    registerProperty({
+      name: '--registered',
+      syntax: '*',
+      inherits: false,
+      initialValue: '',
+    });
     const node = view({
       '--test-bg': 'var(--registered) green',
       '--test-fallback': 'var(--registered, red)',

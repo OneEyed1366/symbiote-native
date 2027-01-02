@@ -1,0 +1,68 @@
+import { useRef } from "react";
+import { Animated } from "react-native";
+import { findNodeHandle } from "./utils/findNodeHandle";
+import type { EventHandlerProcessed } from "react-native-reanimated";
+type ComponentOrHandle = Parameters<typeof findNodeHandle>[0];
+type WorkletHandler = {
+  registerForEvents: (viewTag: number) => void;
+  unregisterFromEvents: (viewTag: number) => void;
+};
+type WorkletHandlerContainer =
+  | { current: WorkletHandler }
+  | { workletEventHandler: WorkletHandler };
+export function useEventHandlerRegistration(
+  viewTagRef: React.MutableRefObject<ComponentOrHandle>,
+) {
+  const onRegisterHandler = (handler: EventHandlerProcessed<never, never>) => {
+    const currentHandler = handler as unknown as WorkletHandlerContainer;
+    let registeredViewTag: number | null = null;
+    let isRegistrationCancelled = false;
+    const attachWorkletHandlers = () => {
+      if (isRegistrationCancelled) {
+        return;
+      }
+      const viewTag = findNodeHandle(viewTagRef.current);
+      if (__DEV__ && !viewTag) {
+        console.warn(
+          "Can not attach worklet handlers for `react-native-keyboard-controller` because view tag can not be resolved. Be sure that `KeyboardProvider` is fully mounted before registering handlers. If you think it is a bug in library, please open an issue.",
+        );
+      }
+      if (viewTag) {
+        if ("workletEventHandler" in currentHandler) {
+          currentHandler.workletEventHandler.registerForEvents(viewTag);
+        } else {
+          currentHandler.current.registerForEvents(viewTag);
+        }
+        registeredViewTag = viewTag;
+      }
+    };
+    if (viewTagRef.current) {
+      attachWorkletHandlers();
+    } else {
+      queueMicrotask(attachWorkletHandlers);
+    }
+    return () => {
+      isRegistrationCancelled = true;
+      if (registeredViewTag) {
+        if ("workletEventHandler" in currentHandler) {
+          currentHandler.workletEventHandler.unregisterFromEvents(
+            registeredViewTag,
+          );
+        } else {
+          currentHandler.current.unregisterFromEvents(registeredViewTag);
+        }
+      }
+    };
+  };
+  return onRegisterHandler;
+}
+export function useAnimatedValue(
+  initialValue: number,
+  config?: Animated.AnimatedConfig,
+): Animated.Value {
+  const ref = useRef<Animated.Value | null>(null);
+  if (ref.current === null) {
+    ref.current = new Animated.Value(initialValue, config);
+  }
+  return ref.current;
+}

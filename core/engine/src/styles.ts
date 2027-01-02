@@ -257,8 +257,9 @@ export type IViewStyle = {
   backgroundColor?: IColorValue;
   opacity?: number;
   overflow?: 'visible' | 'hidden' | 'scroll';
-  display?: 'none' | 'flex';
+  display?: 'none' | 'flex' | 'contents';
   backfaceVisibility?: 'visible' | 'hidden';
+  cursor?: 'auto' | 'pointer';
 
   // Shadow (iOS) + elevation (Android)
   shadowColor?: IColorValue;

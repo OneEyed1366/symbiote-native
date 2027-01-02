@@ -29,7 +29,10 @@ export function mountTree(top: ISymbioteNode): void {
   mounted();
 }
 
-export function mountPair(outerStyle: Record<string, unknown>, innerStyle: Record<string, unknown>) {
+export function mountPair(
+  outerStyle: Record<string, unknown>,
+  innerStyle: Record<string, unknown>,
+) {
   const outer = view(outerStyle);
   const inner = view(innerStyle);
   appendChild(outer, inner);
@@ -42,6 +45,10 @@ export function freshRegistry(): void {
   clearRegisteredProperties();
 }
 
-export function registerLength(name: string, initialValue: string, inherits: boolean): void {
+export function registerLength(
+  name: string,
+  initialValue: string,
+  inherits: boolean,
+): void {
   registerProperty({ name, syntax: '<length>', inherits, initialValue });
 }

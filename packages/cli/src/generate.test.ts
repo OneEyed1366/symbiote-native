@@ -332,7 +332,6 @@ describe('scaffoldApp splash-screen option wires hide() into the App entry (real
       const source = fs.readFileSync(findAppFile(root), 'utf8');
       expect(source).toContain('splash-screen');
       expect(source).toContain('hide(');
-      // Prove the splice didn't clobber the navigation overlay it ran on top of.
       expect(source).toContain('Stack');
     },
   );
@@ -361,9 +360,7 @@ describe('scaffoldApp splash-screen option wires hide() into the App entry (real
     expect(source).not.toContain('splash-screen');
   });
 
-  // react/solid/vue-tsx have a genuinely separate .jsx file for hasTypescript: false (not just a
-  // .typescript. infix on the same name like svelte/vue-sfc) — the only axis the cases above don't
-  // already cover.
+  // React, Solid and Vue TSX use separate `.jsx` files when `hasTypescript` is false
   it.each(['react', 'solid', 'vue'] as const)(
     '%s calls hide() in the JS (.jsx) variant too',
     framework => {
@@ -423,9 +420,7 @@ describe('scaffoldApp splash-screen option wires hide() into the App entry (real
   );
 });
 
-// `useStackNavigation()`'s return type differs per framework: Vue alone returns a ComputedRef.
-// vue-sfc's template auto-unwraps a top-level ref, so `navigation.push(...)` compiles there;
-// vue-tsx's plain JSX render function isn't touched by Vue's compiler, leaving no `.push`/`.pop`.
+// Vue returns a `ComputedRef`; SFC templates unwrap it, JSX render functions do not
 describe('scaffoldApp vue-tsx navigation dereferences the ComputedRef with .value (real bug)', () => {
   const tmpDirs: string[] = [];
 
@@ -461,13 +456,11 @@ describe('scaffoldApp vue-tsx navigation dereferences the ComputedRef with .valu
         vueFlavor === 'sfc' ? 'App.vue' : 'App.tsx',
       );
       if (vueFlavor === 'tsx') {
-        // A plain JSX render function never goes through Vue's SFC compiler, so no auto-unwrap.
         expect(appSource).toContain('navigation.value.push(');
         expect(appSource).toContain('navigation.value.pop(');
         expect(appSource).not.toMatch(/[^.]navigation\.push\(/);
         expect(appSource).not.toMatch(/[^.]navigation\.pop\(/);
       } else {
-        // vue-sfc keeps the bare form: Vue's <template> compiler auto-unwraps it.
         const menuSource = readText(root, 'MenuScreen.vue');
         const detailsSource = readText(root, 'DetailsScreen.vue');
         expect(menuSource).toContain("navigation.push('Details')");
@@ -477,9 +470,7 @@ describe('scaffoldApp vue-tsx navigation dereferences the ComputedRef with .valu
   );
 });
 
-// `require('./assets/x.png')`'s numeric-asset-id path has no working precedent in this project
-// for Svelte — every other Svelte image use, examples/svelte included, is a plain `{uri}` object.
-// The templates use inline data-URI `{uri}` sources instead, the one shape proven to work.
+// Svelte examples use `{uri}` images; numeric asset IDs have no working precedent here
 describe('scaffoldApp svelte images use {uri} sources, not require() (real bug)', () => {
   const tmpDirs: string[] = [];
 
@@ -554,8 +545,7 @@ describe('scaffoldApp tsconfig correctness (each framework, testing off)', () =>
       packageManager: 'npm',
     };
     scaffoldApp(options);
-    // Some frameworks' tsconfig.json carries full-line `//` comments (e.g. angular's) — valid
-    // TypeScript JSONC, not valid JSON.parse input.
+    // Angular's `tsconfig.json` has JSONC comments that `JSON.parse` cannot read
     const withoutComments = readText(root, 'tsconfig.json').replace(
       /^\s*\/\/.*$/gm,
       '',
@@ -1090,6 +1080,7 @@ describe('scaffoldApp expo-package options', () => {
 
   function scaffoldWithExpoPackages(
     expoPackages: ReadonlySet<IExpoPackageLayerName>,
+    nativePackages = new Set<'webview'>(),
   ): string {
     const root = fs.mkdtempSync(
       path.join(os.tmpdir(), 'symbiote-cli-scaffold-'),
@@ -1108,6 +1099,7 @@ describe('scaffoldApp expo-package options', () => {
       hasSlider: false,
       hasReanimated: false,
       expoPackages,
+      nativePackages,
       styling: 'css',
       packageManager: 'npm',
     };
@@ -1141,6 +1133,14 @@ describe('scaffoldApp expo-package options', () => {
     },
   );
 
+  it('installs a native package without Expo wiring', () => {
+    const root = scaffoldWithExpoPackages(new Set(), new Set(['webview']));
+    const deps = readPackageSection(root, 'dependencies');
+    expect(deps).toHaveProperty('@symbiote-native/webview', 'latest');
+    expect(deps).not.toHaveProperty('expo');
+    expect(deps).not.toHaveProperty('@symbiote-native/expo-modules-link');
+    expect(readText(root, 'ios/Podfile')).not.toContain('use_expo_modules!');
+  });
   it('never installs an unrelated expo-package dependency', () => {
     const root = scaffoldWithExpoPackages(new Set(['battery']));
     const pkg: unknown = JSON.parse(readText(root, 'package.json'));

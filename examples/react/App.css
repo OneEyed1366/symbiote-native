@@ -79,6 +79,19 @@
 }
 /* no hyphen: kebabToCamel only rewrites "-[a-z]", so ".flex-1" would parse to "flex-1"
    literally, not "flex1" — the same digit trap as .box-list160 below. */
+.package-preview {
+  height: 7.5rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.picker-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.pager-preview {
+  height: 11.25rem;
+}
 .flex1 {
   flex: 1;
 }

@@ -46,15 +46,28 @@ type IArm = {
 
 function lengths(...names: string[]): void {
   for (const name of names) {
-    registerProperty({ name, syntax: '<length>', inherits: true, initialValue: '0px' });
+    registerProperty({
+      name,
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
   }
 }
 
 const ARMS: readonly IArm[] = [
   { label: 'literal', style: LITERAL_STYLE, register: (): void => {} },
   { label: 'var, none', style: VAR_STYLE, register: (): void => {} },
-  { label: 'var, other', style: VAR_STYLE, register: (): void => lengths('--other') },
-  { label: 'var, typed', style: VAR_STYLE, register: (): void => lengths('--w', '--h') },
+  {
+    label: 'var, other',
+    style: VAR_STYLE,
+    register: (): void => lengths('--other'),
+  },
+  {
+    label: 'var, typed',
+    style: VAR_STYLE,
+    register: (): void => lengths('--w', '--h'),
+  },
 ];
 
 type ISample = { wall: number; again: number; probe: ISymbioteNode };

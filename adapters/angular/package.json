@@ -38,6 +38,11 @@
       "react-native": "./build/angular/bootstrap.js",
       "default": "./src/bootstrap.ts"
     },
+    "./port-runtime": {
+      "types": "./build/angular/port-runtime/index.d.ts",
+      "react-native": "./build/angular/port-runtime/index.js",
+      "default": "./src/port-runtime/index.ts"
+    },
     "./metro-css-parser": "./metro-css-parser.cjs",
     "./metro-config": "./metro-config.cjs",
     "./babel-linker": "./babel-linker.cjs",

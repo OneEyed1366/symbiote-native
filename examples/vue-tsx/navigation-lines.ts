@@ -162,4 +162,44 @@ export const ROUTE_LINE_INFO: Record<ITourRouteName, INavLineInfo> = {
     code: 'RA',
     label: 'PERFORMANCE LINE',
   },
+  [ROUTE_NAME.Picker]: {
+    line: NAV_LINE.Presentation,
+    code: 'PK',
+    label: 'PRESENTATION LINE',
+  },
+  [ROUTE_NAME.Lottie]: {
+    line: NAV_LINE.Presentation,
+    code: 'LT',
+    label: 'PRESENTATION LINE',
+  },
+  [ROUTE_NAME.WebView]: {
+    line: NAV_LINE.Structure,
+    code: 'WV',
+    label: 'STRUCTURE LINE',
+  },
+  [ROUTE_NAME.Svg]: {
+    line: NAV_LINE.Styling,
+    code: 'VG',
+    label: 'STYLING LINE',
+  },
+  [ROUTE_NAME.VectorIcons]: {
+    line: NAV_LINE.Styling,
+    code: 'VI',
+    label: 'STYLING LINE',
+  },
+  [ROUTE_NAME.DateTimePicker]: {
+    line: NAV_LINE.Presentation,
+    code: 'DT',
+    label: 'PRESENTATION LINE',
+  },
+  [ROUTE_NAME.PagerView]: {
+    line: NAV_LINE.Presentation,
+    code: 'PV',
+    label: 'PRESENTATION LINE',
+  },
+  [ROUTE_NAME.SafeAreaContext]: {
+    line: NAV_LINE.Presentation,
+    code: 'SA',
+    label: 'PRESENTATION LINE',
+  },
 };

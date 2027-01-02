@@ -1,14 +1,21 @@
 // The list props with every default applied, read as one object by the component's derived state
 
+import type { Snippet } from 'svelte';
 import {
   DEFAULT_INITIAL_NUM_TO_RENDER,
   DEFAULT_MAX_TO_RENDER_PER_BATCH,
   DEFAULT_UPDATE_CELLS_BATCHING_PERIOD,
   DEFAULT_WINDOW_SIZE,
   ITEM_RENDERER,
+  buildListScrollProps,
   pickItemRenderer,
+  type IListHandlers,
 } from '@symbiote-native/components';
-import type { IVirtualizedListProps } from './virtualized-list-props';
+import { pickAttachmentProps } from '../../runes/attachments';
+import type {
+  IScrollComponentProps,
+  IVirtualizedListProps,
+} from './virtualized-list-props';
 
 // RN's `_renderElement`: the component wins over the `item` snippet, a cell with neither throws
 export function itemComponentOf<ItemT>(
@@ -87,5 +94,61 @@ export function refreshControlPropsOf(
     refreshing: narrowed.refreshing ?? false,
     onRefresh: narrowed.onRefresh,
     progressViewOffset: narrowed.progressViewOffset,
+  };
+}
+
+export function buildOuterBag(
+  narrowed: IResolvedListProps,
+  handlers: IListHandlers,
+  options: {
+    total: number;
+    hasHeader: boolean;
+    commandedOffset: { x: number; y: number } | undefined;
+    accessibility: Record<string, unknown>;
+  },
+): Record<string, unknown> {
+  return buildListScrollProps(
+    {
+      ...narrowed,
+      total: options.total,
+      hasHeader: options.hasHeader,
+      commandedOffset: options.commandedOffset,
+      onScroll: handlers.onScroll,
+      onScrollBeginDrag: handlers.onScrollBeginDrag,
+      onScrollEndDrag: handlers.onScrollEndDrag,
+      onMomentumScrollBegin: handlers.onMomentumScrollBegin,
+      onMomentumScrollEnd: handlers.onMomentumScrollEnd,
+      onContentSizeChange: handlers.onContentSizeChange,
+      onLayout: handlers.onViewportLayout,
+    },
+    { ...options.accessibility, class: narrowed.class },
+  );
+}
+
+type IScrollComponentArgs = {
+  outerBag: Record<string, unknown>;
+  horizontal: boolean;
+  explicitRefresh: Snippet | null | undefined;
+  hasGeneratedRefresh: boolean;
+  generatedRefresh: Snippet;
+  children: Snippet;
+  captureKey: symbol;
+  captureHost: (node: unknown) => (() => void) | void;
+  sourceProps: object;
+};
+
+export function buildScrollComponentProps(
+  args: IScrollComponentArgs,
+): IScrollComponentProps {
+  const refreshControl =
+    args.explicitRefresh ??
+    (args.hasGeneratedRefresh ? args.generatedRefresh : undefined);
+  return {
+    ...args.outerBag,
+    ...(args.horizontal ? { horizontal: true } : {}),
+    ...(refreshControl === undefined ? {} : { refreshControl }),
+    children: args.children,
+    [args.captureKey]: args.captureHost,
+    ...pickAttachmentProps(args.sourceProps),
   };
 }

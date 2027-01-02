@@ -7,6 +7,7 @@ import {
 } from './add-layer-prompts.js';
 import { CliUsageError } from './errors.js';
 import { EXPO_PACKAGE_LAYERS } from './expo-package-layers.js';
+import { NATIVE_PACKAGE_LAYERS } from './native-package-layers.js';
 import { useNonInteractiveTerminal } from './non-interactive-terminal.test-helper.js';
 
 const NO_FLAGS = {
@@ -59,6 +60,7 @@ describe('add prompts in a non-interactive terminal', () => {
         NO_FLAGS,
         new Set([
           ...EVERY_CORE_LAYER,
+          ...NATIVE_PACKAGE_LAYERS.map(layer => layer.id),
           ...EXPO_PACKAGE_LAYERS.map(layer => layer.id),
         ]),
       ),
@@ -206,14 +208,16 @@ describe('buildAddLayerOptions', () => {
 
   it('groups the 6 hand-named layers under "Core layers" and every Expo package under "Expo packages"', () => {
     const groups = buildAddLayerOptions(new Set());
-    expect(groups['Core layers']).toHaveLength(6);
+    expect(groups['Core layers']).toHaveLength(EVERY_CORE_LAYER.length);
     expect(groups['Expo packages']).toHaveLength(EXPO_PACKAGE_LAYERS.length);
   });
 
   it('lists every layer regardless of what is already added, nothing is filtered out', () => {
     const groups = buildAddLayerOptions(new Set(EVERY_CORE_LAYER));
     expect(Object.values(groups).flat()).toHaveLength(
-      6 + EXPO_PACKAGE_LAYERS.length,
+      EVERY_CORE_LAYER.length +
+        EXPO_PACKAGE_LAYERS.length +
+        NATIVE_PACKAGE_LAYERS.length,
     );
   });
 

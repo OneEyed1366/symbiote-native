@@ -2,7 +2,9 @@
   "$schema": "https://unpkg.com/@changesets/config@3.1.4/schema.json",
   "changelog": [
     "@changesets/changelog-github",
-    { "repo": "OneEyed1366/symbiote-native" }
+    {
+      "repo": "OneEyed1366/symbiote-native"
+    }
   ],
   "commit": false,
   "fixed": [],
@@ -10,7 +12,10 @@
   "access": "public",
   "baseBranch": "master",
   "updateInternalDependencies": "patch",
-  "ignore": ["@symbiote-native/docs-site"],
+  "ignore": [
+    "@symbiote-native/docs-site",
+    "@symbiote-native/react-migrator"
+  ],
   "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
     "onlyUpdatePeerDependentsWhenOutOfRange": true
   }

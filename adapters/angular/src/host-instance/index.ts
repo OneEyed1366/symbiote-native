@@ -20,6 +20,7 @@ import {
 } from '@symbiote-native/engine';
 
 export type { IHostInstance } from '@symbiote-native/engine';
+export { hostInstance } from '@symbiote-native/engine';
 
 export function hostNodeOf(candidate: unknown): ISymbioteNode | null {
   if (candidate === null || candidate === undefined) return null;

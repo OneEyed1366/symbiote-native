@@ -14,9 +14,8 @@
 //
 // Keys are NOT sorted before serializing, deliberately. Emission order is part of the byte
 // stream the pipeline produces, and sorting would hide a reordering — which is precisely the
-// kind of silent change a library swap causes. Determinism is instead PROVEN, by compiling the
-// whole corpus twice and comparing (see the last describe), and the one genuine machine-
-// dependent input — the file path a scope hash is derived from — is made repo-relative.
+// kind of silent change a library swap causes. Determinism is proven by compiling the
+// corpus twice (see the last describe), and `hashFilePath` uses a repo-relative path
 import { readFileSync, readdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,11 +47,12 @@ const SKIP_DIRECTORIES: ReadonlySet<string> = new Set([
   'build',
   'Pods',
   '.git',
+  '.ports',
 ]);
 
-interface IVueTransformer {
+type IVueTransformer = {
   compileSfc(src: string, filename: string): Promise<string>;
-}
+};
 
 function isVueTransformer(value: unknown): value is IVueTransformer {
   return (
@@ -87,7 +87,9 @@ function walk(relativeDir: string): string[] {
     const relative = path.posix.join(relativeDir, entry.name);
     if (entry.isDirectory()) {
       if (SKIP_DIRECTORIES.has(entry.name)) continue;
-      found.push(...walk(relative));
+      for (const child of walk(relative)) {
+        found.push(child);
+      }
     } else if (entry.isFile()) {
       found.push(relative);
     }
@@ -167,10 +169,8 @@ describe('standalone style files -> compileCssFile', () => {
 //
 // compileSfc returns the WHOLE compiled component (script setup + inlined render fn), which is
 // @vue/compiler-sfc's output, not this pipeline's — snapshotting it would churn on every Vue
-// bump for reasons unrelated to CSS. So two CSS-owned slices are pinned instead: the preamble
-// compileSfc prepends (engine import, registerRules payload, the scoped-name set, the scope id,
-// each <style module> binding's class map), and every line of the compiled body that the class
-// nodeTransform touched.
+// bump for reasons unrelated to CSS. Two CSS-owned slices are pinned instead:
+// the preamble `compileSfc` prepends and every compiled body line `nodeTransform` touched
 
 const PREAMBLE_LINE_SHAPES: readonly RegExp[] = [
   /^import \{.*\} from '@symbiote-native\/engine';$/,
@@ -217,9 +217,8 @@ describe('vue SFC <style> blocks -> compileSfc', () => {
 // ---------------------------------------------------------------------------------------------
 // Svelte <style> blocks -> the adapter's own markup preprocessor.
 //
-// Unlike Vue's, this one emits SOURCE (the component with its style block blanked out, class
-// attributes rewritten, and a <script module> carrying registerRules appended) and never runs
-// svelte's compiler, so the full output is this pipeline's own bytes and is snapshotted whole.
+// Unlike Vue's, this emits SOURCE with the style block blanked, class attrs rewritten,
+// and a `<script module>` carrying `registerRules` appended, so the full output is snapshotted
 
 const svelteMarkup = scopedStyles().markup;
 

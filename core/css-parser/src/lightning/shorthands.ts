@@ -7,7 +7,12 @@ import type {
   IStyleValue,
 } from './style-types.ts';
 import { textShadowToStyle } from './text-shadow.ts';
-import { isRecord, readNumber, readString, roundFloat } from './value-readers.ts';
+import {
+  isRecord,
+  readNumber,
+  readString,
+  roundFloat,
+} from './value-readers.ts';
 
 type IRectMapping = {
   /** RN prop for the uniform case, `null` forces expansion as RN has no single-value form */
@@ -175,7 +180,10 @@ function readCornerRadius(
   corner: unknown,
   context: IDeclarationContext,
 ): IStyleValue | null {
-  const length = readLength(Array.isArray(corner) ? corner[0] : corner, context);
+  const length = readLength(
+    Array.isArray(corner) ? corner[0] : corner,
+    context,
+  );
   return length === null ? null : lengthToStyleValue(length);
 }
 
@@ -283,7 +291,11 @@ function containerTypeToStyle(
   const type = readString(value);
   if (type === null) return {};
   if (type !== 'scroll-state') return { containerType: type };
-  warnDrop(context, 'container-type', '"scroll-state" needs scroll position, which is not reported');
+  warnDrop(
+    context,
+    'container-type',
+    '"scroll-state" needs scroll position, which is not reported',
+  );
   return {};
 }
 

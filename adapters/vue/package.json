@@ -32,6 +32,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./bootstrap": "./src/bootstrap.ts",
+    "./port-runtime": "./src/port-runtime/index.ts",
     "./runtime-helpers": "./src/runtime-helpers/index.ts",
     "./metro-css-parser": "./metro-css-parser.cjs",
     "./metro-vue-transformer": "./metro-vue-transformer.cjs",
@@ -59,6 +60,10 @@
       "./bootstrap": {
         "types": "./build/bootstrap.d.ts",
         "default": "./build/bootstrap.js"
+      },
+      "./port-runtime": {
+        "types": "./build/port-runtime/index.d.ts",
+        "default": "./build/port-runtime/index.js"
       },
       "./runtime-helpers": {
         "types": "./build/runtime-helpers/index.d.ts",

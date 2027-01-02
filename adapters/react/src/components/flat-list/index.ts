@@ -46,6 +46,7 @@ import {
   type IVirtualizedListHandle,
 } from '../virtualized-list';
 import { renderItemElement } from '../virtualized-list/list-elements';
+import type { IRenderScrollComponent } from '../virtualized-list/virtualized-list-props';
 import type {
   IAccessibilityProps,
   IAriaProps,
@@ -90,6 +91,8 @@ export type IFlatListProps<ItemT> = IAccessibilityProps &
     onRefresh?: () => void;
     refreshing?: boolean | null;
     progressViewOffset?: number;
+    refreshControl?: ReactElement | null;
+    renderScrollComponent?: IRenderScrollComponent;
     onViewableItemsChanged?: (info: IViewableItemsChangedInfo<ItemT>) => void;
     viewabilityConfig?: IViewabilityConfig;
     viewabilityConfigCallbackPairs?: IViewabilityConfigCallbackPair<ItemT>[];

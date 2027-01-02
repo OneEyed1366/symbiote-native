@@ -40,7 +40,8 @@ export function cssWithoutBrokenDeclarations(
     .filter(warning => UNBALANCED_CLOSER.test(warning.message))
     .map(({ loc }) => {
       let lineStart = 0;
-      for (let at = 1; at < loc.line; at++) lineStart = css.indexOf('\n', lineStart) + 1;
+      for (let at = 1; at < loc.line; at++)
+        lineStart = css.indexOf('\n', lineStart) + 1;
       return lineStart + loc.column - 1;
     })
     .sort((left, right) => right - left);
@@ -48,7 +49,11 @@ export function cssWithoutBrokenDeclarations(
 
   return offsets.reduce((source, offset) => {
     // The declaration starts after the last `;` or `{` before the bad token
-    const start = Math.max(source.lastIndexOf(';', offset), source.lastIndexOf('{', offset)) + 1;
+    const start =
+      Math.max(
+        source.lastIndexOf(';', offset),
+        source.lastIndexOf('{', offset),
+      ) + 1;
     return source.slice(0, start) + source.slice(declarationEnd(source, start));
   }, css);
 }

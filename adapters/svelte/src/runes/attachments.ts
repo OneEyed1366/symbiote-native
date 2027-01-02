@@ -5,10 +5,10 @@
 // `Object.getOwnPropertySymbols()` over `$props()` or `...rest` finds it
 
 // A dynamic `{@attach expr}` compiles to a stable wrapper with the reactivity inside it
-// Diffing the prop misses a swap, so we delegate to Svelte's `attach()`, which re-runs the body
+// Diffing the prop misses a swap, so we delegate to Svelte, which re-runs the wrapper's body
 
 // Plain `.ts`, not a `.svelte.ts` rune file, because vitest has no Svelte plugin to compile it
-import { attach } from 'svelte/internal/client';
+import { attribute_effect } from 'svelte/internal/client';
 import { createAttachmentKey, type Attachment } from 'svelte/attachments';
 import { isSymbioteNode, type ISymbioteNode } from '@symbiote-native/engine';
 
@@ -22,25 +22,32 @@ type IAttachmentSync = (
 ) => void;
 
 // Call once in component init, then run it from an `$effect` that depends only on the host ref
-// The attachment values are read lazily inside `attach`, so it re-runs only when the host changes
+// Props are read inside Svelte's own effect, so that `$effect` re-runs only when the host changes
 export function createAttachmentsSync(): IAttachmentSync {
   return (host, props) => {
     if (host === null || host === undefined) return;
-    forwardTo(host, props);
+    forwardTo(host, () => props);
   };
 }
 
-function forwardTo(host: ISymbioteNode, props: object): void {
-  for (const key of attachmentKeys(props)) {
-    attach(host, () => Reflect.get(props, key));
-  }
+// The effect behind Svelte's `{...spread}`: one per key, restarted only for another value under it
+function forwardTo(host: ISymbioteNode, getProps: () => object): void {
+  // A key that left reads as `undefined`, else Svelte takes its return for no change
+  const seenKeys = new Set<symbol>();
+  attribute_effect(host, () => {
+    const props = getProps();
+    for (const key of attachmentKeys(props)) seenKeys.add(key);
+    return Object.fromEntries(
+      [...seenKeys].map(key => [key, Reflect.get(props, key)]),
+    );
+  });
 }
 
 // For a wrapper that owns its host element: `{@attach forwardAttachments(() => props)}` on it
 // Needs no state, as the attachment itself runs once the element exists
 export function forwardAttachments(getProps: () => object): Attachment {
   return node => {
-    if (isSymbioteNode(node)) forwardTo(node, getProps());
+    if (isSymbioteNode(node)) forwardTo(node, getProps);
   };
 }
 

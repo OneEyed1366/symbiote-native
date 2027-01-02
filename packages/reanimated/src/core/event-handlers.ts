@@ -73,35 +73,72 @@ export function createHandlerState<
   };
 }
 
+export type IEventHandlerProcessed<
+  Event extends object,
+  Context extends Record<string, unknown> = never,
+> = (event: Event, context?: Context) => void;
+
 export type IEventHandlerInternal<Event extends object> = {
   workletEventHandler: WorkletEventHandler<Event>;
 };
 
-export type IEventHandlerController<Event extends object> =
-  IEventHandlerInternal<Event> & {
-    // The same handler again, taking the new worklet and names only when told to rebuild
-    refresh: (
-      handler: (event: ReanimatedEvent<Event>) => void,
-      eventNames: string[],
-      rebuild: boolean,
-    ) => IEventHandlerInternal<Event>;
-  };
+export type IEventHandlerResult<
+  Event extends object,
+  Context extends Record<string, unknown> = never,
+> = IEventHandlerProcessed<Event, Context> & IEventHandlerInternal<Event>;
 
-export function createEventHandler<Event extends object>(
-  handler: (event: ReanimatedEvent<Event>) => void,
+export type IEventHandlerController<
+  Event extends object,
+  Context extends Record<string, unknown> = never,
+> = IEventHandlerResult<Event, Context> & {
+  // The same handler again, taking the new worklet and names only when told to rebuild
+  refresh: (
+    handler: IEventHandler<Event, Context>,
+    eventNames: string[],
+    rebuild: boolean,
+  ) => IEventHandlerResult<Event, Context>;
+};
+
+export function createEventHandler<
+  Event extends object,
+  Context extends Record<string, unknown> = never,
+>(
+  handler: IEventHandler<Event, Context>,
   eventNames: string[] = [],
-): IEventHandlerController<Event> {
+): IEventHandlerController<Event, Context> {
   const workletEventHandler = new WorkletEventHandler<Event>(
     handler,
     eventNames,
   );
-  return {
-    workletEventHandler,
-    refresh: (next, names, rebuild) => {
-      if (rebuild) workletEventHandler.updateEventHandler(next, names);
-      return { workletEventHandler };
-    },
+  // Upstream exposes `useEvent` as a callable handler while views read `workletEventHandler`
+  const invoke = (event: Event, context?: Context): void => {
+    const base =
+      'nativeEvent' in event &&
+      typeof event.nativeEvent === 'object' &&
+      event.nativeEvent !== null
+        ? event.nativeEvent
+        : event;
+    const payload =
+      'eventName' in base && typeof base.eventName === 'string'
+        ? base
+        : { ...base, eventName: workletEventHandler.eventNames[0] ?? '' };
+    Reflect.apply(workletEventHandler.worklet, undefined, [payload, context]);
   };
+  const controller: IEventHandlerController<Event, Context> = Object.assign(
+    invoke,
+    {
+      workletEventHandler,
+      refresh: (
+        next: IEventHandler<Event, Context>,
+        names: string[],
+        rebuild: boolean,
+      ): IEventHandlerResult<Event, Context> => {
+        if (rebuild) workletEventHandler.updateEventHandler(next, names);
+        return controller;
+      },
+    },
+  );
+  return controller;
 }
 
 export type IComposedEventHandler<Event extends object> = {

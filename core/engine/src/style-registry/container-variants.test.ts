@@ -27,8 +27,19 @@ const WIDE: IMediaCondition = ['@', null, ['>=', 'width', 400]];
 const TALL: IMediaCondition = ['@', 'side', ['>', 'height', 100]];
 const DARK: IMediaCondition = ['=', 'prefers-color-scheme', 'dark'];
 
-function rule(token: string, style: Record<string, unknown>, cond?: number, order = 0) {
-  return { tokens: [token], specificity: [0, 1, 0] as const, order, style, cond };
+function rule(
+  token: string,
+  style: Record<string, unknown>,
+  cond?: number,
+  order = 0,
+) {
+  return {
+    tokens: [token],
+    specificity: [0, 1, 0] as const,
+    order,
+    style,
+    cond,
+  };
 }
 
 beforeEach(() => {
@@ -40,7 +51,10 @@ afterEach(() => clearGlobalStyles());
 
 describe('containerVariantsOf', () => {
   it('lists the one condition and the style that applies while it holds', () => {
-    registerRules([rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)], [WIDE]);
+    registerRules(
+      [rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)],
+      [WIDE],
+    );
 
     expect(containerVariantsOf('card')).toEqual([[WIDE], [1, { padding: 16 }]]);
   });
@@ -65,7 +79,10 @@ describe('containerVariantsOf', () => {
 
   it('settles a window condition to a constant and keeps the container leaf', () => {
     const darkAndWide: IMediaCondition = ['&', [DARK, WIDE]];
-    registerRules([rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)], [darkAndWide]);
+    registerRules(
+      [rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)],
+      [darkAndWide],
+    );
 
     expect(containerVariantsOf('card')?.[0]).toEqual([['&', [false, WIDE]]]);
 
@@ -75,7 +92,10 @@ describe('containerVariantsOf', () => {
   });
 
   it('answers nothing for a class that reads no container condition', () => {
-    registerRules([rule('plain', { padding: 4 }), rule('dark', { color: 'white' }, 0)], [DARK]);
+    registerRules(
+      [rule('plain', { padding: 4 }), rule('dark', { color: 'white' }, 0)],
+      [DARK],
+    );
 
     expect(containerVariantsOf('plain')).toBeUndefined();
     expect(containerVariantsOf('dark')).toBeUndefined();
@@ -83,8 +103,15 @@ describe('containerVariantsOf', () => {
   });
 
   it('answers nothing for a class with more conditions than a mask table should hold', () => {
-    const many = [1, 2, 3, 4, 5].map((width): IMediaCondition => ['@', null, ['>=', 'width', width]]);
-    registerRules(many.map((_, at) => rule('big', { padding: at }, at, at)), many);
+    const many = [1, 2, 3, 4, 5].map((width): IMediaCondition => [
+      '@',
+      null,
+      ['>=', 'width', width],
+    ]);
+    registerRules(
+      many.map((_, at) => rule('big', { padding: at }, at, at)),
+      many,
+    );
 
     expect(containerVariantsOf('big')).toBeUndefined();
   });
@@ -97,6 +124,9 @@ describe('containerVariantsOf', () => {
 
     registerRules([rule('card', { margin: 2 }, 0, 5)], [WIDE]);
 
-    expect(containerVariantsOf('card')).toEqual([[WIDE], [1, { padding: 16, margin: 2 }]]);
+    expect(containerVariantsOf('card')).toEqual([
+      [WIDE],
+      [1, { padding: 16, margin: 2 }],
+    ]);
   });
 });

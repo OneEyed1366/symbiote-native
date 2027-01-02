@@ -20,7 +20,11 @@ import { MISSING_DRIVER_WARNING } from './animations/base';
 import { AnimatedEventBase } from './event-base';
 import { validateMapping } from './event-validation';
 import { getNativeTag, whenCommitted } from '../imperative';
-import { isSymbioteNode, type ISymbioteNode } from '../node';
+import {
+  isSymbioteNode,
+  type INativeSyntheticEvent,
+  type ISymbioteNode,
+} from '../node';
 import { AnimatedNode, flushValue } from './graph';
 import {
   isNativeAnimatedAvailable,
@@ -43,16 +47,17 @@ type IMappingLocation = {
   readonly path: readonly string[];
 };
 
-export type IEventConfig = {
-  readonly listener?: (...args: unknown[]) => void;
-  // Honored, despite what this comment used to claim: __isNative() below gates the
-  // native attach on this flag plus a present native module, and the adapter's leaf
-  // lifecycle then binds the event to the committed view tag — zero JS per event.
-  // Without it the mapped values are driven per-event on the JS thread. The imperative
-  // attachNativeEvent path (ScrollView wires it internally) reaches the same place for
-  // a handler that is never passed as a prop.
+type IEventArgs<T> = [T] extends [never]
+  ? unknown[]
+  : [INativeSyntheticEvent<T>, ...unknown[]];
+
+type IEventOptions<TArgs extends unknown[]> = {
+  readonly listener?: IEventListener<TArgs>;
+  // При доступном нативном модуле привязывает маппинг к смонтированному узлу
   readonly useNativeDriver?: boolean;
 };
+
+export type IEventConfig<T = never> = IEventOptions<IEventArgs<T>>;
 
 // Один лист маппинга: AnimatedValue по `path` внутри аргумента события `argIndex`
 type IMappedValue = IMappingLocation & {
@@ -122,18 +127,22 @@ function extractAtPath(
 
 // The callback shape adapters wire as the view's event prop, carrying the
 // AnimatedEvent so the native attach path is reachable from the handler alone.
-export type IAnimatedEventHandler = {
-  (...args: unknown[]): void;
-  __getEvent(): AnimatedEvent;
+export type IAnimatedEventHandler<TArgs extends unknown[] = unknown[]> = {
+  (...args: TArgs): void;
+  __getEvent(): AnimatedEvent<TArgs>;
 };
 
-export type IEventListener = (...args: unknown[]) => void;
+export type IEventListener<TArgs extends unknown[] = unknown[]> = (
+  ...args: TArgs
+) => void;
 
-export class AnimatedEvent extends AnimatedEventBase {
+export class AnimatedEvent<
+  TArgs extends unknown[] = unknown[],
+> extends AnimatedEventBase {
   // Listeners fired (in registration order) after the values are driven. Seeded
   // with config.listener; forkEvent appends more via __addListener (RN
   // AnimatedEvent.js seeds `__addListener(config.listener)` in its constructor).
-  private readonly listeners: IEventListener[] = [];
+  private readonly listeners: IEventListener<TArgs>[] = [];
   private readonly argMapping: IArgMapping;
   // Все листья маппинга для JS-обработчика, считаются один раз в конструкторе
   private readonly mappedValues: readonly IMappedValue[];
@@ -142,12 +151,10 @@ export class AnimatedEvent extends AnimatedEventBase {
   // RN parity: the event remembers whether useNativeDriver was requested. Honored only
   // when a native module is present (__isNative); otherwise the JS path drives values.
   private readonly nativeDriverRequested: boolean;
-  // Flipped once a host view native-attaches this event: the JS handler then stops
-  // setting values (native owns them on the UI thread) and only forwards listeners,
-  // avoiding a double drive and a redundant per-tick commit.
+  // После нативной привязки JS вызывает только слушателей, чтобы не обновлять значения дважды
   private attachedNatively = false;
 
-  constructor(argMapping: IArgMapping, config?: IEventConfig) {
+  constructor(argMapping: IArgMapping, config?: IEventOptions<TArgs>) {
     super();
     if (config == null) console.warn(MISSING_OPTIONS_WARNING);
     else if (config.useNativeDriver == null)
@@ -165,11 +172,11 @@ export class AnimatedEvent extends AnimatedEventBase {
 
   // Append / drop a listener (RN AnimatedEvent.js __addListener / __removeListener).
   // forkEvent/unforkEvent use these to combine extra handlers onto one AnimatedEvent.
-  __addListener(callback: IEventListener): void {
+  __addListener(callback: IEventListener<TArgs>): void {
     this.listeners.push(callback);
   }
 
-  __removeListener(callback: IEventListener): void {
+  __removeListener(callback: IEventListener<TArgs>): void {
     const index = this.listeners.indexOf(callback);
     if (index !== -1) this.listeners.splice(index, 1);
   }
@@ -216,10 +223,10 @@ export class AnimatedEvent extends AnimatedEventBase {
 
   // JS path: walk each leaf, set its value from the matching event field, flush so
   // its bound props re-paint, then forward the raw args to the user's listener.
-  __getHandler(): IAnimatedEventHandler {
+  __getHandler(): IAnimatedEventHandler<TArgs> {
     let isMappingValidated = false;
-    const handler: IAnimatedEventHandler = Object.assign(
-      (...args: unknown[]): void => {
+    const handler: IAnimatedEventHandler<TArgs> = Object.assign(
+      (...args: TArgs): void => {
         if (!isMappingValidated && isDevBuild()) {
           validateMapping(this.argMapping, args);
           isMappingValidated = true;
@@ -238,7 +245,7 @@ export class AnimatedEvent extends AnimatedEventBase {
         }
         for (const listener of this.listeners) listener(...args);
       },
-      { __getEvent: (): AnimatedEvent => this },
+      { __getEvent: (): AnimatedEvent<TArgs> => this },
     );
     return handler;
   }
@@ -247,11 +254,11 @@ export class AnimatedEvent extends AnimatedEventBase {
 // The Animated.event factory: returns the handler an adapter wires as the event
 // prop. The handler also exposes the AnimatedEvent (__getEvent) for adapters that
 // need the native attach path.
-export function event(
+export function event<T = never>(
   argMapping: IArgMapping,
-  config?: IEventConfig,
-): IAnimatedEventHandler {
-  return new AnimatedEvent(argMapping, config).__getHandler();
+  config?: IEventConfig<T>,
+): IAnimatedEventHandler<IEventArgs<T>> {
+  return new AnimatedEvent<IEventArgs<T>>(argMapping, config).__getHandler();
 }
 
 export type INativeEventAttachment = {
@@ -319,46 +326,37 @@ export function attachNativeEventHandler(
   };
 }
 
-// Combine an existing event handler with an extra listener (RN
-// AnimatedImplementation.js forkEventImpl ~519). Three cases, by the existing event:
-//   - absent          -> the listener becomes the handler
-//   - an AnimatedEvent -> the listener is appended to it; the same event is returned
-//   - a plain function -> a new function calling both
-// The AnimatedEvent is recognised through its handler's __getEvent (the only public
-// seam), so a handler built by `event(...)` forks into the underlying AnimatedEvent.
-export function forkEvent(
-  existing: IAnimatedEventHandler | IEventListener | undefined,
-  listener: IEventListener,
-): IAnimatedEventHandler | IEventListener {
+// Сохраняет обработчик AnimatedEvent, чтобы новый слушатель не разорвал нативную привязку
+export function forkEvent<TArgs extends unknown[]>(
+  existing: IAnimatedEventHandler<TArgs> | IEventListener<TArgs> | undefined,
+  listener: IEventListener<TArgs>,
+): IAnimatedEventHandler<TArgs> | IEventListener<TArgs> {
   if (existing === undefined) return listener;
   const animatedEvent = getAnimatedEvent(existing);
   if (animatedEvent !== undefined) {
     animatedEvent.__addListener(listener);
     return existing;
   }
-  return (...args: unknown[]): void => {
+  return (...args: TArgs): void => {
     existing(...args);
     listener(...args);
   };
 }
 
-// Undo a forkEvent that targeted an AnimatedEvent (RN unforkEventImpl ~531). A
-// plain-function fork has no removable seam, so this is a no-op for that case,
-// exactly as RN, which only removes from an AnimatedEvent.
-export function unforkEvent(
-  existing: IAnimatedEventHandler | IEventListener | undefined,
-  listener: IEventListener,
+// Слушатель можно снять только с AnimatedEvent, где хранится список подписок
+export function unforkEvent<TArgs extends unknown[]>(
+  existing: IAnimatedEventHandler<TArgs> | IEventListener<TArgs> | undefined,
+  listener: IEventListener<TArgs>,
 ): void {
   const animatedEvent =
     existing === undefined ? undefined : getAnimatedEvent(existing);
   animatedEvent?.__removeListener(listener);
 }
 
-// Reach the AnimatedEvent behind a handler. event(...) returns an AnimatedEventHandler
-// carrying __getEvent; a bare listener does not, so this narrows the fork cases.
-function getAnimatedEvent(
-  candidate: IAnimatedEventHandler | IEventListener,
-): AnimatedEvent | undefined {
-  const accessor = Reflect.get(candidate, '__getEvent');
+function getAnimatedEvent<TArgs extends unknown[]>(
+  candidate: IAnimatedEventHandler<TArgs> | IEventListener<TArgs>,
+): AnimatedEvent<TArgs> | undefined {
+  if (!('__getEvent' in candidate)) return undefined;
+  const accessor = candidate.__getEvent;
   return typeof accessor === 'function' ? accessor.call(candidate) : undefined;
 }

@@ -50,12 +50,19 @@ export function makeClock(): {
 
 export function eventAt(x = 0, y = 0): ISymbioteEvent {
   const target = createElement('RCTView');
+  let persisted = false;
   return {
+    persist: () => {
+      persisted = true;
+    },
+    isPersistent: () => persisted,
     type: 'press',
     target,
     currentTarget: target,
     nativeEvent: { pageX: x, pageY: y },
     stopPropagation: () => {},
+    preventDefault: () => {},
+    isDefaultPrevented: () => false,
   };
 }
 
@@ -82,7 +89,6 @@ export function makeHarness(
 ) {
   const clock = makeClock();
   const log: string[] = [];
-  const runtime = createPressRuntime();
   const config: IPressMachineConfig = {
     delayLongPress: 500,
     unstable_pressDelay: 0,
@@ -107,6 +113,7 @@ export function makeHarness(
     schedule: clock.schedule,
     now: clock.now,
   };
+  const runtime = createPressRuntime();
   return {
     clock,
     log,

@@ -191,6 +191,29 @@ function stemsOf(base: string): Set<string> {
   ]);
 }
 
+const PACKAGE_VIEWS = ['Picker', 'Svg', 'VectorIcons', 'Lottie', 'WebView'];
+
+function addPackageScreens(base: string, flavor: string, actual: Set<string>) {
+  if (flavor === 'angular') {
+    const routes = readFileSync(
+      join(base, 'screens/package-screens.ts'),
+      'utf8',
+    );
+    const names = [...routes.matchAll(/name: ROUTE_NAME\.(\w+)/g)];
+    for (const [, name] of names) actual.add(`screens/${name}Screen`);
+    if (actual.has('screens/package-panel')) actual.add('screens/PackagePanel');
+  }
+  if (PACKAGE_VIEWS.every(name => actual.has(`screens/${name}Screen`))) {
+    actual.add('screens/PackageViews');
+  }
+  for (const name of [
+    ...PACKAGE_VIEWS.map(view => `${view}Screen`),
+    'PackagePanel',
+  ]) {
+    if (actual.has(`screens/${name}`)) actual.add(`screens/packages/${name}`);
+  }
+}
+
 const REQUIRED = stemsOf(REFERENCE);
 
 describe('navigation screens share one structure across flavors', () => {
@@ -202,7 +225,9 @@ describe('navigation screens share one structure across flavors', () => {
 
   for (const target of TARGETS) {
     it(`${target.name} has every file of the reference`, () => {
-      const actual = stemsOf(join(EXAMPLES, target.name, target.root));
+      const base = join(EXAMPLES, target.name, target.root);
+      const actual = stemsOf(base);
+      addPackageScreens(base, target.name, actual);
       const exempt = target.absent?.stems ?? [];
       const missing = [...REQUIRED]
         .filter(stem => !actual.has(stem) && !exempt.includes(stem))

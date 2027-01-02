@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  signal,
+} from '@angular/core';
 import { SYMBIOTE_ELEMENTS } from '@symbiote-native/angular';
 import { ShowcaseTile, ShowcaseToggle, classList } from './parts';
 
@@ -33,10 +38,7 @@ import { ShowcaseTile, ShowcaseToggle, classList } from './parts';
           label="BORDER-RADIUS"
           caption="the shorthand — always worked"
         >
-          <view
-            class="sc-corner-shorthand"
-            testID="sc-corner-shorthand"
-          ></view>
+          <view class="sc-corner-shorthand" testID="sc-corner-shorthand"></view>
         </ShowcaseTile>
         <ShowcaseTile
           label="FOUR LONGHANDS"

@@ -30,6 +30,14 @@ export const ROUTE_NAME = {
   NavigationHub: 'NavigationHub',
   PackagesHub: 'PackagesHub',
   BenchmarksHub: 'BenchmarksHub',
+  SafeAreaContext: 'SafeAreaContext',
+  PagerView: 'PagerView',
+  DateTimePicker: 'DateTimePicker',
+  Picker: 'Picker',
+  Lottie: 'Lottie',
+  WebView: 'WebView',
+  Svg: 'Svg',
+  VectorIcons: 'VectorIcons',
 } as const;
 
 export type IRouteName = (typeof ROUTE_NAME)[keyof typeof ROUTE_NAME];

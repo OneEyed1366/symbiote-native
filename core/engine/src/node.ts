@@ -14,6 +14,7 @@ export {
   type IClassStyleParts,
   type IEventDispatch,
   type IListener,
+  type INativeSyntheticEvent,
   type ISymbioteEvent,
   type ISymbioteNode,
 } from './node-types';

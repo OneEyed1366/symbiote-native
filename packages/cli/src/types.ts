@@ -1,3 +1,4 @@
+import type { INativePackageLayerName } from './native-package-layers.js';
 import type { IExpoPackageLayerName } from './expo-package-layers.js';
 
 export type IFramework = 'react' | 'vue' | 'angular' | 'solid' | 'svelte';
@@ -30,4 +31,5 @@ export type IAddLayerName =
   | 'slider'
   | 'splash-screen'
   | 'reanimated'
-  | IExpoPackageLayerName;
+  | IExpoPackageLayerName
+  | INativePackageLayerName;

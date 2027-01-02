@@ -56,9 +56,9 @@ describe('a var() against the :root table, in the real engine', () => {
 
   it('leaves the property unset when the value is invalid at computed-value time', () => {
     declareRoot({});
-    expect('backgroundColor' in payloadOf({ backgroundColor: 'var(--none)' })).toBe(
-      false,
-    );
+    expect(
+      'backgroundColor' in payloadOf({ backgroundColor: 'var(--none)' }),
+    ).toBe(false);
   });
 
   it('turns a substituted length into a number', () => {
@@ -78,14 +78,16 @@ describe('a var() against the :root table, in the real engine', () => {
 
   it('evaluates a calc() over substituted lengths', () => {
     declareRoot({ '--gap': '8px' });
-    expect(
-      payloadOf({ width: 'calc(var(--gap) * 2 + 0.25rem)' }).width,
-    ).toBe(20);
+    expect(payloadOf({ width: 'calc(var(--gap) * 2 + 0.25rem)' }).width).toBe(
+      20,
+    );
   });
 
   it('evaluates a math function over substituted lengths', () => {
     declareRoot({ '--gap': '8px', '--cap': '10px' });
-    expect(payloadOf({ width: 'min(var(--gap) * 2, var(--cap))' }).width).toBe(10);
+    expect(payloadOf({ width: 'min(var(--gap) * 2, var(--cap))' }).width).toBe(
+      10,
+    );
     expect(payloadOf({ height: 'clamp(4px, var(--gap), 6px)' }).height).toBe(6);
   });
 
@@ -132,7 +134,9 @@ describe('a var() against the :root table, in the real engine', () => {
 
   it('leaves a shorthand unset when RN cannot express it', () => {
     declareRoot({ '--x': 'hidden' });
-    expect('overflow' in payloadOf({ overflow: 'var(--x) scroll' })).toBe(false);
+    expect('overflow' in payloadOf({ overflow: 'var(--x) scroll' })).toBe(
+      false,
+    );
   });
 
   it('keeps a numeric font weight as the string RN takes', () => {
@@ -173,7 +177,13 @@ describe('a var() inside a shadow, a transform or a filter', () => {
     expect(withSortedKeys(boxShadow)).toEqual(
       withSortedKeys([
         { offsetX: 1, offsetY: 2, blurRadius: 4, color: 0xff_ff_00_00 },
-        { offsetX: 0, offsetY: 0, blurRadius: 3, color: 0xff_00_00_ff, inset: true },
+        {
+          offsetX: 0,
+          offsetY: 0,
+          blurRadius: 3,
+          color: 0xff_00_00_ff,
+          inset: true,
+        },
       ]),
     );
   });
@@ -200,7 +210,14 @@ describe('a var() inside a shadow, a transform or a filter', () => {
       withSortedKeys([
         { blur: 4 },
         { opacity: 0.5 },
-        { dropShadow: { offsetX: 1, offsetY: 2, standardDeviation: 3, color: 0xff_ff_00_00 } },
+        {
+          dropShadow: {
+            offsetX: 1,
+            offsetY: 2,
+            standardDeviation: 3,
+            color: 0xff_ff_00_00,
+          },
+        },
       ]),
     );
   });

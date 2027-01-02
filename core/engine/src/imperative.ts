@@ -72,9 +72,7 @@ export function requestCommitFor(node: ISymbioteNode): void {
   requestCommitForRoot(record.rootTag);
 }
 
-// The same request, for a caller that already holds the node's record. committedRecordOf crosses
-// the host boundary, and setNativeProps fetches the record two lines before it calls this — asking
-// again would be a second crossing for one fact, on a path an AnimatedProps leaf runs per frame.
+// `setNativeProps` уже знает `rootTag`. Повторный запрос к хосту стоил бы вызова на каждом кадре
 function requestCommitForRoot(rootTag: IRootTag): void {
   pendingRoots.add(rootTag);
   if (!flushScheduled) {
@@ -233,9 +231,7 @@ export function measureLayout(
   treeHost()?.measureLayout(node, relativeTo, onFail, onSuccess);
 }
 
-// Tell native that JS has taken the gesture, or given it up. Through the host like the five above
-// it, never through the Fabric slot: under the native tree host the committed handle is our
-// placeholder, and nativeFabricUIManager's own version unwraps only a ShadowNode it minted itself.
+// Хост разрешает ссылку на узел. Сам Fabric принимает только созданный им `ShadowNode`
 export function setIsJSResponder(
   node: ISymbioteNode,
   isResponder: boolean,
@@ -258,13 +254,8 @@ export function propOf(node: ISymbioteNode, key: string): unknown {
 // in-place instance.setNativeProps(...); Fabric is persistent, so a frame is one scoped commit
 // instead, an ordinary op the commit that carries it accounts for on its own.
 
-// One correction survives, about the engine's own state: parts.published is cleared, so
-// pushClassStyle's guard can't turn away the re-push that restores the declarative style this
-// frame just overwrote — otherwise a hoisted style constant would never come back.
-export function setNativeProps(
-  node: ISymbioteNode,
-  partial: Record<string, unknown>,
-): void {
+// Сброс `published` позволяет `pushClassStyle` восстановить даже тот же объект стиля
+export function setNativeProps(node: ISymbioteNode, partial: object): void {
   const record = committedRecordOf(node);
   if (record === undefined) {
     dlog('setNativeProps skipped: node not committed');
@@ -285,9 +276,7 @@ export function setNativeProps(
     }
   }
   for (const [key, value] of Object.entries(merged)) {
-    // writeProp, not recordSetProp: this is the path with no routeProp in front of it, so a
-    // function reaches the wire from here and nowhere else (AnimatedProps.__getValue() copies
-    // every key its leaf holds, panHandlers included).
+    // Здесь нет `routeProp`, поэтому `writeProp` фильтрует функции из `panHandlers`
     writeProp(node, key, value);
   }
   if (merged.style !== undefined) clearPublishedStyle(node);

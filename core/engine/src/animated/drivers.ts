@@ -10,7 +10,11 @@ import {
   forkEvent,
   unforkEvent,
 } from './event';
-import { AnimatedInterpolation, AnimatedNode } from './graph';
+import {
+  AnimatedInterpolation,
+  AnimatedNode,
+  AnimatedWithChildren,
+} from './graph';
 import {
   add,
   diffClamp,
@@ -33,6 +37,7 @@ import { AnimatedValue } from './value';
 import { AnimatedValueXY } from './value-xy';
 
 export const AnimatedDrivers = {
+  AnimatedWithChildren,
   Value: AnimatedValue,
   ValueXY: AnimatedValueXY,
   Color: AnimatedColor,

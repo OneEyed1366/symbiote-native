@@ -19,14 +19,12 @@ export type IAnimatedScrollViewProps = Omit<
   scrollViewOffset?: SharedValue<number>;
 };
 
-type IOwnProps = { scrollViewOffset?: SharedValue<number> };
-
 // A ref on a component gets what it exposes, so the node goes out as `hostNode`
 export const AnimatedScrollView = defineComponent({
   name: 'AnimatedScrollView',
   inheritAttrs: false,
   props: ['scrollViewOffset'],
-  setup(props: IOwnProps, { attrs, slots, expose }) {
+  setup(props: IAnimatedScrollViewProps, { attrs, slots, expose }) {
     const ownRef = useAnimatedRef();
     const hostNode = shallowRef<ISymbioteNode | null>(null);
     useObservedScrollOffset(

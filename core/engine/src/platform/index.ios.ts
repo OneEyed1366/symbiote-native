@@ -6,9 +6,9 @@
 
 import {
   createConstantsResolver,
+  createSelect,
   gatedIsTesting,
   UNKNOWN_VERSION,
-  type IPlatformSelectSpec,
   type IPlatformStatic,
 } from './shared';
 
@@ -28,7 +28,7 @@ const OS_IOS = 'ios';
 
 // The shape of PlatformConstants.getConstants() on iOS (mirrors the RN spec). Fields
 // optional-on-native stay optional so the runtime guard below is the only voucher.
-export interface IPlatformConstantsIOS {
+export type IPlatformConstantsIOS = {
   forceTouchAvailable: boolean;
   interfaceIdiom: string;
   isTesting: boolean;
@@ -42,7 +42,7 @@ export interface IPlatformConstantsIOS {
     prerelease?: number | string | null;
   };
   isMacCatalyst?: boolean;
-}
+};
 
 function isPlatformConstantsIOS(
   value: unknown,
@@ -97,11 +97,6 @@ export const Platform: IPlatformStatic<IPlatformConstantsIOS> = {
     return resolveConstants()?.isMacCatalyst ?? false;
   },
 
-  // RN's exact iOS precedence: ios -> native -> default. `in` (not truthiness) so an
-  // explicit `undefined`/`false`/`0` under a present key still wins over default.
-  select<T>(spec: IPlatformSelectSpec<T>): T | undefined {
-    if ('ios' in spec) return spec.ios;
-    if ('native' in spec) return spec.native;
-    return spec.default;
-  },
+  // RN's exact iOS precedence: ios -> native -> default
+  select: createSelect(OS_IOS),
 };

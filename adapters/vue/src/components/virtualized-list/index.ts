@@ -4,6 +4,7 @@
 
 import {
   computed,
+  createVNode,
   defineComponent,
   getCurrentInstance,
   h,
@@ -11,7 +12,6 @@ import {
   ref,
   shallowRef,
   watch,
-  type VNode,
 } from '@vue/runtime-core';
 import {
   EMPTY_OFFSET,
@@ -99,12 +99,16 @@ export const VirtualizedList = defineComponent(
       undefined,
     );
 
-    // `<scroll-view>` is a tag, so its `ref` hands back the raw engine node, held by identity
-    const scrollNodeRef = shallowRef<ISymbioteNode | null>(null);
+    // A wrapper's template ref can attach after Vue hands the wrapper to the list
+    const scrollTarget = shallowRef<unknown>(null);
     const setScrollNodeRef = (el: unknown): void => {
-      scrollNodeRef.value = isSymbioteNode(el) ? el : null;
+      scrollTarget.value = el;
     };
-    const scrollHandle = buildScrollViewHandle(() => scrollNodeRef.value);
+    const scrollNodeRef = computed<ISymbioteNode | null>(() => {
+      const el = scrollTarget.value;
+      const node = el && typeof el === 'object' && '$el' in el ? el.$el : el;
+      return isSymbioteNode(node) ? node : null;
+    });
 
     // The parent's own vnode props tell whether it listens, Vue strips emits from `$attrs`
     const instance = getCurrentInstance();
@@ -112,14 +116,6 @@ export const VirtualizedList = defineComponent(
       const vnodeProps = instance?.vnode.props;
       return vnodeProps != null && typeof vnodeProps[onName] === 'function';
     };
-
-    const listState: IListState<ItemT> = createInitialListState<ItemT>();
-    const separatorOverrides = new Map<
-      number,
-      Partial<ISeparatorProps<unknown>>
-    >();
-    const viewableTimer: ITimerSlot = { current: null };
-    const batchTimer: ITimerSlot = { current: null };
 
     const narrowed = computed(() =>
       narrowProps<ItemT>({ props, attrs, slots, emit, listens }),
@@ -146,6 +142,7 @@ export const VirtualizedList = defineComponent(
       return resolveItemKey(p.getItem(p.data, index), index, p.keyExtractor);
     };
 
+    const scrollHandle = buildScrollViewHandle(() => scrollNodeRef.value);
     const scrollToPixel = (offset: number, animated: boolean): void => {
       const target = scrollTargetOf(offset, narrowed.value.horizontal);
       if (scrollNodeRef.value === null) {
@@ -159,6 +156,9 @@ export const VirtualizedList = defineComponent(
       scrollHandle.scrollTo({ x: target.x, y: target.y, animated });
     };
 
+    const viewableTimer: ITimerSlot = { current: null };
+    const batchTimer: ITimerSlot = { current: null };
+    const listState: IListState<ItemT> = createInitialListState<ItemT>();
     const effectHost: IEffectHost<ItemT> = {
       callbacks: () => ({
         onEndReached: narrowed.value.onEndReached,
@@ -208,17 +208,10 @@ export const VirtualizedList = defineComponent(
     });
     provideVirtualizedListScope(nesting.scope);
 
-    const handlers: IListHandlers = createListHandlers<ItemT>({
-      isHorizontal: () => narrowed.value.horizontal,
-      user: () => userHandlersOf(narrowed.value),
-      nesting: () => nesting,
-      dispatch,
-      clearCommandedOffset: () => {
-        commandedOffset.value = undefined;
-      },
-      getNode: () => scrollNodeRef.value,
-      keyFor,
-    });
+    const separatorOverrides = new Map<
+      number,
+      Partial<ISeparatorProps<unknown>>
+    >();
 
     const makeCellFocus = (index: number) => (): void =>
       dispatch({ kind: LIST_ACTION_KIND.cellFocused, index });
@@ -265,34 +258,68 @@ export const VirtualizedList = defineComponent(
       nesting.detach();
     });
 
+    const handlers: IListHandlers = createListHandlers<ItemT>({
+      isHorizontal: () => narrowed.value.horizontal,
+      user: () => userHandlersOf(narrowed.value),
+      nesting: () => nesting,
+      dispatch,
+      clearCommandedOffset: () => {
+        commandedOffset.value = undefined;
+      },
+      getNode: () => scrollNodeRef.value,
+      keyFor,
+    });
+
     return () => {
-      const p = narrowed.value;
-      const m = metrics.value;
+      const config = narrowed.value;
+      const windowMetrics = metrics.value;
       // Reading the version makes a separator bump re-render
       void separatorVersion.value;
-
-      if (p.renderItem === undefined && p.listItemComponent === undefined) {
-        dlog('Vue VirtualizedList: no #item slot provided, cells render empty');
-      }
-      if (isDebug()) {
-        dlog(
-          `Vue VirtualizedList window [${m.first}, ${m.last}] of ${m.count} ` +
-            `(offset=${listState.scrollOffset}, viewport=${listState.viewportLength})`,
-        );
-      }
-
       const { children, hasHeader } = buildListChildren({
-        props: p,
-        metrics: m,
+        props: config,
+        metrics: windowMetrics,
         keyFor,
         separatorOverrides,
         makeSeparators,
         makeCellMeasure: handlers.makeCellMeasure,
         makeCellFocus,
       });
+      if (
+        config.renderItem === undefined &&
+        config.listItemComponent === undefined
+      ) {
+        dlog('Vue VirtualizedList: no #item slot provided, cells render empty');
+      }
+      if (isDebug()) {
+        dlog(
+          `Vue VirtualizedList window [${windowMetrics.first}, ${windowMetrics.last}] of ${windowMetrics.count} ` +
+            `(offset=${listState.scrollOffset}, viewport=${listState.viewportLength})`,
+        );
+      }
+      // The parent already owns scrolling for a nested list
+      if (nesting.isNested) {
+        return h(
+          'view',
+          {
+            ...viewPropsOf(config.forwarded),
+            style: config.style,
+            onLayout: handlers.onViewportLayout,
+            ref: setScrollNodeRef,
+          },
+          children,
+        );
+      }
+      const refreshControl =
+        props.refreshControl ??
+        (config.onRefresh &&
+          h('refresh-control', {
+            refreshing: config.refreshing,
+            onRefresh: config.onRefresh,
+            progressViewOffset: config.progressViewOffset,
+          }));
       const scrollProps = buildScrollProps({
-        props: p,
-        total: m.total,
+        props: config,
+        total: windowMetrics.total,
         hasHeader,
         onScroll: handlers.onScroll,
         onScrollBeginDrag: handlers.onScrollBeginDrag,
@@ -304,37 +331,22 @@ export const VirtualizedList = defineComponent(
         setRef: setScrollNodeRef,
         commandedOffset: commandedOffset.value,
       });
-      // The list above scrolls, so RN renders a `View` with no content container
-      if (nesting.isNested) {
+      const content = refreshControl ? [refreshControl, ...children] : children;
+      if (!props.renderScrollComponent)
         return h(
-          'view',
-          {
-            ...viewPropsOf(p.forwarded),
-            style: p.style,
-            onLayout: handlers.onViewportLayout,
-            ref: setScrollNodeRef,
-          },
-          children,
+          config.horizontal ? 'horizontal-scroll-view' : 'scroll-view',
+          scrollProps,
+          content,
         );
-      }
-      // With a `@refresh` listener the RefreshControl is an ordinary first child, the scroll
-      // behavior claims it and places it per platform
-      const refreshControl: VNode[] =
-        p.onRefresh === undefined
-          ? []
-          : [
-              h('refresh-control', {
-                refreshing: p.refreshing,
-                onRefresh: p.onRefresh,
-                progressViewOffset: p.progressViewOffset,
-              }),
-            ];
-
-      // The scroll TAG, not a wrapper: the engine builds the content node and places the control
-      return h(
-        p.horizontal ? 'horizontal-scroll-view' : 'scroll-view',
-        scrollProps,
-        [...refreshControl, ...children],
+      const { ref: hostRef, ...forwarded } = scrollProps;
+      const host = props.renderScrollComponent({
+        ...forwarded,
+        horizontal: config.horizontal,
+      });
+      return createVNode(
+        host,
+        { ref: hostRef },
+        typeof host.type === 'string' ? content : { default: () => content },
       );
     };
   },

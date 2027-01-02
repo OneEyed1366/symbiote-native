@@ -44,138 +44,26 @@ let flushSuspendDepth = 0;
 
 // Has this process ever constructed an Animated node at all?
 //
-// `routeProp` has to answer "does this prop hold an animated value" on EVERY prop write - 32 001
-// of them on one benchmark create - and for an app that animates nothing the only cheap answer is
-// that no AnimatedNode exists to find. One boolean read, the discipline `hasHostBehaviors` and
-// `isDebug` already set. Set in the base constructor so every node type raises it, including the
-// operators and interpolations an app never names directly.
+// `routeProp` checks whether a prop holds an animated value on every write
+// For apps with no animations, one boolean read is the cheap answer
+// Set in the base constructor so every node type raises it, including operators
 let anyAnimatedNode = false;
 
 export function hasAnimatedNodes(): boolean {
   return anyAnimatedNode;
 }
 
-export class AnimatedNode {
+// Listener and callback-suspension base kept apart so `AnimatedNode` stays readable
+class AnimatedNodeListeners {
   private readonly listeners = new Map<string, IValueListener>();
 
-  // While > 0, this node's own __callListeners is a no-op. A composite setter
-  // (AnimatedColor.setValue) that drives several channels in a row would otherwise
-  // fire this node's listeners once per channel, each with an intermediate value
-  // that never logically existed. The setter wraps the channel writes in
-  // _withSuspendedCallbacks, then fires once with the final value. Ported from RN's
-  // AnimatedColor._suspendCallbacks.
+  // While > 0, this node's own `__callListeners` is a no-op
+  // Composite setters like `AnimatedColor.setValue` suppress intermediate channel fires
+  // then fire once with the final value (ported from RN `AnimatedColor._suspendCallbacks`)
   private suspendCallbacks = 0;
 
-  // Native-driver state. Off until a useNativeDriver animation marks
-  // the graph native; `nativeTag` is the node's identity in the native module,
-  // allocated lazily on first reference (which also creates the native node).
-  protected isNative = false;
-  private nativeTag: number | undefined;
-  // RN's AnimatedNode._platformConfig (AnimatedNode.js:34): the platform tuning bag
-  // a useNativeDriver animation hands down via __makeNative, merged into this node's
-  // native config at creation (__getNativeTag). Optional: undefined when no caller
-  // supplied one, matching today's behavior.
-  private platformConfig: IPlatformConfig | undefined;
-
-  constructor() {
-    anyAnimatedNode = true;
-  }
-
-  __attach(): void {}
-
-  __detach(): void {
-    this.removeAllListeners();
-    if (this.isNative && this.nativeTag !== undefined) {
-      nativeAnimated.dropAnimatedNode(this.nativeTag);
-      this.nativeTag = undefined;
-    }
-  }
-
-  __isNative(): boolean {
-    return this.isNative;
-  }
-
-  // Mirror this node (and its subtree) into the native module. Two strict phases,
-  // because the native module asserts a node exists before connectAnimatedNodes
-  // references it (a connect-before-create crashes RCTNativeAnimatedNodesManager):
-  //   1. CREATE every node: __getNativeTag enqueues createAnimatedNode. A config
-  //      only READS child tags (also creating them), never connects, so creation is
-  //      side-effect-free w.r.t. edges and createAnimatedNode may precede its refs.
-  //   2. CONNECT every edge: only once both endpoints are guaranteed created.
-  __makeNative(platformConfig?: IPlatformConfig): void {
-    if (this.isNative) return;
-    this.isNative = true;
-    // RN stores the platform bag before minting the tag (AnimatedNode.js:80) so it
-    // is already present when __getNativeTag folds it into the create config.
-    if (platformConfig !== undefined) this.platformConfig = platformConfig;
-    this.__getNativeTag(); // phase 1: create self (config may create referenced children)
-    this.__connectNativeChildren(); // phase 2: wire edges
-  }
-
-  // Phase 2 hook. A leaf has no graph children; AnimatedWithChildren wires its own.
-  protected __connectNativeChildren(): void {}
-
-  // The node's native tag, minting it (and creating the native node) on first use.
-  // Stable for the node's life: the native side keys animations off it. CREATION
-  // ONLY: the config reads child tags but issues no connectAnimatedNodes, so a node
-  // is safe to create before the nodes its config references exist.
-  __getNativeTag(): number {
-    if (this.nativeTag === undefined) {
-      this.nativeTag = generateNativeNodeTag();
-      // RN merges _platformConfig into the config after __getNativeConfig returns
-      // (AnimatedNode.js:146-148) rather than in each node's config method.
-      const config =
-        this.platformConfig === undefined
-          ? this.__getNativeConfig()
-          : {
-              ...this.__getNativeConfig(),
-              platformConfig: this.platformConfig,
-            };
-      nativeAnimated.createAnimatedNode(this.nativeTag, config);
-    }
-    return this.nativeTag;
-  }
-
-  // Each concrete node type (value / interpolation / style / transform / props)
-  // overrides this with its native shape; a plain node cannot be offloaded.
-  __getNativeConfig(): INativeNodeConfig {
-    throw new Error(
-      'This animated node type cannot be used as a native animated node',
-    );
-  }
-
-  // The current rasterized value. Heterogeneous across the graph: scalar nodes
-  // return a number, a props leaf returns a flat payload, so the base is
-  // `unknown` and numeric subclasses narrow it.
-  __getValue(): unknown {
-    return undefined;
-  }
-
-  __getAnimatedValue(): unknown {
-    return this.__getValue();
-  }
-
-  // `JSON.stringify(new AnimatedValue(10))` даёт `10`, как в RN
-  toJSON(): unknown {
-    return this.__getValue();
-  }
-
-  // Map this node's value before it reaches a prop, e.g. 0..1 -> 0..10. Defined once
-  // here (Information Expert: every node subclass wants the identical one-liner)
-  // instead of duplicated per subclass. AnimatedInterpolation lives at the bottom of
-  // THIS file rather than its own module on purpose — see the comment there.
-  interpolate(config: IInterpolationConfig): AnimatedInterpolation {
-    return new AnimatedInterpolation(this, config);
-  }
-
-  __addChild(_child: AnimatedNode): void {}
-  __removeChild(_child: AnimatedNode): void {}
-  __getChildren(): readonly AnimatedNode[] {
-    return [];
-  }
-
-  // Asynchronous observation of value updates. There is no synchronous read of a
-  // value once it is driven by an animation, so consumers subscribe instead.
+  // Asynchronous observation of value updates
+  // There is no synchronous read once driven by an animation, so consumers subscribe
   addListener(callback: IValueListener): string {
     const id = String(nextListenerId++);
     this.listeners.set(id, callback);
@@ -202,9 +90,8 @@ export class AnimatedNode {
     });
   }
 
-  // Run `fn` with this node's listener fires AND every flushValue suspended,
-  // restoring the prior depth even if `fn` throws. The composite setter pairs this
-  // with one explicit flush + one listener fire after the block.
+  // Run `fn` with this node's listeners and every `flushValue` suspended
+  // Restores prior depth even if `fn` throws
   protected withSuspendedCallbacks(fn: () => void): void {
     this.suspendCallbacks++;
     flushSuspendDepth++;
@@ -214,6 +101,106 @@ export class AnimatedNode {
       this.suspendCallbacks--;
       flushSuspendDepth--;
     }
+  }
+}
+
+// Native-driver state and mirroring kept apart so `AnimatedNode` stays focused on the graph
+class AnimatedNativeNode extends AnimatedNodeListeners {
+  // Off until a `useNativeDriver` animation marks the graph native
+  // `nativeTag` is allocated lazily on first reference
+  protected isNative = false;
+  private nativeTag: number | undefined;
+  // RN's `AnimatedNode._platformConfig`: tuning bag passed via `__makeNative`
+  private platformConfig: IPlatformConfig | undefined;
+
+  protected detachNative(): void {
+    if (this.isNative && this.nativeTag !== undefined) {
+      nativeAnimated.dropAnimatedNode(this.nativeTag);
+      this.nativeTag = undefined;
+    }
+  }
+
+  __isNative(): boolean {
+    return this.isNative;
+  }
+
+  // Mirror this node and its subtree into the native module in two strict phases
+  // `connectAnimatedNodes` asserts both nodes exist, so create all before connecting
+  __makeNative(platformConfig?: IPlatformConfig): void {
+    if (this.isNative) return;
+    this.isNative = true;
+    // Store `_platformConfig` before minting the tag so `__getNativeTag` merges it in
+    if (platformConfig !== undefined) this.platformConfig = platformConfig;
+    this.__getNativeTag();
+    this.__connectNativeChildren();
+  }
+
+  // Phase 2 hook: a leaf has no graph children, `AnimatedWithChildren` wires its own
+  protected __connectNativeChildren(): void {}
+
+  // Stable native tag, minted on first use
+  // Creation only: config reads child tags without issuing `connectAnimatedNodes`
+  __getNativeTag(): number {
+    if (this.nativeTag === undefined) {
+      this.nativeTag = generateNativeNodeTag();
+      // Merge `_platformConfig` after `__getNativeConfig` returns, matching RN
+      const config =
+        this.platformConfig === undefined
+          ? this.__getNativeConfig()
+          : {
+              ...this.__getNativeConfig(),
+              platformConfig: this.platformConfig,
+            };
+      nativeAnimated.createAnimatedNode(this.nativeTag, config);
+    }
+    return this.nativeTag;
+  }
+
+  // Concrete node types override this with their native shape
+  __getNativeConfig(): INativeNodeConfig {
+    throw new Error(
+      'This animated node type cannot be used as a native animated node',
+    );
+  }
+}
+
+export class AnimatedNode extends AnimatedNativeNode {
+  constructor() {
+    super();
+    anyAnimatedNode = true;
+  }
+
+  __attach(): void {}
+
+  __detach(): void {
+    this.removeAllListeners();
+    this.detachNative();
+  }
+
+  // Heterogeneous across the graph, so base is `unknown` and subclasses narrow it
+  __getValue(): unknown {
+    return undefined;
+  }
+
+  __getAnimatedValue(): unknown {
+    return this.__getValue();
+  }
+
+  // `JSON.stringify(new AnimatedValue(10))` returns `10`, matching RN
+  toJSON(): unknown {
+    return this.__getValue();
+  }
+
+  // Map this node's value before it reaches a prop, e.g. 0..1 -> 0..10
+  // `AnimatedInterpolation` lives at the bottom of this file to avoid a lazy-load cycle
+  interpolate(config: IInterpolationConfig): AnimatedInterpolation {
+    return new AnimatedInterpolation(this, config);
+  }
+
+  __addChild(_child: AnimatedNode): void {}
+  __removeChild(_child: AnimatedNode): void {}
+  __getChildren(): readonly AnimatedNode[] {
+    return [];
   }
 }
 
@@ -330,23 +317,9 @@ export function flushValues(rootNodes: readonly AnimatedNode[]): void {
 // interpolation. Ported from RN's AnimatedInterpolation.js (numeric, string-with-units and
 // color output ranges; platform colors stay out of scope, color.ts defers them).
 //
-// IT LIVES HERE, NOT IN ITS OWN MODULE, AND MUST STAY HERE. It used to sit in
-// `interpolation-node.ts` and hand its constructor back to `AnimatedNode.interpolate()` through
-// a `registerInterpolationFactory` call executed at module load — the usual trick for breaking
-// an import cycle (this module owns the base classes that module extended). That trick is
-// UNSOUND under Metro's production bundle: `inlineRequires` (production-only) defers a module's
-// `require()` to the first use of its binding, nothing in the codebase ever names
-// `AnimatedInterpolation` as a value, and a barrel's `export { X } from './x'` compiles to a
-// lazy getter — so the module never evaluated, the factory was never registered, and the first
-// `.interpolate()` on a device threw `interpolation factory not registered`, blanking the screen
-// in RELEASE builds only (dev was fine, every headless test was fine, and the code was even
-// present in the bundle — it just never ran). Adding a bare `import './interpolation-node'` to
-// the barrel does NOT fix it either: Babel merges that import with the adjacent re-export of the
-// same specifier, and the merged dependency stays lazy. Both were tried on device.
-//
-// Keeping the class next to its base class removes the cycle, the factory, and the entire class
-// of load-order bug with it: `interpolate()` constructs it directly and there is nothing left to
-// register. Do not "tidy" it back into its own file.
+// Must stay next to `AnimatedNode`, not in `interpolation-node.ts`
+// Metro `inlineRequires` defers lazy barrel imports, so a separate factory never registers
+// `.interpolate()` threw in release builds until this lived here directly
 export class AnimatedInterpolation extends AnimatedWithChildren {
   private readonly parent: AnimatedNode;
   private readonly config: IInterpolationConfig;

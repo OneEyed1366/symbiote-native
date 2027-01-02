@@ -85,10 +85,7 @@ export type ICrossedPrimitiveProps = {
   'activity-indicator': IActivityIndicatorProps;
 };
 
-// TypeScript only auto-merges `JSX.IntrinsicAttributes` (the `key` field) into a value-based
-// element's props, not into a crossed intrinsic - verified directly: a component under this same
-// jsxImportSource accepts `key`, but a closed crossed type reports "Property 'key' does not exist".
-// The loose bag above escapes this only because its index signature already accepts any name.
+// Для встроенных тегов TypeScript не добавляет `key` из `JSX.IntrinsicAttributes`
 type IWithKey<Props> = Props & { key?: Key | null };
 
 // The member names are TypeScript's own — the compiler looks each up by exact name — so the repo's
@@ -103,8 +100,11 @@ export declare namespace JSX {
   export type LibraryManagedAttributes<C, P> =
     ReactJsx.LibraryManagedAttributes<C, P>;
   export type IntrinsicAttributes = ReactJsx.IntrinsicAttributes;
-  export type IntrinsicClassAttributes<T> =
-    ReactJsx.IntrinsicClassAttributes<T>;
+  // Через алиас TypeScript оставляет `ref` класса с несвязанным `T`
+  export interface IntrinsicClassAttributes<T>
+    extends ReactJsx.IntrinsicAttributes {
+    ref?: ReactJsx.IntrinsicClassAttributes<T>['ref'];
+  }
 
   // DERIVED from the intrinsic union rather than retyped, so a new host tag becomes valid JSX in
   // the commit that registers its Fabric name.

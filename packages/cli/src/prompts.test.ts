@@ -37,6 +37,7 @@ const DEFAULT_FEATURES = {
   hasSlider: false,
   hasReanimated: false,
   expoPackages: new Set(),
+  nativePackages: new Set(),
 };
 
 // Every resolver below already returns at once when its value is explicit
@@ -79,6 +80,18 @@ describe('prompts in a non-interactive terminal', () => {
 
   it('resolveOverwrite with --force skips the prompt entirely, interactive or not', async () => {
     await expect(resolveOverwrite('/tmp/whatever', true)).resolves.toBe(true);
+  });
+
+  it('retains native package flags without enabling Expo', async () => {
+    await expect(
+      resolveFeatures('react', {
+        ...NO_FEATURES,
+        nativePackages: new Set(['webview']),
+      }),
+    ).resolves.toMatchObject({
+      nativePackages: new Set(['webview']),
+      hasExpoModules: false,
+    });
   });
 
   it('resolveFeatures falls back to its default selection with no prompt', async () => {

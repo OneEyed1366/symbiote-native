@@ -1,16 +1,13 @@
-// `svelte/internal/client` ships no type declarations of its own — its package.json export map
-// has a `default` entry and nothing else, and svelte's `types/index.d.ts` does not cover it. This
-// adapter is coupled to Svelte's private internals by design, so the declaration is hand-maintained
-// here and narrowed to the functions actually imported. Re-check it on every `svelte` bump
-//
-// Two callers. `runes/attachments.ts` takes `attach`
-// `modules/animated/create-animated-component.ts` takes the rest, as it is a hand-written body
-// calling the primitives the compiler emits for the equivalent source, checked against its output
+// Svelte ships no types for `svelte/internal/client`, so what is imported is declared by hand
+// Re-check on every `svelte` bump: `runes/attachments.ts` takes `attribute_effect`, and
+// `modules/animated/create-animated-component.ts` the primitives the compiler emits
 declare module 'svelte/internal/client' {
-  // internal/client/dom/elements/attachments.js. `getFn` is re-read inside a managed effect, and
-  // the returned attachment is invoked inside a branch effect so a reactive read in its body
-  // re-runs it with the previous teardown fired first.
-  export function attach(node: unknown, getFn: () => unknown): void;
+  // internal/client/dom/elements/attributes.js, what `{...spread}` on an element compiles to
+  // Each symbol key gets its own effect, restarted only when the function under it changes
+  export function attribute_effect(
+    element: unknown,
+    getAttributes: () => object,
+  ): void;
 
   // internal/client/reactivity/{sources,deriveds}.js. Opaque by design: a signal is only ever
   // produced by state()/derived() and consumed by get()/set(), never inspected.

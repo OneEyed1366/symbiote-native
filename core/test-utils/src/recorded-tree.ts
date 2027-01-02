@@ -142,7 +142,8 @@ function applyValueOp(ctx: IApplyContext, op: IOpWords): boolean {
       ctx.at(op.a).isReleaseMarked = true;
       return true;
     case OP_SET_CONTAINER_VARIANTS:
-      ctx.at(op.a).containerVariants = op.b === NO_VALUE ? undefined : strings[op.b];
+      ctx.at(op.a).containerVariants =
+        op.b === NO_VALUE ? undefined : strings[op.b];
       return true;
     case OP_SET_GLOBAL_VARIABLE:
       if (op.b === NO_VALUE) ctx.globalVariables.delete(strings[op.a]);

@@ -57,7 +57,12 @@ function messageOf(action: () => void): string {
 describe('registerProperty, in the real engine', () => {
   it('hands a non-inheriting property its initial value below a declaring parent', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     const parent = view({ '--w': '20px' });
     const child = view({});
     appendChild(parent, child);
@@ -69,7 +74,12 @@ describe('registerProperty, in the real engine', () => {
 
   it('lets the top node of a non-inheriting property read :root and the surface', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: false, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: false,
+      initialValue: '0px',
+    });
     registerRootVariables([{ name: '--w', value: '10px' }]);
     const top = view({});
     const child = view({});
@@ -88,7 +98,12 @@ describe('registerProperty, in the real engine', () => {
 
   it('lets an inheriting property pass through to the child', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
     const parent = view({ '--w': '20px' });
     const child = view({});
     appendChild(parent, child);
@@ -99,7 +114,12 @@ describe('registerProperty, in the real engine', () => {
 
   it('answers the initial value for a registered name nothing declares', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '3px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '3px',
+    });
     const node = view({});
     mount(node);
 
@@ -108,7 +128,12 @@ describe('registerProperty, in the real engine', () => {
 
   it('ignores a declaration that fails the syntax and reads the inherited one', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
     const parent = view({ '--w': '5px' });
     const child = view({ '--w': 'banana' });
     appendChild(parent, child);
@@ -119,7 +144,12 @@ describe('registerProperty, in the real engine', () => {
 
   it('computes to the initial value when the substituted text fails the syntax', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
     const node = view({ '--w': 'var(--n)', '--n': '8', margin: 'var(--w)' });
     mount(node);
 
@@ -140,7 +170,12 @@ describe('registerProperty, in the real engine', () => {
     const surface = mount(node);
     expect(committedPayloadOf(node)?.margin).toBe(undefined);
 
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '6px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '6px',
+    });
     surface.commit();
     mounted();
 
@@ -149,11 +184,21 @@ describe('registerProperty, in the real engine', () => {
 
   it('refuses a second registration of the same name', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<length>', inherits: true, initialValue: '0px' });
+    registerProperty({
+      name: '--w',
+      syntax: '<length>',
+      inherits: true,
+      initialValue: '0px',
+    });
 
     expect(
       messageOf(() =>
-        registerProperty({ name: '--w', syntax: '<number>', inherits: true, initialValue: '0' }),
+        registerProperty({
+          name: '--w',
+          syntax: '<number>',
+          inherits: true,
+          initialValue: '0',
+        }),
       ),
     ).toBe('registerProperty: "--w" is already registered');
   });
@@ -162,16 +207,29 @@ describe('registerProperty, in the real engine', () => {
     fresh();
 
     expect(
-      messageOf(() => registerProperty({ name: '--a', syntax: '<banana>', inherits: true })),
+      messageOf(() =>
+        registerProperty({ name: '--a', syntax: '<banana>', inherits: true }),
+      ),
     ).toBe('registerProperty: "<banana>" is not a valid syntax');
     expect(
-      messageOf(() => registerProperty({ name: '--b', syntax: '<length>', inherits: true })),
-    ).toBe('registerProperty: "--b" needs an initialValue for syntax "<length>"');
+      messageOf(() =>
+        registerProperty({ name: '--b', syntax: '<length>', inherits: true }),
+      ),
+    ).toBe(
+      'registerProperty: "--b" needs an initialValue for syntax "<length>"',
+    );
     expect(
       messageOf(() =>
-        registerProperty({ name: '--c', syntax: '<length>', inherits: true, initialValue: '10' }),
+        registerProperty({
+          name: '--c',
+          syntax: '<length>',
+          inherits: true,
+          initialValue: '10',
+        }),
       ),
-    ).toBe('registerProperty: initialValue "10" does not match syntax "<length>"');
+    ).toBe(
+      'registerProperty: initialValue "10" does not match syntax "<length>"',
+    );
   });
 
   it('refuses a name that is not a custom property', () => {
@@ -198,11 +256,19 @@ function warningsOf(action: () => void): string[] {
 }
 
 describe('registerProperties, the module-load path of a compiled @property', () => {
-  const GAP = { name: '--gap', syntax: '<length>', inherits: true, initialValue: '2px' };
+  const GAP = {
+    name: '--gap',
+    syntax: '<length>',
+    inherits: true,
+    initialValue: '2px',
+  };
 
   it('registers every descriptor of a file', () => {
     fresh();
-    registerProperties([GAP, { name: '--n', syntax: '<number>', inherits: true, initialValue: '1' }]);
+    registerProperties([
+      GAP,
+      { name: '--n', syntax: '<number>', inherits: true, initialValue: '1' },
+    ]);
     const node = view({});
     mount(node);
 
@@ -220,12 +286,17 @@ describe('registerProperties, the module-load path of a compiled @property', () 
   it('warns about a bad descriptor and still registers the rest', () => {
     fresh();
     const warned = warningsOf(() =>
-      registerProperties([{ name: '--bad', syntax: '<banana>', inherits: true }, GAP]),
+      registerProperties([
+        { name: '--bad', syntax: '<banana>', inherits: true },
+        GAP,
+      ]),
     );
     const node = view({});
     mount(node);
 
-    expect(warned).toEqual(['registerProperty: "<banana>" is not a valid syntax']);
+    expect(warned).toEqual([
+      'registerProperty: "<banana>" is not a valid syntax',
+    ]);
     expect(getComputedVariable(node, '--gap')).toBe('2px');
   });
 });
@@ -248,7 +319,13 @@ function environmentAt(width: number): IMediaEnvironment {
 }
 
 describe('a compiled @property inside @media, in the real engine', () => {
-  const WIDE_ONLY = { name: '--w', syntax: '<length>', inherits: true, initialValue: '3px', cond: 0 };
+  const WIDE_ONLY = {
+    name: '--w',
+    syntax: '<length>',
+    inherits: true,
+    initialValue: '3px',
+    cond: 0,
+  };
 
   it('types the name only while the condition holds', () => {
     fresh();
@@ -282,8 +359,12 @@ describe('a compiled @property inside @media, in the real engine', () => {
 
   it('lets a later rule win over an earlier one', () => {
     fresh();
-    registerProperties([{ name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' }]);
-    registerProperties([{ name: '--w', syntax: '<number>', inherits: true, initialValue: '2' }]);
+    registerProperties([
+      { name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' },
+    ]);
+    registerProperties([
+      { name: '--w', syntax: '<number>', inherits: true, initialValue: '2' },
+    ]);
     const node = view({});
     mount(node);
 
@@ -293,7 +374,9 @@ describe('a compiled @property inside @media, in the real engine', () => {
   it('falls back to the earlier rule while the later one does not apply', () => {
     fresh();
     applyMediaEnvironment(environmentAt(390));
-    registerProperties([{ name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' }]);
+    registerProperties([
+      { name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' },
+    ]);
     registerProperties([{ ...WIDE_ONLY, initialValue: '5px' }], [WIDE]);
     const node = view({});
     mount(node);
@@ -307,7 +390,12 @@ describe('a compiled @property inside @media, in the real engine', () => {
     fresh();
     applyMediaEnvironment(environmentAt(700));
     registerProperties([WIDE_ONLY], [WIDE]);
-    registerProperty({ name: '--w', syntax: '<number>', inherits: true, initialValue: '9' });
+    registerProperty({
+      name: '--w',
+      syntax: '<number>',
+      inherits: true,
+      initialValue: '9',
+    });
     const node = view({});
     mount(node);
     expect(getComputedVariable(node, '--w')).toBe('9');
@@ -319,9 +407,21 @@ describe('a compiled @property inside @media, in the real engine', () => {
 
   it('keeps a rule that comes after registerProperty from replacing it', () => {
     fresh();
-    registerProperty({ name: '--w', syntax: '<number>', inherits: true, initialValue: '9' });
+    registerProperty({
+      name: '--w',
+      syntax: '<number>',
+      inherits: true,
+      initialValue: '9',
+    });
     const warned = warningsOf(() =>
-      registerProperties([{ name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' }]),
+      registerProperties([
+        {
+          name: '--w',
+          syntax: '<length>',
+          inherits: true,
+          initialValue: '1px',
+        },
+      ]),
     );
     const node = view({});
     mount(node);

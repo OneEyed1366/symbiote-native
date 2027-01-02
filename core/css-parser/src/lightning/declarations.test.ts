@@ -235,18 +235,25 @@ describe('declarationToStyle — calc() (trap 5)', () => {
 
   const shippedAsText: ReadonlyArray<readonly [string, IStyleObject]> = [
     ['width: min(10px, 2rem)', { width: 'min(10px, 2rem)' }],
-    ['margin-left: calc(1px + min(1em, 2px))', { marginLeft: 'calc(1px + min(1em, 2px))' }],
+    [
+      'margin-left: calc(1px + min(1em, 2px))',
+      { marginLeft: 'calc(1px + min(1em, 2px))' },
+    ],
   ];
 
-  it.each(shippedAsText)('ships `%s` as text for the engine to evaluate', (css, expected) => {
-    expect(compile(css)).toEqual(expected);
-    expect(warnings()).toEqual([]);
-  });
+  it.each(shippedAsText)(
+    'ships `%s` as text for the engine to evaluate',
+    (css, expected) => {
+      expect(compile(css)).toEqual(expected);
+      expect(warnings()).toEqual([]);
+    },
+  );
 
-  const shippedButUnresolvable: ReadonlyArray<readonly [string, IStyleObject]> = [
-    ['width: min(100px, 50%)', { width: 'min(100px, 50%)' }],
-    ['height: clamp(1rem, 5vw, 3rem)', { height: 'clamp(1rem, 5vw, 3rem)' }],
-  ];
+  const shippedButUnresolvable: ReadonlyArray<readonly [string, IStyleObject]> =
+    [
+      ['width: min(100px, 50%)', { width: 'min(100px, 50%)' }],
+      ['height: clamp(1rem, 5vw, 3rem)', { height: 'clamp(1rem, 5vw, 3rem)' }],
+    ];
 
   it.each(shippedButUnresolvable)(
     'ships `%s` as text and warns the engine cannot compute it',
@@ -397,7 +404,10 @@ describe('declarationToStyle — container declarations', () => {
   });
 
   it.each([
-    ['container: card / inline-size', { containerName: 'card', containerType: 'inline-size' }],
+    [
+      'container: card / inline-size',
+      { containerName: 'card', containerType: 'inline-size' },
+    ],
     ['container: card', { containerName: 'card', containerType: 'normal' }],
     ['container: a b / size', { containerName: 'a b', containerType: 'size' }],
   ])('expands the shorthand `%s`', (css, expected) => {
@@ -486,4 +496,3 @@ describe('declarationToStyle — text-shadow (object-valued style entry)', () =>
     expect(style.textShadowOffset).toEqual({ width: 7, height: 9 });
   });
 });
-

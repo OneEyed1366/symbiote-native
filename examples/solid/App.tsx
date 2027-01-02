@@ -43,6 +43,7 @@ import { ROUTE_NAME } from './routes';
 import { LINE_COLOR } from './navigation-lines';
 import './App.css';
 import './navigation.css';
+import './package-screens.css';
 // Holds `scroll-content`, `text-input` and other classes every screen uses, and a screen's own
 // import runs only on its first render, as Metro inlines the require
 import './screens/CanaryScreen.css';

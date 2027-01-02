@@ -157,9 +157,15 @@ function tableDeclarationToStyle(
   const value: unknown = declaration.value;
 
   if (COLOR_PROPERTIES.has(cssProperty)) {
-    return colorDeclarationToStyle(cssProperty, mapping.rnProperty, value, context);
+    return colorDeclarationToStyle(
+      cssProperty,
+      mapping.rnProperty,
+      value,
+      context,
+    );
   }
-  if (mapping.kind === 'raw') return rawDeclarationToStyle(declaration, context);
+  if (mapping.kind === 'raw')
+    return rawDeclarationToStyle(declaration, context);
   if (mapping.kind === 'number') {
     const plain =
       readNumber(value) ?? (isRecord(value) ? readNumber(value.value) : null);

@@ -54,17 +54,20 @@ export type IContainerSize = {
 const BOTH_AXES: readonly IContainerAxis[] = ['width', 'height'];
 
 // The axes a size feature reads, `aspect-ratio` and `orientation` reading both
-const AXES_BY_FEATURE: ReadonlyMap<string, readonly IContainerAxis[]> = new Map([
-  ['width', ['width']],
-  ['height', ['height']],
-  ['aspect-ratio', BOTH_AXES],
-  ['orientation', BOTH_AXES],
-]);
+const AXES_BY_FEATURE: ReadonlyMap<string, readonly IContainerAxis[]> = new Map(
+  [
+    ['width', ['width']],
+    ['height', ['height']],
+    ['aspect-ratio', BOTH_AXES],
+    ['orientation', BOTH_AXES],
+  ],
+);
 
 /** A condition that combines no others: a comparison or a container query */
 export type IMediaLeaf = Exclude<
   IMediaCondition,
-  readonly ['&' | '|', readonly IMediaCondition[]] | readonly ['!', IMediaCondition]
+  | readonly ['&' | '|', readonly IMediaCondition[]]
+  | readonly ['!', IMediaCondition]
 >;
 
 /** Whether any leaf of the tree passes `test`, however deep the `and`, `or` and `not` nest */
@@ -83,7 +86,10 @@ export function someLeaf(
   }
 }
 
-function readsOpenAxis(condition: IMediaCondition, open: readonly IContainerAxis[]): boolean {
+function readsOpenAxis(
+  condition: IMediaCondition,
+  open: readonly IContainerAxis[],
+): boolean {
   return someLeaf(
     condition,
     leaf =>
@@ -93,11 +99,17 @@ function readsOpenAxis(condition: IMediaCondition, open: readonly IContainerAxis
 }
 
 /** The size of the container a node answers to, `undefined` when it has none */
-export type IContainerLookup = (name: string | null) => IContainerSize | undefined;
+export type IContainerLookup = (
+  name: string | null,
+) => IContainerSize | undefined;
 
 type IFeatureReader = (feature: string) => number | string | undefined;
 
-function compareNumbers(operator: IMediaComparison, actual: number, expected: number): boolean {
+function compareNumbers(
+  operator: IMediaComparison,
+  actual: number,
+  expected: number,
+): boolean {
   switch (operator) {
     case '=':
       return actual === expected;
@@ -114,7 +126,8 @@ function compareNumbers(operator: IMediaComparison, actual: number, expected: nu
 
 function readEnvironment(env: IMediaEnvironment): IFeatureReader {
   return feature => {
-    if (feature === 'aspect-ratio') return env.height === 0 ? undefined : env.width / env.height;
+    if (feature === 'aspect-ratio')
+      return env.height === 0 ? undefined : env.width / env.height;
     if (isNumericFeature(feature)) return env[feature];
     return isKeywordFeature(feature) ? env[feature] : undefined;
   };
@@ -146,7 +159,8 @@ function evaluate(
     case '@': {
       const size = containerOf?.(condition[1]);
       if (size === undefined) return false;
-      if (size.open !== undefined && readsOpenAxis(condition[2], size.open)) return false;
+      if (size.open !== undefined && readsOpenAxis(condition[2], size.open))
+        return false;
       return evaluate(condition[2], readContainerSize(size), undefined);
     }
     default: {

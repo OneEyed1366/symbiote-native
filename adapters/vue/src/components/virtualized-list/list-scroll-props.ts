@@ -22,7 +22,7 @@ export type IScrollTagInputs<ItemT> = {
 
 export function buildScrollProps<ItemT>(
   inputs: IScrollTagInputs<ItemT>,
-): Record<string, unknown> {
+): Record<string, unknown> & { ref: IScrollTagInputs<ItemT>['setRef'] } {
   const { props, setRef, ...tagInputs } = inputs;
   return {
     ...buildListScrollProps({ ...props, ...tagInputs }, props.forwarded),

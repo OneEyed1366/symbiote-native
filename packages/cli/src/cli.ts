@@ -1,3 +1,8 @@
+import {
+  NATIVE_PACKAGE_LAYERS,
+  isNativePackageLayerName,
+  type INativePackageLayerName,
+} from './native-package-layers.js';
 import { CliUsageError } from './errors.js';
 import {
   EXPO_PACKAGE_LAYERS,
@@ -34,6 +39,7 @@ export type IParsedCommand =
       readonly hasSlider: boolean;
       readonly hasReanimated: boolean;
       readonly expoPackages: ReadonlySet<IExpoPackageLayerName>;
+      readonly nativePackages: ReadonlySet<INativePackageLayerName>;
       readonly styling: IStylingOption | undefined;
       readonly packageManager: IPackageManager | undefined;
     }
@@ -48,6 +54,7 @@ export type IParsedCommand =
       readonly hasSlider: boolean;
       readonly hasReanimated: boolean;
       readonly expoPackages: ReadonlySet<IExpoPackageLayerName>;
+      readonly nativePackages: ReadonlySet<INativePackageLayerName>;
       readonly hasForce: boolean;
       readonly packageManager: IPackageManager | undefined;
     }
@@ -125,6 +132,7 @@ type IParseState = {
   hasSlider: boolean;
   hasReanimated: boolean;
   expoPackages: Set<IExpoPackageLayerName>;
+  nativePackages: Set<INativePackageLayerName>;
 };
 
 function createParseState(): IParseState {
@@ -144,6 +152,7 @@ function createParseState(): IParseState {
     hasSlider: false,
     hasReanimated: false,
     expoPackages: new Set(),
+    nativePackages: new Set(),
   };
 }
 
@@ -251,6 +260,7 @@ const KNOWN_FLAGS = [
   ...BOOLEAN_FLAGS.keys(),
   ...VALUE_FLAGS.keys(),
   ...EXPO_PACKAGE_LAYERS.map(layer => `--${layer.id}`),
+  ...NATIVE_PACKAGE_LAYERS.map(layer => `--${layer.id}`),
 ];
 
 // `--framework=react` (git and npm's own convention) next to `--framework react`
@@ -329,6 +339,11 @@ function applyToken(
   }
   // One `--<id>` flag per EXPO_PACKAGE_LAYERS entry, found by id, not written out per package
   const expoPackageId = token.startsWith('--') ? token.slice(2) : '';
+  if (isNativePackageLayerName(expoPackageId)) {
+    assertNoInlineValue(token, inlineValue);
+    state.nativePackages.add(expoPackageId);
+    return false;
+  }
   if (isExpoPackageLayerName(expoPackageId)) {
     assertNoInlineValue(token, inlineValue);
     state.expoPackages.add(expoPackageId);
@@ -383,6 +398,7 @@ function layerFields(state: IParseState) {
     hasSlider: state.hasSlider,
     hasReanimated: state.hasReanimated,
     expoPackages: state.expoPackages,
+    nativePackages: state.nativePackages,
     packageManager: state.packageManager,
   };
 }

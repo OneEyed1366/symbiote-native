@@ -32,7 +32,12 @@ vi.mock(
     get: vi.fn(),
   }),
 );
-vi.mock('@symbiote-native/engine', () => ({
+vi.mock('@symbiote-native/engine', async () => ({
+  isProcessableColor: (
+    await vi.importActual<typeof import('@symbiote-native/engine')>(
+      '@symbiote-native/engine',
+    )
+  ).isProcessableColor,
   setColorProcessor,
   setImageSourceResolver,
   setAssetSourceResolver,
@@ -65,7 +70,7 @@ describe('importing the bootstrap module', () => {
 describe('bootstrapHost — explicit overrides (Positive)', () => {
   // A caller supplying its own seams must never be routed through react-native
   it('forwards explicit overrides to every seam instead of touching react-native', () => {
-    const colorProcessor = (): unknown => 'color';
+    const colorProcessor = (): string => 'color';
     const imageSourceResolver = (): unknown => 'image';
     const nativeViewConfigSource = (): undefined => undefined;
 
@@ -141,6 +146,20 @@ describe("bootstrapHost — zero-config seams (Positive, the module's actual pur
     ) => unknown;
     registered('red');
     expect(processColor).toHaveBeenCalledWith('red');
+  });
+
+  // RN answers `null` for a color it rejects, the seam's type has `undefined` only
+  it.each([
+    ['a rejected color (null)', null, undefined],
+    ['an unresolved color (undefined)', undefined, undefined],
+    ['a platform int', 0xff_00_00_ff, 0xff_00_00_ff],
+  ])('hands back %s from RN as %s', (_, fromReactNative, expected) => {
+    vi.mocked(processColor).mockReturnValueOnce(fromReactNative);
+    bootstrapHost();
+    const registered = setColorProcessor.mock.calls[0][0] as (
+      value: unknown,
+    ) => unknown;
+    expect(registered('red')).toBe(expected);
   });
 
   it("wires the default image source resolver straight to RN's resolveAssetSource", () => {

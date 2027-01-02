@@ -4,9 +4,10 @@ import type { IPressableProps } from '../pressable/pressable-props';
 
 // A single child, mirroring RN (TouchableNativeFeedback accepts only one View child) and
 // React's/Vue's own ITouchableNativeFeedbackProps.
+// `style` matches RN's TNF prop type (TouchableWithoutFeedback.js:122) and is never cloned
 export type ITouchableNativeFeedbackProps = Omit<
   IPressableProps,
-  'style' | 'children'
+  'children'
 > & {
   background?: INativeFeedbackBackground;
   useForeground?: boolean;

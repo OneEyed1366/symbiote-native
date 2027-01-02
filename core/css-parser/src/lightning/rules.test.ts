@@ -50,7 +50,13 @@ describe('compileCssToRules — CSS-wide keywords on a custom property', () => {
     );
 
     expect(rules.map(rule => rule.style)).toEqual([
-      { '--i': 'inherit', '--n': 'initial', '--u': 'unset', '--r': 'revert', '--l': 'revert-layer' },
+      {
+        '--i': 'inherit',
+        '--n': 'initial',
+        '--u': 'unset',
+        '--r': 'revert',
+        '--l': 'revert-layer',
+      },
     ]);
   });
 });
@@ -63,7 +69,12 @@ describe('compileCssToRules — `@property`', () => {
     );
 
     expect(properties).toEqual([
-      { name: '--gap', syntax: '<length> | auto', inherits: false, initialValue: '4px' },
+      {
+        name: '--gap',
+        syntax: '<length> | auto',
+        inherits: false,
+        initialValue: '4px',
+      },
     ]);
   });
 
@@ -73,7 +84,9 @@ describe('compileCssToRules — `@property`', () => {
       { filename: 'tokens.css' },
     );
 
-    expect(properties).toEqual([{ name: '--any', syntax: '*', inherits: true }]);
+    expect(properties).toEqual([
+      { name: '--any', syntax: '*', inherits: true },
+    ]);
   });
 
   it('hands an empty initial value over as the empty string', () => {
@@ -93,7 +106,9 @@ describe('compileCssToRules — `@property`', () => {
       { filename: 'tokens.css' },
     );
 
-    expect(properties.map(property => property.initialValue)).toEqual(['#A3D94F']);
+    expect(properties.map(property => property.initialValue)).toEqual([
+      '#A3D94F',
+    ]);
   });
 
   it('drops a typed rule with no initial value, as a browser does', () => {
@@ -111,7 +126,9 @@ describe('compileCssToRules — `@property`', () => {
       { filename: 'tokens.css' },
     );
 
-    expect(properties).toEqual([{ name: '--gap', syntax: '*', inherits: true, cond: 0 }]);
+    expect(properties).toEqual([
+      { name: '--gap', syntax: '*', inherits: true, cond: 0 },
+    ]);
     expect(conditions).toEqual([['>=', 'width', 600]]);
     expect(warnings()).toEqual([]);
   });

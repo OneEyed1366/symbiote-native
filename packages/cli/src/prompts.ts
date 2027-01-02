@@ -1,4 +1,8 @@
 import * as clack from '@clack/prompts';
+import {
+  NATIVE_PACKAGE_LAYERS,
+  type INativePackageLayerName,
+} from './native-package-layers.js';
 import { detectPackageManagerFromUserAgent } from './detect-package-manager.js';
 import { CORE_LAYERS } from './core-layers.js';
 import {
@@ -180,6 +184,7 @@ export type IFeatureFlags = {
   hasSlider: boolean;
   hasReanimated: boolean;
   expoPackages: ReadonlySet<IExpoPackageLayerName>;
+  nativePackages?: ReadonlySet<INativePackageLayerName>;
 };
 
 type IFeatureInput = Omit<IFeatureFlags, 'hasTypescript'> & {
@@ -212,6 +217,13 @@ function featureOptions(flags: IFeatureInput, hasTypescriptChoice: boolean) {
       ? [{ value: TYPESCRIPT_FEATURE, label: 'TypeScript' }]
       : []),
     ...CORE_LAYERS.filter(layer => !flags[layer.flag]),
+    ...NATIVE_PACKAGE_LAYERS.filter(
+      layer => !flags.nativePackages?.has(layer.id),
+    ).map(layer => ({
+      value: layer.id,
+      label: layer.label,
+      hint: layer.symbiotePackage,
+    })),
     ...EXPO_PACKAGE_LAYERS.filter(
       layer => !flags.expoPackages.has(layer.id),
     ).map(layer => ({
@@ -246,6 +258,12 @@ function featuresFrom(
     hasSlider: flags.hasSlider || selected.has('slider'),
     hasReanimated: flags.hasReanimated || selected.has('reanimated'),
     expoPackages,
+    nativePackages: new Set([
+      ...(flags.nativePackages ?? []),
+      ...NATIVE_PACKAGE_LAYERS.filter(layer => selected.has(layer.id)).map(
+        layer => layer.id,
+      ),
+    ]),
   };
 }
 

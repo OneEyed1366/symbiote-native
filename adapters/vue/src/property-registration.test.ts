@@ -21,8 +21,10 @@ function propertiesOf(code: string): unknown {
 
 const SCRIPT = '<script setup lang="ts">const label = "x";</script>';
 const TEMPLATE = '<template><view class="card" /></template>';
-const GAP = '@property --gap { syntax: "<length>"; inherits: false; initial-value: 8px; }';
-const INK = '@property --ink { syntax: "<color>"; inherits: true; initial-value: #111; }';
+const GAP =
+  '@property --gap { syntax: "<length>"; inherits: false; initial-value: 8px; }';
+const INK =
+  '@property --ink { syntax: "<color>"; inherits: true; initial-value: #111; }';
 
 describe('Vue SFC with @property rules', () => {
   it('imports and registers them, whatever the block kind', async () => {
@@ -33,7 +35,12 @@ describe('Vue SFC with @property rules', () => {
 
     expect(code).toContain('registerProperties');
     expect(propertiesOf(code)).toEqual([
-      { name: '--gap', syntax: '<length>', inherits: false, initialValue: '8px' },
+      {
+        name: '--gap',
+        syntax: '<length>',
+        inherits: false,
+        initialValue: '8px',
+      },
     ]);
   });
 
@@ -44,8 +51,18 @@ describe('Vue SFC with @property rules', () => {
     );
 
     expect(propertiesOf(code)).toEqual([
-      { name: '--gap', syntax: '<length>', inherits: false, initialValue: '8px' },
-      { name: '--ink', syntax: '<color>', inherits: true, initialValue: '#111' },
+      {
+        name: '--gap',
+        syntax: '<length>',
+        inherits: false,
+        initialValue: '8px',
+      },
+      {
+        name: '--ink',
+        syntax: '<color>',
+        inherits: true,
+        initialValue: '#111',
+      },
     ]);
   });
 
@@ -64,7 +81,10 @@ describe('Vue SFC with @property rules', () => {
   });
 
   it('registers a file whose only content is @property', async () => {
-    const code = await compileSfc(`${SCRIPT}${TEMPLATE}<style>${GAP}</style>`, 'Only.vue');
+    const code = await compileSfc(
+      `${SCRIPT}${TEMPLATE}<style>${GAP}</style>`,
+      'Only.vue',
+    );
 
     expect(propertiesOf(code)).toHaveLength(1);
   });

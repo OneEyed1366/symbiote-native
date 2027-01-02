@@ -119,6 +119,7 @@ export type { IAngularTouchableWithoutFeedbackProps } from './components/touchab
 // `buildScrollViewHandle` over the node a template ref hands back. Only the prop types stay.
 export type {
   IAngularScrollViewProps,
+  IAngularScrollViewProps as ScrollViewProps,
   IScrollViewHandle,
 } from './components/scroll-view-props';
 // `Button` is a TAG — `<button>`, matched by `ButtonElement` — and there is nothing to import in
@@ -200,13 +201,9 @@ export {
   // build fails with NG3004 without it. Invisible to tsc and vitest; only a consumer's ngc catches
   // it.
   SymbioteStyleInputDirective,
-  // Exported so an OUT-OF-PACKAGE composed component (e.g. @symbiote-native/slider's Angular wrapper,
-  // itself listed in ANCHOR_HOST_COMPONENTS) can merge its own anchor host's class-derived style
-  // the same way every in-package composed component does — see anchorHostStyle's doc comment.
+  // Merges anchor styles for external wrappers via `anchorHostStyle`
   anchorHostStyle,
-  // Same reasoning, for a component whose merged style is reassigned unconditionally every CD
-  // tick (rather than read once inside a props-object getter) — see stableAnchorStyle's doc
-  // comment for the free-running-CD-loop it prevents.
+  // Per-tick style reassignment uses `stableAnchorStyle` to avoid a CD loop
   stableAnchorStyle,
 } from './primitives/index';
 

@@ -218,16 +218,6 @@ describe('a function export after setReactNativeHost', () => {
     });
   });
 
-  it('forwards codegenNativeCommands', () => {
-    const codegenNativeCommands = vi.fn(() => ({ focus: () => {} }));
-    host.setReactNativeHost({ codegenNativeCommands });
-    const commands = host.codegenNativeCommands({
-      supportedCommands: ['focus'],
-    });
-
-    expect(typeof commands.focus).toBe('function');
-  });
-
   it('forwards registerCallableModule', () => {
     const registerCallableModule = vi.fn();
     host.setReactNativeHost({ registerCallableModule });

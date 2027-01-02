@@ -246,7 +246,17 @@ async function queryCache(
     });
 }
 
+export type IImageResolvedAssetSource = {
+  width: number;
+  height: number;
+  scale: number;
+  uri: string;
+};
+
 // Pure JS: runs the installed source resolver, injected by the app with `setImageSourceResolver`
+function resolveAssetSource(
+  source: IImageSourceProp,
+): IImageResolvedAssetSource;
 function resolveAssetSource(source: IImageSourceProp): unknown {
   return resolveImageSource(source);
 }

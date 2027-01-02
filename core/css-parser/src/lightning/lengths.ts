@@ -1,6 +1,11 @@
 import { REM_TO_PX } from '../values.ts';
 import type { IDeclarationContext, IStyleValue } from './style-types.ts';
-import { isRecord, readNumber, readString, roundFloat } from './value-readers.ts';
+import {
+  isRecord,
+  readNumber,
+  readString,
+  roundFloat,
+} from './value-readers.ts';
 
 const ABSOLUTE_UNIT_TO_PX: Record<string, number> = {
   px: 1,
@@ -19,7 +24,11 @@ const BORDER_WIDTH_KEYWORD_PX: Record<string, number> = {
   thick: 5,
 };
 
-export const LENGTH_KIND = { px: 'px', percent: 'percent', auto: 'auto' } as const;
+export const LENGTH_KIND = {
+  px: 'px',
+  percent: 'percent',
+  auto: 'auto',
+} as const;
 
 // The `type` tags lightningcss puts on the wrappers this file walks
 const NODE = {
@@ -58,7 +67,9 @@ const LEAF_READERS = new Map<string, ILeafReader>([
   [
     NODE.percentage,
     amount =>
-      amount === null ? null : { kind: LENGTH_KIND.percent, value: amount * 100 },
+      amount === null
+        ? null
+        : { kind: LENGTH_KIND.percent, value: amount * 100 },
   ],
   // RN's `lineHeight` has no multiplier form, so a unitless `1.4` becomes 1.4 points
   ['number', readPlainNumber],
@@ -111,11 +122,18 @@ export function readLength(
 export function containsMathFunction(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(containsMathFunction);
   if (!isRecord(node)) return false;
-  const isMathCall = node.type === 'function' && isRecord(node.value) && node.value.type !== NODE.calc;
+  const isMathCall =
+    node.type === 'function' &&
+    isRecord(node.value) &&
+    node.value.type !== NODE.calc;
   return isMathCall || containsMathFunction(node.value);
 }
 
-type IOperandKinds = { opaqueUnit: boolean; hasPercent: boolean; hasLength: boolean };
+type IOperandKinds = {
+  opaqueUnit: boolean;
+  hasPercent: boolean;
+  hasLength: boolean;
+};
 
 function collectOperandKinds(
   node: unknown,
@@ -144,7 +162,11 @@ export function isUnresolvableAtRuntime(
   node: unknown,
   context: IDeclarationContext,
 ): boolean {
-  const kinds: IOperandKinds = { opaqueUnit: false, hasPercent: false, hasLength: false };
+  const kinds: IOperandKinds = {
+    opaqueUnit: false,
+    hasPercent: false,
+    hasLength: false,
+  };
   collectOperandKinds(node, kinds, context);
   return kinds.opaqueUnit || (kinds.hasPercent && kinds.hasLength);
 }

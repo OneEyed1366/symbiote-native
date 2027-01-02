@@ -12,7 +12,7 @@ export {
 } from './animated';
 export type { IAnimatedHostProps } from './animated';
 // Upstream's spellings of the prop types, which carry no `I` there
-export type { IAnimatedScrollViewProps as AnimatedScrollViewProps } from './animated-scroll-view';
+export type { IAnimatedScrollViewComponentProps as AnimatedScrollViewProps } from './animated-scroll-view';
 export type { IAnimatedFlatListProps as FlatListPropsWithLayout } from './animated-flat-list';
 export { LayoutAnimationConfig } from './layout-animation-config';
 export { SharedTransitionBoundary } from './shared-transition-boundary';

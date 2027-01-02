@@ -40,6 +40,18 @@ Both directives are opt-in because turning them on for every bundle breaks other
 - The barrel imports `register`, which loads the `react-native-screens` specs and with them all of `react-native`. Without `@symbiote-platform-extensions` the build fails on missing exports, with it the bundle throws `__fbBatchedBridgeConfig is not set`.
 - One file drains at most 1000 rounds of timers. Past that it ends as `CRASH` with `the test file never settled`, which is the harness limit and not an engine fault: 3000 push and pop trips cross it.
 
+## Missing standard headers on the host
+
+A clean runner can fail even when the same RN version builds locally. Compare the Homebrew Folly versions and read the first compiler error. RN 0.86 uses `std::map` in `CdpNetwork.h` and `std::unordered_set` in `AnimatedNode.h` without directly including their headers.
+
+Supply the header on the owning host target in `core/engine/cpp/tests/CMakeLists.txt`. Use `PUBLIC` when consumers include the affected header. Group each flag and argument as `"SHELL:-include unordered_set"` because CMake deduplicates repeated `-include` tokens.
+
+Check `compile_commands.json` under `build` and `build-android`. Both `AdditionAnimatedNode.cpp` and `symbiote-tester.cpp` need separate `-include` pairs for `map` and `unordered_set`. Recheck the upstream headers on RN upgrades.
+
+## Timing checks under load
+
+If `child-list-scaling.itest.ts` fails only in the full run, compare `DEBUG insert per-insert growth` in isolation and with `SYMBIOTE_ITEST_JOBS=2 pnpm run test:itest`. The latter limits concurrent tester processes while keeping the same assertions and bundling concurrency. CI sets this only for `test:itest`. Investigate a repeatable breach before changing any threshold.
+
 ## Builds and flags
 
 - `SYMBIOTE_ITEST_BUILD=build-release` picks the optimized tester. Debug (`build`) keeps `react_native_assert` armed but makes list appends O(N^2). Correctness runs on `build`, timings on `build-release`.

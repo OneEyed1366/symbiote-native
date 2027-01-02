@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import type { INativePackageLayerName } from './native-package-layers.js';
 import type { IExpoPackageLayerName } from './expo-package-layers.js';
 import { templatesRoot } from './templates-root.js';
 import { ANGULAR_FRAMEWORK, type IFramework } from './types.js';
@@ -21,6 +22,7 @@ export type IScaffoldLayerOptions = {
   readonly hasReanimated: boolean;
   // Optional, so a call site that only knows the hand-named features keeps compiling
   readonly expoPackages?: ReadonlySet<IExpoPackageLayerName>;
+  readonly nativePackages?: ReadonlySet<INativePackageLayerName>;
 };
 
 const layerRoot = (layerName: string) =>
@@ -107,6 +109,8 @@ export function applyScaffoldLayers(
   if (options.hasReanimated) applyReanimatedLayer(root);
   // Dependency-only like the slider, one fragment each
   for (const layerName of packages) mergeLayerFragment(root, layerName);
+  for (const layerName of options.nativePackages ?? [])
+    mergeLayerFragment(root, layerName);
   if (options.hasTesting) applyTesting(root, options.framework);
   if (hasExpoModules) applyExpoModulesSplices(root);
 }

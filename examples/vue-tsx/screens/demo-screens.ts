@@ -46,6 +46,16 @@ import {
   TransitionProgressScreen,
   transitionProgressScreenOptions,
 } from './TransitionProgressScreen';
+import { SafeAreaContextScreen } from './SafeAreaContextScreen';
+import { PagerViewScreen } from './PagerViewScreen';
+import { DateTimePickerScreen } from './DateTimePickerScreen';
+import {
+  PickerScreen,
+  LottieScreen,
+  WebViewScreen,
+  SvgScreen,
+  VectorIconsScreen,
+} from './PackageViews';
 
 type IDemoScreen = {
   name: IRouteName;
@@ -125,4 +135,56 @@ export const DEMO_SCREENS: readonly IDemoScreen[] = [
     component: StatePersistenceScreen,
     options: statePersistenceScreenOptions,
   },
+  {
+    name: ROUTE_NAME.PagerView,
+    component: PagerViewScreen,
+    options: packageOptions('Pager View'),
+  },
+  {
+    name: ROUTE_NAME.DateTimePicker,
+    component: DateTimePickerScreen,
+    options: packageOptions('Date and time'),
+  },
+  {
+    name: ROUTE_NAME.Picker,
+    component: PickerScreen,
+    options: packageOptions('Picker'),
+  },
+  {
+    name: ROUTE_NAME.Lottie,
+    component: LottieScreen,
+    options: packageOptions('Lottie'),
+  },
+  {
+    name: ROUTE_NAME.WebView,
+    component: WebViewScreen,
+    options: packageOptions('WebView'),
+  },
+  {
+    name: ROUTE_NAME.Svg,
+    component: SvgScreen,
+    options: packageOptions('SVG'),
+  },
+  {
+    name: ROUTE_NAME.VectorIcons,
+    component: VectorIconsScreen,
+    options: packageOptions('Vector Icons'),
+  },
+  {
+    name: ROUTE_NAME.SafeAreaContext,
+    component: SafeAreaContextScreen,
+    options: packageOptions('Safe Area Context'),
+  },
 ];
+
+function packageOptions(title: string): IDemoScreen['options'] {
+  return {
+    title,
+    headerShown: true,
+    headerTintColor: '#5ec8f2',
+    headerTranslucent: true,
+    headerTitleColor: '#ffffff',
+    headerStyle: { backgroundColor: '#0b1622' },
+    headerUserInterfaceStyle: 'dark',
+  };
+}

@@ -115,5 +115,9 @@ examples/*/.npmrc
 .claude/ralph-loop.local.md
 examples/*/artifacts/
 
+# Work ledgers and generated port reports are local state, not source.
+**/LEDGER.md
+**/ledger.json
+
 # nx task cache and project-graph cache
 .nx/

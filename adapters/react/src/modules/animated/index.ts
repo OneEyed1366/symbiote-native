@@ -4,6 +4,7 @@
 // JS-driven). Both halves meet here in one `Animated` object so the
 // familiar surface (`Animated.timing(new Animated.Value(0), …).start()`) works.
 
+import { type ComponentProps, type FunctionComponent } from 'react';
 import {
   AnimatedDrivers,
   AnimatedMock,
@@ -11,9 +12,13 @@ import {
 } from '@symbiote-native/engine';
 import { FlatList } from '../../components/flat-list';
 import { SectionList } from '../../components/section-list';
-import { createAnimatedComponent } from './create-animated-component';
+import {
+  createAnimatedComponent,
+  type IWithAnimatedProps,
+} from './create-animated-component';
 
 export { createAnimatedComponent } from './create-animated-component';
+export type { IWithAnimatedProps } from './create-animated-component';
 // The pure graph leaves now live in @symbiote-native/engine (they extend AnimatedWithChildren,
 // no React); re-exported here so @symbiote-native/react's Animated surface is unchanged.
 export {
@@ -39,26 +44,29 @@ const AnimatedImage = createAnimatedComponent('image');
 // The two below REMAIN because the list family is tier 3: a render prop decides their output shape
 // in JS, so there is no tag for `<Animated.X>` to be an alias of. Both stay LAZY, mirroring RN's
 // own `get FlatList() { return require(...) }`.
-let animatedFlatList: ReturnType<typeof createAnimatedComponent> | undefined;
-let animatedSectionList: ReturnType<typeof createAnimatedComponent> | undefined;
+type IAnimatedFlatList = FunctionComponent<
+  IWithAnimatedProps<ComponentProps<typeof FlatList>>
+>;
+type IAnimatedSectionList = FunctionComponent<
+  IWithAnimatedProps<ComponentProps<typeof SectionList>>
+>;
 
-// RN's AnimatedExports.js:21 swaps the WHOLE namespace for the mock when the host
-// reports isDisableAnimations (reduced motion / test env): the mock keeps the same
-// surface but jumps each animation to its final value synchronously, no frames.
-// The animated COMPONENTS (View/Text/Image + the lazy container getters) are live in
-// both branches; only the drivers/value/operators/events half is swapped, exactly
-// like RN spreading `...Animated` (impl or mock) over the same component getters.
+let animatedFlatList: IAnimatedFlatList | undefined;
+let animatedSectionList: IAnimatedSectionList | undefined;
+
+// Matches RN `AnimatedExports.js:21`: when `isDisableAnimations` is set, drivers jump synchronously
+// Component getters stay live in both branches
 const drivers = Platform.isDisableAnimations ? AnimatedMock : AnimatedDrivers;
 
 export const Animated = {
   View: AnimatedView,
   Text: AnimatedText,
   Image: AnimatedImage,
-  get FlatList(): ReturnType<typeof createAnimatedComponent> {
+  get FlatList(): IAnimatedFlatList {
     animatedFlatList ??= createAnimatedComponent(FlatList);
     return animatedFlatList;
   },
-  get SectionList(): ReturnType<typeof createAnimatedComponent> {
+  get SectionList(): IAnimatedSectionList {
     animatedSectionList ??= createAnimatedComponent(SectionList);
     return animatedSectionList;
   },

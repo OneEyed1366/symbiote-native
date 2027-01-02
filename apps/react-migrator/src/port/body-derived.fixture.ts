@@ -1,0 +1,33 @@
+// One React package every target ports and runs: a parent changes the prop its child derives from
+export const FOLLOWS = {
+  'logic.ts': [
+    "import { useMemo } from 'react';",
+    'export function useShout(value: string) {',
+    '  return useMemo(() => value.toUpperCase(), [value]);',
+    '}',
+  ].join('\n'),
+  'index.tsx': [
+    "import { useState } from 'react';",
+    "import { View } from 'react-native';",
+    "import { useShout } from './logic';",
+    'export const seen: string[] = [];',
+    'function note(name: string) {',
+    '  seen.push(name);',
+    '}',
+    'export function Box({ name }: { name: string }) {',
+    '  const shout = useShout(name);',
+    '  const twice = () => name + name;',
+    '  const both = twice();',
+    '  note(name);',
+    '  return <View testID={shout} accessibilityHint={both} />;',
+    '}',
+    'export function Parent() {',
+    "  const [name, setName] = useState('a');",
+    '  return (',
+    '    <View testID="parent" onLayout={() => setName(\'b\')}>',
+    '      <Box name={name} />',
+    '    </View>',
+    '  );',
+    '}',
+  ].join('\n'),
+};

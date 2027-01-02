@@ -10,7 +10,7 @@
 
 import type { IRootTag } from './fabric';
 import { dlog } from './debug';
-import { installEventHandler } from './events';
+import { detachGestures, installEventHandler } from './events';
 import { linkQueuedConsumers } from './container-tracking';
 import { ancestorsOf, childrenOf, subtreesOf } from './host-access';
 import { startMediaAccessibility } from './media-accessibility';
@@ -50,6 +50,7 @@ const isNodeCommitted = (node: ISymbioteNode): boolean =>
 
 // What the teardown sweep runs on a node that really left the tree
 function releaseNode(node: ISymbioteNode): void {
+  detachGestures(node);
   detachNodeState(node);
   releaseNodeBindings(node);
 }
@@ -58,7 +59,6 @@ export class SymbioteSurface {
   readonly rootTag: IRootTag;
   /** The AppContainer root every top-level node hangs off, and the handle `OP_COMMIT` names. */
   private readonly node: ISymbioteNode;
-  private commitScheduled = false;
 
   constructor(rootTag: IRootTag) {
     this.rootTag = rootTag;
@@ -158,13 +158,24 @@ export class SymbioteSurface {
   // Coalesced commit: for reactive frameworks that emit many mutations per tick. Collapses to a
   // single completeRoot at the microtask boundary.
   requestCommit(): void {
-    if (this.commitScheduled) return;
-    this.commitScheduled = true;
+    if (awaitingCommit.has(this)) return;
+    awaitingCommit.add(this);
     queueMicrotask(() => {
-      this.commitScheduled = false;
-      this.commit();
+      if (awaitingCommit.delete(this)) this.commit();
     });
   }
+}
+
+// Surfaces whose batched commit still waits for its microtask
+let awaitingCommit = new Set<SymbioteSurface>();
+
+// Brings the batched commits forward, for what has to act on a native node now, as an effect does
+export function flushScheduledCommits(): void {
+  if (awaitingCommit.size === 0) return;
+  const waiting = awaitingCommit;
+  // A commit may ask for the next one, which waits for its own microtask
+  awaitingCommit = new Set();
+  for (const surface of waiting) surface.commit();
 }
 
 // Every live surface, so the microtask flush in imperative.ts can commit the one a queued write

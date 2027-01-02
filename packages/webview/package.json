@@ -1,0 +1,191 @@
+{
+  "name": "@symbiote-native/webview",
+  "version": "0.1.0",
+  "description": "SymbioteNative wrapper for react-native-webview.",
+  "keywords": [
+    "react-native",
+    "symbiote-native",
+    "webview"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OneEyed1366/symbiote-native.git",
+    "directory": "packages/webview"
+  },
+  "homepage": "https://github.com/OneEyed1366/symbiote-native/tree/master/packages/webview#readme",
+  "bugs": {
+    "url": "https://github.com/OneEyed1366/symbiote-native/issues"
+  },
+  "author": "Andrey Prokopenko <psevdoproger@gmail.com>",
+  "type": "module",
+  "main": "src/core/index.ts",
+  "module": "src/core/index.ts",
+  "types": "src/core/index.ts",
+  "exports": {
+    ".": "./src/core/index.ts",
+    "./vue": "./src/vue/index.ts",
+    "./react": "./src/react/index.ts",
+    "./svelte": "./src/svelte/index.ts",
+    "./solid": "./src/solid/index.ts",
+    "./angular": {
+      "types": "./build-ngc/angular/index.d.ts",
+      "react-native": "./build-ngc/angular/index.js",
+      "default": "./src/angular/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "build",
+    "build-ngc",
+    "codegen-specs",
+    "react-native.config.cjs",
+    "symbiote-webview.podspec",
+    "!src/**/*.test.*",
+    "!src/**/*.spec.*",
+    "!src/**/*.detox.*"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./build/core/index.js",
+    "module": "./build/core/index.js",
+    "types": "./build/core/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./build/core/index.d.ts",
+        "default": "./build/core/index.js"
+      },
+      "./react": {
+        "types": "./build/react/index.d.ts",
+        "default": "./build/react/index.js"
+      },
+      "./vue": {
+        "types": "./build/vue/index.d.ts",
+        "default": "./build/vue/index.js"
+      },
+      "./svelte": {
+        "types": "./build/svelte/index.d.ts",
+        "default": "./build/svelte/index.js"
+      },
+      "./solid": {
+        "types": "./build/solid/index.d.ts",
+        "default": "./build/solid/index.js"
+      },
+      "./angular": {
+        "types": "./build-ngc/angular/index.d.ts",
+        "default": "./build-ngc/angular/index.js"
+      }
+    }
+  },
+  "codegenConfig": {
+    "name": "RNCWebViewSpec",
+    "type": "all",
+    "jsSrcsDir": "codegen-specs",
+    "android": {
+      "javaPackageName": "com.reactnativecommunity.webview"
+    },
+    "ios": {
+      "componentProvider": {
+        "RNCWebView": "RNCWebView"
+      },
+      "modulesProvider": {
+        "RNCWebViewModule": "RNCWebViewModule"
+      }
+    }
+  },
+  "scripts": {
+    "test": "pnpm -C ../.. exec vitest run packages/webview/ --passWithNoTests",
+    "lint": "eslint \"**/*.{ts,tsx}\" package.json --no-error-on-unmatched-pattern",
+    "prepare": "node ../../scripts/vendor-codegen-specs.cjs react-native-webview src && pnpm run ng:build",
+    "typecheck": "tsc --build tsconfig.json tsconfig.solid.json",
+    "clean": "rm -rf build-ngc",
+    "ng:build": "pnpm run clean && ngc -p tsconfig.angular.json && node ../../scripts/emit-codegen-view-configs.mjs .",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\""
+  },
+  "dependencies": {
+    "react-native-webview": "catalog:",
+    "@symbiote-native/components": "workspace:*",
+    "escape-string-regexp": "catalog:",
+    "invariant": "catalog:"
+  },
+  "peerDependencies": {
+    "@symbiote-native/angular": "workspace:^",
+    "@symbiote-native/engine": "workspace:^",
+    "@symbiote-native/react": "workspace:^",
+    "@symbiote-native/solid": "workspace:^",
+    "@symbiote-native/svelte": "workspace:^",
+    "@symbiote-native/vue": "workspace:^",
+    "@angular/core": ">=20",
+    "@angular/forms": ">=20",
+    "@vue/runtime-core": "^3.5.13",
+    "react": ">=19.0.0",
+    "react-native": ">=0.86",
+    "solid-js": ">=1.9.0",
+    "svelte": ">=5.59.1",
+    "vue": ">=3.5.0",
+    "@angular/common": ">=20"
+  },
+  "peerDependenciesMeta": {
+    "@symbiote-native/angular": {
+      "optional": true
+    },
+    "@symbiote-native/react": {
+      "optional": true
+    },
+    "@symbiote-native/solid": {
+      "optional": true
+    },
+    "@symbiote-native/svelte": {
+      "optional": true
+    },
+    "@symbiote-native/vue": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "@angular/forms": {
+      "optional": true
+    },
+    "@vue/runtime-core": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "@angular/common": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@angular/compiler": "catalog:",
+    "@angular/compiler-cli": "catalog:",
+    "@angular/core": "catalog:",
+    "@angular/forms": "catalog:",
+    "@symbiote-native/angular": "workspace:*",
+    "@symbiote-native/engine": "workspace:*",
+    "@symbiote-native/react": "workspace:*",
+    "@symbiote-native/solid": "workspace:*",
+    "@symbiote-native/svelte": "workspace:*",
+    "@symbiote-native/test-utils": "workspace:*",
+    "@symbiote-native/vue": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@vue/runtime-core": "catalog:",
+    "react": "catalog:",
+    "solid-js": "catalog:",
+    "svelte": "catalog:",
+    "typescript": "catalog:",
+    "@types/invariant": "catalog:",
+    "@angular/common": "catalog:"
+  }
+}

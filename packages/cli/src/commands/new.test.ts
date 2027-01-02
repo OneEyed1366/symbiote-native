@@ -73,6 +73,7 @@ const BASE_PARSED: INewCommand = {
   hasSlider: false,
   hasReanimated: false,
   expoPackages: new Set(),
+  nativePackages: new Set(),
   styling: undefined,
   packageManager: undefined,
 };
@@ -110,6 +111,28 @@ function outroText(): string {
 describe('runNew', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('passes selected native packages to the scaffold', async () => {
+    mockHappyPath();
+    vi.mocked(resolveFeatures).mockResolvedValue({
+      hasTypescript: true,
+      hasNavigation: false,
+      hasExpoModules: false,
+      hasTesting: false,
+      hasSplashScreen: false,
+      hasSlider: false,
+      hasReanimated: false,
+      expoPackages: new Set(),
+      nativePackages: new Set(['webview']),
+    });
+    await runNew({ ...BASE_PARSED, nativePackages: new Set(['webview']) });
+    expect(scaffoldApp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nativePackages: new Set(['webview']),
+        hasExpoModules: false,
+      }),
+    );
   });
 
   // A developer who just scaffolded with --audio will not know it also offers an optional,

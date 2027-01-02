@@ -33,6 +33,14 @@ const ACTION_OUT = join(
   COMPONENTS_DIR,
   '.smoke-compiled-attachments-action.mjs',
 );
+const FORWARDER_OUT = join(
+  COMPONENTS_DIR,
+  '.smoke-compiled-attachments-forwarder.mjs',
+);
+const FORWARDER_PARENT_OUT = join(
+  COMPONENTS_DIR,
+  '.smoke-compiled-attachments-forwarder-parent.mjs',
+);
 // Each file sits next to its real source so that source's relative imports resolve
 // The name is unique to this suite, so concurrent suites do not race on the path
 const BARE_TAG_OWNER_OUT = join(
@@ -151,6 +159,8 @@ afterEach(() => {
   rmSync(HOST_OUT, { force: true });
   rmSync(PARENT_OUT, { force: true });
   rmSync(ACTION_OUT, { force: true });
+  rmSync(FORWARDER_OUT, { force: true });
+  rmSync(FORWARDER_PARENT_OUT, { force: true });
   rmSync(BARE_TAG_OWNER_OUT, { force: true });
   rmSync(BARE_TAG_OWNER_PARENT_OUT, { force: true });
 });
@@ -189,6 +199,74 @@ describe('Positive: pickAttachmentProps', () => {
     const otherSymbol = Symbol('not-an-attachment');
     const picked = pickAttachmentProps({ [otherSymbol]: 'ignored' });
     expect(Object.getOwnPropertySymbols(picked)).toEqual([]);
+  });
+});
+
+const FORWARDER_SOURCE = `<script>
+  import { forwardAttachments } from '../runes/attachments';
+  let { ...rest } = $props();
+</script>
+<view p={{ ...rest }} {@attach forwardAttachments(() => rest)}></view>`;
+
+const FORWARDER_PARENT = `<script>
+  import Forwarder from './.smoke-compiled-attachments-forwarder.mjs';
+  import { createAttachmentKey } from 'svelte/attachments';
+  let { onEvent, onCapture } = $props();
+  const own = (node) => { onEvent('attach:own', node); return () => onEvent('teardown:own', node); };
+  const late = (node) => { onEvent('attach:late', node); return () => onEvent('teardown:late', node); };
+  const lateKey = createAttachmentKey();
+  let bag = $state.raw({ testID: 'before' });
+  $effect(() => {
+    onCapture?.((next) => {
+      bag = next === 'with-late' ? { testID: next, [lateKey]: late } : { testID: next };
+    });
+  });
+</script>
+<Forwarder {...bag} {@attach own} />`;
+
+describe('Positive: forwardAttachments on the tag a wrapper owns', () => {
+  async function mountForwarder(): Promise<(next: string) => Promise<void>> {
+    compileToFile(FORWARDER_SOURCE, 'Forwarder.svelte', FORWARDER_OUT);
+    compileToFile(
+      FORWARDER_PARENT,
+      'ForwarderParent.svelte',
+      FORWARDER_PARENT_OUT,
+    );
+    const Parent = await loadComponent(FORWARDER_PARENT_OUT);
+    mount(ROOT_TAG, Parent, { onEvent: record, onCapture: captureSetter });
+    await tick();
+    return async next => {
+      setValue?.(next);
+      await tick();
+      await tick();
+    };
+  }
+
+  // A ref callback in React is not called again when another prop changes
+  it("leaves a caller's attachment alone when another prop changes", async () => {
+    const change = await mountForwarder();
+
+    await change('after');
+
+    expect(propOf(events[0].node, 'testID')).toBe('after');
+    expect(events.map(entry => entry.name)).toEqual(['attach:own']);
+  });
+
+  it('runs an attachment added after mount, tears it down once gone, runs it again once back', async () => {
+    const change = await mountForwarder();
+
+    await change('with-late');
+    await change('after');
+    await change('with-late');
+
+    // Each key is apart, so the running one hears of none of these changes
+    const expected = [
+      'attach:own',
+      'attach:late',
+      'teardown:late',
+      'attach:late',
+    ];
+    expect(events.map(entry => entry.name)).toEqual(expected);
   });
 });
 

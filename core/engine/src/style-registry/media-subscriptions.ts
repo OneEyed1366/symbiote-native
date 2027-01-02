@@ -82,7 +82,8 @@ export function onConditionFlip(id: number, listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0 && flipListeners.get(id) === listeners) flipListeners.delete(id);
+    if (listeners.size === 0 && flipListeners.get(id) === listeners)
+      flipListeners.delete(id);
   };
 }
 

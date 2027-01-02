@@ -25,8 +25,19 @@ const PHONE: IMediaEnvironment = {
 const WIDE: IMediaCondition = ['>=', 'width', 600];
 const DARK: IMediaCondition = ['=', 'prefers-color-scheme', 'dark'];
 
-function rule(token: string, style: Record<string, unknown>, cond?: number, order = 0) {
-  return { tokens: [token], specificity: [0, 1, 0] as const, order, style, cond };
+function rule(
+  token: string,
+  style: Record<string, unknown>,
+  cond?: number,
+  order = 0,
+) {
+  return {
+    tokens: [token],
+    specificity: [0, 1, 0] as const,
+    order,
+    style,
+    cond,
+  };
 }
 
 beforeEach(() => {
@@ -38,7 +49,10 @@ afterEach(() => clearGlobalStyles());
 
 describe('conditional rules', () => {
   it('skips a rule whose condition is false and applies it once it holds', () => {
-    registerRules([rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)], [WIDE]);
+    registerRules(
+      [rule('card', { padding: 4 }), rule('card', { padding: 16 }, 0, 1)],
+      [WIDE],
+    );
     expect(resolveClassName('card')).toEqual({ padding: 4 });
 
     setMediaEnvironment({ ...PHONE, width: 800 });
@@ -46,15 +60,27 @@ describe('conditional rules', () => {
   });
 
   it('reports the conditions that flipped, and only those', () => {
-    registerRules([rule('card', { padding: 16 }, 0), rule('tile', { color: 'white' }, 1)], [WIDE, DARK]);
+    registerRules(
+      [rule('card', { padding: 16 }, 0), rule('tile', { color: 'white' }, 1)],
+      [WIDE, DARK],
+    );
 
     expect(setMediaEnvironment({ ...PHONE, width: 800 })).toEqual([0]);
     expect(setMediaEnvironment({ ...PHONE, width: 900 })).toEqual([]);
-    expect(setMediaEnvironment({ ...PHONE, width: 900, 'prefers-color-scheme': 'dark' })).toEqual([1]);
+    expect(
+      setMediaEnvironment({
+        ...PHONE,
+        width: 900,
+        'prefers-color-scheme': 'dark',
+      }),
+    ).toEqual([1]);
   });
 
   it('keeps the very same object for a class whose conditions did not flip', () => {
-    registerRules([rule('card', { padding: 16 }, 0), rule('tile', { color: 'white' }, 1)], [WIDE, DARK]);
+    registerRules(
+      [rule('card', { padding: 16 }, 0), rule('tile', { color: 'white' }, 1)],
+      [WIDE, DARK],
+    );
     const tileBefore = resolveClassName('tile');
 
     setMediaEnvironment({ ...PHONE, width: 800 });
