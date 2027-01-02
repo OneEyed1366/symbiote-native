@@ -94,6 +94,8 @@
     { "path": "packages/svg/tsconfig.solid.json" },
     { "path": "packages/restart" },
     { "path": "packages/restart/tsconfig.solid.json" },
+    { "path": "packages/config" },
+    { "path": "packages/config/tsconfig.solid.json" },
     { "path": "apps/react-migrator" },
     { "path": "apps/react-migrator/fixtures" }
   ]

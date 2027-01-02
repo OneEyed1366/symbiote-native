@@ -1,4 +1,5 @@
 export type INativePackageLayerName =
+  | 'config'
   | 'datetimepicker'
   | 'lottie'
   | 'pager-view'
@@ -16,6 +17,11 @@ export type INativePackageLayer = {
 };
 
 export const NATIVE_PACKAGE_LAYERS: readonly INativePackageLayer[] = [
+  {
+    id: 'config',
+    label: 'Config',
+    symbiotePackage: '@symbiote-native/config',
+  },
   {
     id: 'datetimepicker',
     label: 'DateTimePicker',
