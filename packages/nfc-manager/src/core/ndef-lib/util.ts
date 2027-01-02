@@ -1,19 +1,19 @@
-type Byte = number;
-type ByteArray = Byte[];
-function _utf8ArrayToStr(data: ByteArray): string | null {
+type IByte = number;
+type IByteArray = IByte[];
+function _utf8ArrayToStr(data: IByteArray): string | null {
   const extraByteMap = [1, 1, 1, 1, 2, 2, 3, 0];
-  var count = data.length;
-  var str = '';
-  for (var index = 0; index < count;) {
-    var ch = data[index++];
+  const count = data.length;
+  let str = '';
+  for (let index = 0; index < count;) {
+    let ch = data[index++];
     if (ch & 0x80) {
-      var extra = extraByteMap[ch >> 3 & 0x07];
+      let extra = extraByteMap[ch >> 3 & 0x07];
       if (!(ch & 0x40) || !extra || index + extra > count) {
         return null;
       }
       ch = ch & 0x3f >> extra;
       for (; extra > 0; extra -= 1) {
-        var chx = data[index++];
+        const chx = data[index++];
         if ((chx & 0xc0) !== 0x80) {
           return null;
         }
@@ -27,11 +27,11 @@ function _utf8ArrayToStr(data: ByteArray): string | null {
   }
   return str;
 }
-function _toUTF8Array(str: string): ByteArray {
-  var out = [],
-    p = 0;
-  for (var i = 0; i < str.length; i++) {
-    var c = str.charCodeAt(i);
+function _toUTF8Array(str: string): IByteArray {
+  const out = [];
+  let p = 0;
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
     if (c < 128) {
       out[p++] = c;
     } else if (c < 2048) {
@@ -51,20 +51,20 @@ function _toUTF8Array(str: string): ByteArray {
   }
   return out;
 }
-function stringToBytes(string: string): ByteArray {
+function stringToBytes(string: string): IByteArray {
   return _toUTF8Array(string);
 }
-function bytesToString(bytes: string | ByteArray): string | null {
+function bytesToString(bytes: string | IByteArray): string | null {
   if (typeof bytes === 'string') {
     return bytes;
   }
   return _utf8ArrayToStr(bytes);
 }
-function bytesToHexString(bytes: ByteArray): string {
-  var dec,
+function bytesToHexString(bytes: IByteArray): string {
+  let dec,
     hexstring,
     bytesAsHexString = '';
-  for (var i = 0; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i++) {
     if (bytes[i] >= 0) {
       dec = bytes[i];
     } else {
@@ -79,7 +79,7 @@ function bytesToHexString(bytes: ByteArray): string {
   return bytesAsHexString;
 }
 function toHex(i: number): string {
-  var hex;
+  let hex;
   if (i < 0) {
     i += 256;
   }
@@ -92,15 +92,7 @@ function toHex(i: number): string {
 function toPrintable(i: number): string {
   if (i >= 0x20 && i <= 0x7f) {
     return String.fromCharCode(i);
-  } else {
-    return '.';
   }
+  return '.';
 }
-module.exports = {
-  stringToBytes: stringToBytes,
-  bytesToString: bytesToString,
-  bytesToHexString: bytesToHexString,
-  toHex: toHex,
-  toPrintable: toPrintable
-};
-export {};
+export { stringToBytes, bytesToString, bytesToHexString, toHex, toPrintable };

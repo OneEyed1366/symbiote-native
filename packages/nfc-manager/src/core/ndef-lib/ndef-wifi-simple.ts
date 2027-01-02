@@ -1,4 +1,4 @@
-var util = require('./util');
+import * as util from './util';
 type Byte = number;
 type ByteArray = Byte[];
 type WifiCredentials = {
@@ -52,9 +52,9 @@ function _getNextTLV(bytes: ByteArray): Tlv {
   };
 }
 function decode(bytes: ByteArray): DecodedWifiCredentials {
-  let result: DecodedWifiCredentials = {};
+  const result: DecodedWifiCredentials = {};
   while (bytes.length > 0) {
-    let {
+    const {
       type,
       value
     } = _getNextTLV(bytes);
@@ -62,7 +62,7 @@ function decode(bytes: ByteArray): DecodedWifiCredentials {
     if (_arrayEqual(CREDENTIAL_FIELD_ID, type)) {
       let credential = value;
       while (credential.length > 0) {
-        let tlv = _getNextTLV(credential);
+        const tlv = _getNextTLV(credential);
         credential = credential.slice(4 + tlv.value.length, credential.length);
         if (_arrayEqual(AUTH_TYPE_FIELD_ID, tlv.type)) {
           result.authType = tlv.value;
@@ -93,9 +93,4 @@ function encode({
   const credentialTLV = [...CREDENTIAL_FIELD_ID, ..._getLengthBytes(credentialValue), ...credentialValue];
   return credentialTLV;
 }
-module.exports = {
-  encodePayload: encode,
-  decodePayload: decode,
-  authTypes: AUTH_TYPES
-};
-export {};
+export { encode as encodePayload, decode as decodePayload, AUTH_TYPES as authTypes };

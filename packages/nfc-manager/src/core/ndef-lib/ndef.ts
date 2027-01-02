@@ -1,7 +1,7 @@
-const util = require('./util');
-type Byte = number;
-type ByteArray = Byte[];
-type TnfHeader = {
+import * as util from './util';
+type IByte = number;
+type IByteArray = IByte[];
+type ITnfHeader = {
   mb: boolean;
   me: boolean;
   cf: boolean;
@@ -9,18 +9,20 @@ type TnfHeader = {
   il: boolean;
   tnf: number;
 };
-type NdefRecord = {
+type INdefRecord = {
   tnf: number;
-  type: string | ByteArray;
-  id: ByteArray;
-  payload: ByteArray;
+  type: string | IByteArray;
+  id: IByteArray;
+  payload: IByteArray;
 };
-function createNdefRecord(tnf: number, type: string | ByteArray, id: string | ByteArray, payload: string | ByteArray): NdefRecord {
-  if (tnf === undefined || type === undefined || id === undefined || payload === undefined) {
+function createNdefRecord(tnf: number, type: string | IByteArray, id: string | IByteArray, payload: string | IByteArray): INdefRecord {
+  const missingHeader = tnf === undefined || type === undefined;
+  const missingBody = id === undefined || payload === undefined;
+  if (missingHeader || missingBody) {
     throw new Error('missing required param');
   }
   if (type instanceof Array) {
-    type = util.bytesToString(type);
+    type = util.bytesToString(type) ?? '';
   }
   if (!(id instanceof Array)) {
     id = util.stringToBytes(id);
@@ -28,8 +30,8 @@ function createNdefRecord(tnf: number, type: string | ByteArray, id: string | By
   if (!(payload instanceof Array)) {
     payload = util.stringToBytes(payload);
   }
-  const idBytes = id as ByteArray;
-  const payloadBytes = payload as ByteArray;
+  const idBytes = id as IByteArray;
+  const payloadBytes = payload as IByteArray;
   return {
     tnf,
     type,
@@ -37,7 +39,7 @@ function createNdefRecord(tnf: number, type: string | ByteArray, id: string | By
     payload: payloadBytes
   };
 }
-function encodeNdefMessage(ndefRecords: NdefRecord[]): ByteArray {
+function encodeNdefMessage(ndefRecords: INdefRecord[]): IByteArray {
   const encodeTnf = ({
     mb,
     me,
@@ -45,7 +47,7 @@ function encodeNdefMessage(ndefRecords: NdefRecord[]): ByteArray {
     sr,
     il,
     tnf
-  }: TnfHeader): number => {
+  }: ITnfHeader): number => {
     let value = tnf;
     if (mb) {
       value = value | 0x80;
@@ -64,92 +66,78 @@ function encodeNdefMessage(ndefRecords: NdefRecord[]): ByteArray {
     }
     return value;
   };
-  let encoded = [],
-    tnf_byte,
-    record_type,
-    payload_length,
-    id_length,
-    i,
-    mb,
-    me,
-    cf = false,
-    sr,
-    il;
-  for (i = 0; i < ndefRecords.length; i++) {
-    mb = i === 0;
-    me = i === ndefRecords.length - 1;
-    sr = ndefRecords[i].payload.length < 0xff;
-    il = ndefRecords[i].id.length > 0;
-    tnf_byte = encodeTnf({
-      mb,
-      me,
+  let encoded: IByteArray = [];
+  const cf = false;
+  for (let i = 0; i < ndefRecords.length; i++) {
+    const isMessageBegin = i === 0;
+    const isMessageEnd = i === ndefRecords.length - 1;
+    const isShortRecord = ndefRecords[i].payload.length < 0xff;
+    const hasIdLength = ndefRecords[i].id.length > 0;
+    const tnf_byte = encodeTnf({
+      mb: isMessageBegin,
+      me: isMessageEnd,
       cf,
-      sr,
-      il,
-      tnf: ndefRecords[i].tnf
+      sr: isShortRecord,
+      il: hasIdLength,
+      tnf: ndefRecords[i].tnf,
     });
     encoded.push(tnf_byte);
-    record_type = util.stringToBytes(ndefRecords[i].type);
+    const rawType = ndefRecords[i].type;
+    const record_type = Array.isArray(rawType)
+      ? rawType
+      : util.stringToBytes(rawType);
     encoded.push(record_type.length);
-    if (sr) {
-      payload_length = ndefRecords[i].payload.length;
+    const payload_length = ndefRecords[i].payload.length;
+    if (isShortRecord) {
       encoded.push(payload_length);
     } else {
-      payload_length = ndefRecords[i].payload.length;
       encoded.push(payload_length >> 24);
       encoded.push(payload_length >> 16);
       encoded.push(payload_length >> 8);
       encoded.push(payload_length & 0xff);
     }
-    if (il) {
-      id_length = ndefRecords[i].id.length;
+    if (hasIdLength) {
+      const id_length = ndefRecords[i].id.length;
       encoded.push(id_length);
     }
     encoded = encoded.concat(record_type);
-    if (il) {
+    if (hasIdLength) {
       encoded = encoded.concat(ndefRecords[i].id);
     }
     encoded = encoded.concat(ndefRecords[i].payload);
   }
   return encoded;
 }
-function decodeNdefMessage(ndefBytes: ByteArray | Uint8Array): NdefRecord[] {
-  const decodeTnf = (tnf_byte: number): TnfHeader => ({
+function decodeNdefMessage(ndefBytes: IByteArray | Uint8Array): INdefRecord[] {
+  const decodeTnf = (tnf_byte: number): ITnfHeader => ({
     mb: (tnf_byte & 0x80) !== 0,
     me: (tnf_byte & 0x40) !== 0,
     cf: (tnf_byte & 0x20) !== 0,
     sr: (tnf_byte & 0x10) !== 0,
     il: (tnf_byte & 0x8) !== 0,
-    tnf: tnf_byte & 0x7
+    tnf: tnf_byte & 0x7,
   });
-  let bytes: ByteArray;
-  if (Array.isArray(ndefBytes) || ndefBytes instanceof Uint8Array) {
-    bytes = Array.from(ndefBytes);
-  } else {
-    throw new Error('ndef.decodeMessage requires a Buffer, Uint8Array, or an Array of bytes');
+  if (!Array.isArray(ndefBytes) && !(ndefBytes instanceof Uint8Array)) {
+    throw new Error(
+      'ndef.decodeMessage requires a Buffer, Uint8Array, or an Array of bytes',
+    );
   }
-  let ndef_message: NdefRecord[] = [],
-    tnf_byte,
-    header,
-    type_length = 0,
-    payload_length = 0,
-    id_length = 0,
-    record_type = [],
-    id = [],
-    payload = [];
+  const bytes: IByteArray = Array.from(ndefBytes);
+  const ndef_message: INdefRecord[] = [];
   while (bytes.length) {
-    tnf_byte = bytes.shift() as number;
-    header = decodeTnf(tnf_byte);
-    type_length = bytes.shift() as number;
-    if (header.sr) {
-      payload_length = bytes.shift() as number;
-    } else {
-      payload_length = (0xff & bytes.shift() as number) << 24 | (0xff & bytes.shift() as number) << 16 | (0xff & bytes.shift() as number) << 8 | 0xff & bytes.shift() as number;
-    }
-    id_length = header.il ? bytes.shift() as number : 0;
-    record_type = bytes.splice(0, type_length);
-    id = bytes.splice(0, id_length);
-    payload = bytes.splice(0, payload_length);
+    const tnf_byte = bytes.shift() as number;
+    const header = decodeTnf(tnf_byte);
+    const type_length = bytes.shift() as number;
+    const payload_length = header.sr
+      ? (bytes.shift() as number)
+      : ((0xff & (bytes.shift() as number)) << 24) |
+        ((0xff & (bytes.shift() as number)) << 16) |
+        ((0xff & (bytes.shift() as number)) << 8) |
+        (0xff & (bytes.shift() as number));
+    const id_length = header.il ? (bytes.shift() as number) : 0;
+    const record_type = bytes.splice(0, type_length);
+    const id = bytes.splice(0, id_length);
+    const payload = bytes.splice(0, payload_length);
     ndef_message.push(createNdefRecord(header.tnf, record_type, id, payload));
     if (header.me) {
       break;
@@ -157,20 +145,17 @@ function decodeNdefMessage(ndefBytes: ByteArray | Uint8Array): NdefRecord[] {
   }
   return ndef_message;
 }
-function equalToRecordType(record: NdefRecord, tnf: number, type: string): boolean {
-  if (record.tnf === tnf) {
-    if (Array.isArray(record.type)) {
-      return util.bytesToString(record.type) === type;
-    } else {
-      return record.type === type;
-    }
+function equalToRecordType(
+  record: INdefRecord,
+  tnf: number,
+  type: string,
+): boolean {
+  if (record.tnf !== tnf) {
+    return false;
   }
-  return record.tnf === tnf && record.type === type;
+  if (Array.isArray(record.type)) {
+    return util.bytesToString(record.type) === type;
+  }
+  return record.type === type;
 }
-module.exports = {
-  createNdefRecord,
-  encodeNdefMessage,
-  decodeNdefMessage,
-  equalToRecordType
-};
-export {};
+export { createNdefRecord, encodeNdefMessage, decodeNdefMessage, equalToRecordType };

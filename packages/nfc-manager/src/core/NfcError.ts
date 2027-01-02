@@ -1,6 +1,5 @@
-import { Platform } from "@symbiote-native/react";
-export class NfcErrorBase extends Error {}
-export interface NfcErrorBase {
+import { Platform } from '@symbiote-native/engine';
+export class NfcErrorBase extends Error {
   readonly nativeDetail?: string;
 }
 export class UnsupportedFeature extends NfcErrorBase {}
@@ -76,60 +75,37 @@ export const NfcErrorIOS = {
     return NfcErrorIOS.errCodes.unknown;
   }
 };
-export function buildNfcExceptionIOS(error: string) {
-  const [domainError] = error.split(',');
-  if (domainError) {
-    const [nfcError, nfcErrorCode] = domainError.split(':');
-    if (nfcError === 'NFCError') {
-      const code = parseInt(nfcErrorCode, 10);
-      if (code === NfcErrorIOS.errCodes.unsupportedFeature) {
-        return new UnsupportedFeature();
-      } else if (code === NfcErrorIOS.errCodes.securityViolation) {
-        return new SecurityViolation();
-      } else if (code === NfcErrorIOS.errCodes.invalidParameter) {
-        return new InvalidParameter();
-      } else if (code === NfcErrorIOS.errCodes.invalidParameterLength) {
-        return new InvalidParameterLength();
-      } else if (code === NfcErrorIOS.errCodes.parameterOutOfBound) {
-        return new ParameterOutOfBound();
-      } else if (code === NfcErrorIOS.errCodes.radioDisabled) {
-        return new RadioDisabled();
-      } else if (code === NfcErrorIOS.errCodes.tagConnectionLost) {
-        return new TagConnectionLost();
-      } else if (code === NfcErrorIOS.errCodes.retryExceeded) {
-        return new RetryExceeded();
-      } else if (code === NfcErrorIOS.errCodes.tagResponseError) {
-        return new TagResponseError();
-      } else if (code === NfcErrorIOS.errCodes.sessionInvalidated) {
-        return new SessionInvalidated();
-      } else if (code === NfcErrorIOS.errCodes.tagNotConnected) {
-        return new TagNotConnected();
-      } else if (code === NfcErrorIOS.errCodes.packetTooLong) {
-        return new PacketTooLong();
-      } else if (code === NfcErrorIOS.errCodes.userCancel) {
-        return new UserCancel();
-      } else if (code === NfcErrorIOS.errCodes.timeout) {
-        return new Timeout();
-      } else if (code === NfcErrorIOS.errCodes.unexpected) {
-        return new Unexpected();
-      } else if (code === NfcErrorIOS.errCodes.systemBusy) {
-        return new SystemBusy();
-      } else if (code === NfcErrorIOS.errCodes.firstNdefInvalid) {
-        return new FirstNdefInvalid();
-      } else if (code === NfcErrorIOS.errCodes.invalidConfiguration) {
-        return new InvalidConfiguration();
-      } else if (code === NfcErrorIOS.errCodes.tagNotWritable) {
-        return new TagNotWritable();
-      } else if (code === NfcErrorIOS.errCodes.tagUpdateFailure) {
-        return new TagUpdateFailure();
-      } else if (code === NfcErrorIOS.errCodes.tagSizeTooSmall) {
-        return new TagSizeTooSmall();
-      } else if (code === NfcErrorIOS.errCodes.zeroLengthMessage) {
-        return new ZeroLengthMessage();
-      }
-    }
-  }
-  return new NfcErrorBase(error);
+// Lookup table keeps every iOS NFC error code mapped in one place
+const IOS_ERROR_FACTORIES: Record<number, () => NfcErrorBase> = {
+  [NfcErrorIOS.errCodes.unsupportedFeature]: () => new UnsupportedFeature(),
+  [NfcErrorIOS.errCodes.securityViolation]: () => new SecurityViolation(),
+  [NfcErrorIOS.errCodes.invalidParameter]: () => new InvalidParameter(),
+  [NfcErrorIOS.errCodes.invalidParameterLength]: () =>
+    new InvalidParameterLength(),
+  [NfcErrorIOS.errCodes.parameterOutOfBound]: () => new ParameterOutOfBound(),
+  [NfcErrorIOS.errCodes.radioDisabled]: () => new RadioDisabled(),
+  [NfcErrorIOS.errCodes.tagConnectionLost]: () => new TagConnectionLost(),
+  [NfcErrorIOS.errCodes.retryExceeded]: () => new RetryExceeded(),
+  [NfcErrorIOS.errCodes.tagResponseError]: () => new TagResponseError(),
+  [NfcErrorIOS.errCodes.sessionInvalidated]: () => new SessionInvalidated(),
+  [NfcErrorIOS.errCodes.tagNotConnected]: () => new TagNotConnected(),
+  [NfcErrorIOS.errCodes.packetTooLong]: () => new PacketTooLong(),
+  [NfcErrorIOS.errCodes.userCancel]: () => new UserCancel(),
+  [NfcErrorIOS.errCodes.timeout]: () => new Timeout(),
+  [NfcErrorIOS.errCodes.unexpected]: () => new Unexpected(),
+  [NfcErrorIOS.errCodes.systemBusy]: () => new SystemBusy(),
+  [NfcErrorIOS.errCodes.firstNdefInvalid]: () => new FirstNdefInvalid(),
+  [NfcErrorIOS.errCodes.invalidConfiguration]: () => new InvalidConfiguration(),
+  [NfcErrorIOS.errCodes.tagNotWritable]: () => new TagNotWritable(),
+  [NfcErrorIOS.errCodes.tagUpdateFailure]: () => new TagUpdateFailure(),
+  [NfcErrorIOS.errCodes.tagSizeTooSmall]: () => new TagSizeTooSmall(),
+  [NfcErrorIOS.errCodes.zeroLengthMessage]: () => new ZeroLengthMessage(),
+};
+
+export function buildNfcExceptionIOS(error: string): NfcErrorBase {
+  const code = NfcErrorIOS.parse(error);
+  const factory = IOS_ERROR_FACTORIES[code];
+  return factory ? factory() : new NfcErrorBase(error);
 }
 export function buildNfcExceptionAndroid(error: string) {
   if (error === 'cancelled') {
@@ -145,19 +121,25 @@ export function buildNfcExceptionAndroid(error: string) {
   }
   return new NfcErrorBase(error);
 }
-export async function handleNativeException<T>(callNativePromise: Promise<T>, ignoreError = false): Promise<T | undefined> {
+export async function handleNativeException<T>(
+  callNativePromise: Promise<T>,
+  ignoreError = false,
+): Promise<T | undefined> {
   try {
     return await callNativePromise;
   } catch (err) {
-    if (!ignoreError) {
-      if (typeof err === 'string') {
-        if (Platform.OS === 'ios') {
-          throw buildNfcExceptionIOS(err);
-        } else if (Platform.OS === 'android') {
-          throw buildNfcExceptionAndroid(err);
-        }
-      }
+    if (ignoreError) {
+      return undefined;
+    }
+    if (typeof err !== 'string') {
       throw err;
     }
+    if (Platform.OS === 'ios') {
+      throw buildNfcExceptionIOS(err);
+    }
+    if (Platform.OS === 'android') {
+      throw buildNfcExceptionAndroid(err);
+    }
+    throw err;
   }
 }

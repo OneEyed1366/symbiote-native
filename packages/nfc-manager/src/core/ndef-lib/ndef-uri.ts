@@ -1,17 +1,18 @@
-const util = require('./util');
-const protocols = require('./constants').RTD_URI_PROTOCOLS;
+import * as util from './util';
+import constants from './constants';
+const protocols = constants.RTD_URI_PROTOCOLS;
 type Byte = number;
 type ByteArray = Byte[];
 function decode(data: ByteArray): string {
-  var prefix = protocols[data[0]];
+  let prefix = protocols[data[0]];
   if (!prefix) {
     prefix = '';
   }
   return prefix + util.bytesToString(data.slice(1));
 }
 function encode(uri: string): ByteArray {
-  var prefix: string | undefined, protocolCode, encoded;
-  protocols.slice(1).forEach(function (protocol) {
+  let prefix: string | undefined;
+  protocols.slice(1).forEach((protocol: string) => {
     if ((!prefix || prefix === 'urn:') && uri.indexOf(protocol) === 0) {
       prefix = protocol;
     }
@@ -19,13 +20,9 @@ function encode(uri: string): ByteArray {
   if (!prefix) {
     prefix = '';
   }
-  encoded = util.stringToBytes(uri.slice(prefix.length));
-  protocolCode = protocols.indexOf(prefix);
+  const encoded = util.stringToBytes(uri.slice(prefix.length));
+  const protocolCode = protocols.indexOf(prefix);
   encoded.unshift(protocolCode);
   return encoded;
 }
-module.exports = {
-  encodePayload: encode,
-  decodePayload: decode
-};
-export {};
+export { encode as encodePayload, decode as decodePayload };

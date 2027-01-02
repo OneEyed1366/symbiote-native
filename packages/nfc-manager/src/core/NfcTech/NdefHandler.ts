@@ -1,4 +1,4 @@
-import { Platform } from "@symbiote-native/react";
+import { Platform } from '@symbiote-native/engine';
 import { callNative } from '../NativeNfcManager';
 import { handleNativeException } from '../NfcError';
 type Byte = number;
@@ -44,7 +44,7 @@ class NdefHandler {
           status: result.isWritable ? NdefStatus.ReadWrite : NdefStatus.ReadOnly,
           capacity: result.maxSize
         };
-      } catch (ex) {
+      } catch (_ex) {
         return {
           status: NdefStatus.NotSupported,
           capacity: 0

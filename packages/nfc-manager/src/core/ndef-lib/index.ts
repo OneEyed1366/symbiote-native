@@ -1,15 +1,15 @@
-const {
+import {
   createNdefRecord,
   encodeNdefMessage,
   decodeNdefMessage,
   equalToRecordType
-} = require('./ndef');
-const constants = require('./constants');
-const util = require('./util');
-const textHelper = require('./ndef-text');
-const uriHelper = require('./ndef-uri');
-const wifiSimpleHelper = require('./ndef-wifi-simple');
-const stringifier = require('./stringifier');
+} from './ndef';
+import constants from './constants';
+import * as util from './util';
+import * as textHelper from './ndef-text';
+import * as uriHelper from './ndef-uri';
+import * as wifiSimpleHelper from './ndef-wifi-simple';
+import stringifier from './stringifier';
 type Byte = number;
 type ByteArray = Byte[];
 type NdefRecord = {
@@ -42,7 +42,7 @@ const WellKnownRecord = {
   smartPoster(ndefRecords: NdefRecord[] | ByteArray, id: string | ByteArray = []): NdefRecord {
     let payload: ByteArray = [];
     if (ndefRecords) {
-      if (ndefRecords[0] instanceof Object && ndefRecords[0].hasOwnProperty('tnf')) {
+      if (ndefRecords[0] instanceof Object && Object.hasOwn(ndefRecords[0], 'tnf')) {
         payload = encodeNdefMessage(ndefRecords as NdefRecord[]);
       } else {
         payload = ndefRecords as ByteArray;
@@ -62,7 +62,7 @@ const ExtraTypeRecord = {
     networkKey: string;
     authType?: ByteArray;
   }, id: string | ByteArray = []): NdefRecord {
-    let payload = wifiSimpleHelper.encodePayload(credentials);
+    const payload = wifiSimpleHelper.encodePayload(credentials);
     return PrimitiveRecord.mimeMediaRecord(constants.MIME_WFA_WSC, payload, id);
   }
 };
@@ -81,5 +81,6 @@ const NDEF = {
   util,
   stringify: stringifier.stringify
 };
-module.exports = NDEF;
-export {};
+export default NDEF;
+export const { emptyRecord, absoluteUriRecord, mimeMediaRecord, externalTypeRecord, textRecord, uriRecord, smartPoster, androidApplicationRecord, wifiSimpleRecord, record, encodeMessage, decodeMessage, isType, text, uri, wifiSimple, stringify } = NDEF;
+export { util, constants };

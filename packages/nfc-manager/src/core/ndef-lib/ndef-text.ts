@@ -1,20 +1,16 @@
-var util = require('./util');
+import * as util from './util';
 type Byte = number;
 type ByteArray = Byte[];
 function decode(data: ByteArray): string | null {
-  var languageCodeLength = data[0] & 0x3f;
+  const languageCodeLength = data[0] & 0x3f;
   return util.bytesToString(data.slice(languageCodeLength + 1));
 }
-function encode(text: string, lang?: string, encoding?: unknown): ByteArray {
+function encode(text: string, lang?: string, _encoding?: unknown): ByteArray {
   if (!lang) {
     lang = 'en';
   }
-  var encoded = util.stringToBytes(lang + text);
+  const encoded = util.stringToBytes(lang + text);
   encoded.unshift(lang.length);
   return encoded;
 }
-module.exports = {
-  encodePayload: encode,
-  decodePayload: decode
-};
-export {};
+export { encode as encodePayload, decode as decodePayload };

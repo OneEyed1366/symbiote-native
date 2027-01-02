@@ -1,4 +1,4 @@
-import { Platform } from "@symbiote-native/react";
+import { Platform } from '@symbiote-native/engine';
 import { callNative, NativeNfcManager } from '../NativeNfcManager';
 import { handleNativeException } from '../NfcError';
 type Byte = number;

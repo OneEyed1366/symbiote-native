@@ -1,9 +1,9 @@
-const {
+import {
   decodeNdefMessage
-} = require('./ndef');
-const textHelper = require('./ndef-text');
-const uriHelper = require('./ndef-uri');
-const constants = require('./constants');
+} from './ndef';
+import * as textHelper from './ndef-text';
+import * as uriHelper from './ndef-uri';
+import constants from './constants';
 type Byte = number;
 type ByteArray = Byte[];
 type NdefRecord = {
@@ -12,13 +12,10 @@ type NdefRecord = {
   payload: ByteArray;
   id?: ByteArray;
 };
-let stringifier = {
+const stringifier = {
   stringify: function (data: NdefRecord | NdefRecord[] | ByteArray, separator?: string): string {
     if (Array.isArray(data)) {
       const records: NdefRecord[] = typeof data[0] === 'number' ? decodeNdefMessage(data as ByteArray) : data as NdefRecord[];
-      if (typeof data[0] === 'number') {
-        data = records;
-      }
       return stringifier.printRecords(records, separator);
     } else {
       return stringifier.printRecord(data, separator);
@@ -142,5 +139,5 @@ function s(bytes: string | ByteArray): string {
     return acc + String.fromCharCode(byte);
   }, '');
 }
-module.exports = stringifier;
-export {};
+export default stringifier;
+export const stringify = stringifier.stringify;

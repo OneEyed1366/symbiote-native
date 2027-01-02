@@ -4,6 +4,7 @@ export type INativePackageLayerName =
   | 'datetimepicker'
   | 'image-crop-picker'
   | 'lottie'
+  | 'nfc-manager'
   | 'pager-view'
   | 'picker'
   | 'restart'
@@ -40,6 +41,11 @@ export const NATIVE_PACKAGE_LAYERS: readonly INativePackageLayer[] = [
     symbiotePackage: '@symbiote-native/image-crop-picker',
   },
   { id: 'lottie', label: 'Lottie', symbiotePackage: '@symbiote-native/lottie' },
+  {
+    id: 'nfc-manager',
+    label: 'NFC Manager',
+    symbiotePackage: '@symbiote-native/nfc-manager',
+  },
   {
     id: 'pager-view',
     label: 'PagerView',
